@@ -1,0 +1,117 @@
+# Project Spec: Multi-Store Commerce Platform
+
+## 1. MVP goal (one sentence)
+
+A customer can browse Store A, add products to a cart, and pay (cash on delivery or one online gateway), and the merchant sees and fulfils the order. Store B runs on a different frontend with different products, and neither store can ever see the other's data.
+
+## 2. Current target
+
+For now the platform runs **locally only** and is used for development and for demoing to the client. Staging and production deployment come after the client approves.
+
+## 3. In scope (MVP)
+
+- Multiple stores on one shared backend
+- Per-store products, categories, variants, stock and images
+- Customer accounts and guest checkout
+- Cart and checkout
+- Orders with statuses (payment status and fulfilment status kept separate)
+- Cash on delivery, manual payment, and one online gateway (sandbox)
+- Order emails (caught by Mailpit locally)
+- Basic search
+- Merchant admin dashboard
+- Platform admin (me) can create and suspend stores
+- Two storefront frontends with different branding
+
+## 4. Out of scope (for now)
+
+Do not build these yet, even if tempted:
+
+- Discounts and coupons
+- Product reviews
+- Multi-warehouse inventory
+- Multi-currency conversion
+- Marketplace-style carts with several sellers
+- Mobile apps
+- Advanced analytics
+- Subscriptions
+- Tax engines
+
+## 5. Architecture decisions
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Code organisation | One monorepo (pnpm workspaces + Turborepo) | Shared code and types between API, admin and storefronts |
+| Backend style | NestJS modular monolith | One deployable app with clean internal modules; no microservice overhead |
+| Store separation | One shared database; every store-owned table has `store_id`; Postgres Row-Level Security added later as a second lock | Cheapest to run, easy to add stores, protects against coding mistakes |
+| Store resolution | Storefronts send a public store key; staff tokens carry store memberships | Simple, explicit, testable |
+| Frontends | Typed SDK (generated from OpenAPI) + shared UI package, one Next.js app per store design | Same backend, different faces, no copy-pasted API code |
+| Database access | Prisma | Readable schema, safe migrations |
+| Money | Whole numbers in the smallest unit (paisa) plus a currency code per store | Avoids rounding bugs |
+| Orders | Product name, price and tax are copied into the order line at purchase time | Old orders never change when a product changes |
+| Payments | Provider "adapter" interface; cash on delivery first, then one gateway | Add or swap gateways without touching checkout |
+| Background jobs | BullMQ on Redis | Slow work (emails, webhooks, images) happens outside the customer's request |
+| Search | PostgreSQL full-text search behind an interface | Swap to Meilisearch or Typesense later without rewriting callers |
+| Media storage | Local folder in development behind a storage interface; Cloudflare R2 (S3-compatible) later | Same code works for both |
+| Email | Mailpit locally; transactional provider later | See emails without sending real ones |
+
+## 6. Data model (entities and relationships)
+
+Global tables (no `store_id`): Store, User (staff and admins), Membership (user + store + role).
+
+Store-owned tables (every one has a required `store_id`): StoreDomain, StoreSettings, StoreApiKey, Customer, Address, Category, Product, ProductOption, OptionValue, Variant, InventoryLevel, Media, Cart, CartItem, Order, OrderItem, OrderEvent, Payment, Shipment, ShippingRate, TaxRate, PaymentMethodConfig, WebhookEvent, AuditLog, EmailLog.
+
+Key relationships:
+
+- A Store has many Domains, many Customers, many Products and many Orders.
+- A User can belong to many Stores through Memberships (roles: owner, admin, staff).
+- A Product has many Variants (the actual sellable items), and a Variant has an InventoryLevel.
+- A Cart has many CartItems that point to Variants.
+- An Order has many OrderItems (copied data, not live links), many OrderEvents (status history) and Payments.
+
+## 7. Rules for every table and query
+
+1. Every store-owned table has a required `store_id` with a foreign key and an index.
+2. Uniqueness is always per store. Examples: product slug + `store_id`, SKU + `store_id`, customer email + `store_id`.
+3. Never trust a `store_id` sent in a request body or URL. Always derive it from the verified store key or token.
+4. Raw SQL on a store-owned table must include the `store_id` condition and a comment explaining why raw SQL was needed.
+5. Cache keys always start with the store: `store:{id}:area:details`.
+6. Background jobs always carry the store ID in their payload and restore the store context before touching data.
+7. File paths in storage always start with `stores/{storeId}/`.
+8. Every new API route is added to the cross-store isolation test list.
+
+## 8. Roles and permissions
+
+| Action | Owner | Admin | Staff | Platform admin |
+| --- | --- | --- | --- | --- |
+| Create or suspend stores | No | No | No | Yes |
+| Manage store settings and payments | Yes | Yes | No | Yes (logged) |
+| Manage staff and roles | Yes | Yes | No | Yes (logged) |
+| Manage products and inventory | Yes | Yes | Yes | Yes (logged) |
+| View and fulfil orders | Yes | Yes | Yes | Yes (logged) |
+| Issue refunds | Yes | Yes | No | Yes (logged) |
+
+Customers and staff are separate kinds of users, with separate login routes and separate tokens.
+
+## 9. Names and settings
+
+- Project name: [name]
+- GitHub account or organisation: [name]
+- Platform domain (for later): [e.g. shops.yourdomain.com]
+- Local store hosts: `store-a.localhost` and `store-b.localhost`
+- API versioning: all routes start with `/v1`
+- Ports: Postgres 5432, Redis 6379, Mailpit SMTP 1025, Mailpit web UI 8025
+
+## 10. MVP definition of done
+
+- A customer can browse Store A, add to cart and place an order using only the API and the storefront.
+- A merchant can log in, see that order and move it through its statuses.
+- Store B has different branding and different products on a different frontend.
+- An automated test proves Store A cannot read or change Store B's data.
+- The whole project starts from a fresh clone with three commands: `pnpm install`, `pnpm dev:services`, `pnpm dev`.
+- (Later, before launch) Production has backups, error tracking and a tested restore.
+
+## 11. Parked ideas (for later)
+
+Write anything you are tempted to build early here instead of building it:
+
+- [idea]

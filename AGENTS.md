@@ -1,0 +1,114 @@
+# AGENTS.md: Instructions for AI coding assistants
+
+Read this file and `docs/SPEC.md` at the start of every session. If they conflict with a request, stop and ask me before continuing.
+
+## Project in one paragraph
+
+A multi-store e-commerce platform. One shared NestJS backend and one PostgreSQL database serve many stores (tenants). Each store has its own storefront frontend, products, customers and orders. Currently local development and client demo only; no production deployment yet.
+
+## Tech stack
+
+- Monorepo: pnpm workspaces + Turborepo
+- API: NestJS (TypeScript, strict mode), Express adapter
+- Database: PostgreSQL 18 via Prisma
+- Cache and jobs: Redis + BullMQ
+- Frontends: Next.js (App Router) + TypeScript + Tailwind
+- Shared code: `packages/sdk` (typed API client generated from OpenAPI), `packages/ui` (components and design tokens), `packages/config` (TS, ESLint, Prettier)
+- Local services via Docker Compose: Postgres, Redis, Mailpit
+- Tests: unit tests, Supertest end-to-end tests against a real test database, Playwright for browser flows
+
+## Repository layout
+
+- `apps/api`: backend. Source in `src/modules/` (one folder per business area), `src/common/` (guards, filters, interceptors, decorators), `src/infra/` (database, Redis, queue, email, storage, payment providers), `src/config/`
+- `apps/admin`: merchant and platform dashboard
+- `apps/storefront`: first store's frontend
+- `packages/*`: shared libraries
+- `docs/SPEC.md`: decisions, scope, data model. This is the source of truth.
+
+## Commands
+
+- `pnpm install`: install dependencies
+- `pnpm dev:services`: start Postgres, Redis, Mailpit
+- `pnpm dev`: run all apps in dev mode
+- `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`: run across the workspace
+- `pnpm --filter api <script>`: run a script in one package
+
+Run lint, typecheck and relevant tests after every change and report the results. Do not say a task is done if they fail.
+
+## Non-negotiable rules (multi-tenancy)
+
+1. Every store-owned table has a required `store_id` with a foreign key and an index.
+2. Uniqueness is always per store (for example slug + `store_id`, SKU + `store_id`).
+3. Never trust a `store_id` from a request body, URL or query string. Derive it from the verified store key or the authenticated token.
+4. Use the tenant-aware database layer for every query on store-owned tables. Raw SQL must include the `store_id` condition and a comment explaining why raw SQL was necessary.
+5. Cache keys start with `store:{storeId}:`. Never cache cart totals, stock at checkout, payment status or anything personal without the customer in the key.
+6. Background jobs carry `storeId` in their payload and restore the tenant context before touching data.
+7. Storage paths start with `stores/{storeId}/`.
+8. Every new API route must be added to the cross-store isolation test list.
+9. Code in the backend must never contain store-specific logic (no "if this is Store B"). Build it as a setting or flag instead.
+
+## Non-negotiable rules (money, orders, auth)
+
+- Money is stored as integers in the smallest unit (paisa) plus a currency code. Never use floats or decimals for money.
+- The server calculates all prices, shipping, tax and totals. Never trust amounts sent by the client.
+- Order lines copy product title, SKU, price and tax at purchase time. They never reference live product data for those values.
+- Stock is reduced with one atomic conditional database statement inside the order transaction. Never read, check in code, then write.
+- Order placement requires an `Idempotency-Key` and must be safe to retry.
+- Payment state is only changed after server-to-server verification with the provider. Never mark an order paid from a redirect URL.
+- Webhooks: verify the signature on the raw body, ignore duplicate event IDs, respond fast and do the work in a job.
+- Order status changes go through the state machine file only. Any other transition is rejected.
+- Hash passwords with argon2id. Access tokens are short-lived JWTs; refresh tokens are random, stored hashed, rotated on use. Customer and staff auth are completely separate routes, secrets and guards.
+- Never store tokens in `localStorage`. Use httpOnly, Secure, SameSite cookies.
+- Never log passwords, tokens, full request bodies or card data. Redact secrets.
+
+## Coding conventions
+
+- TypeScript strict mode. No `any` without a comment explaining why.
+- Controllers only translate HTTP. Business rules live in services.
+- A module may use another module only through that module's exported service, never by querying its tables directly.
+- Validate every input with a schema (DTO or Zod). Reject unknown fields.
+- All routes are prefixed `/v1`. Errors use one shared shape: code, human message, request ID.
+- Prefer small, focused functions and clear names over comments. Comment the "why", not the "what".
+- Archive instead of delete for anything that orders may reference.
+- Use cursor-based pagination on list endpoints and cap page size.
+- Follow the existing patterns in the repo before inventing new ones.
+
+## Database and migrations
+
+- Use Prisma migrations only. Never edit a migration that has been committed; create a new one.
+- Review every generated migration before applying: check for missing `store_id`, missing indexes and missing constraints (non-negative price, non-negative stock).
+- Use the expand-then-contract approach: add new things first, remove old things in a later release.
+- Never reset or wipe the development database without asking me first.
+
+## Testing expectations
+
+- Write tests before or together with code for anything involving money, login, permissions or store separation.
+- Required test types for new routes: happy path, validation failure, wrong role, and wrong store (Store B must not see or change Store A's data).
+- Use a separate `commerce_test` database. Never mock our own database layer.
+- When fixing a bug, first add a test that fails because of it.
+
+## How I want you to work
+
+1. Work on one step at a time. Do only what I asked. Do not add features from the "out of scope" list in `docs/SPEC.md`.
+2. Before writing code for a non-trivial task, give me a short plan (what files change and why) and wait for approval.
+3. Keep changes small and reviewable. One logical change per commit.
+4. Commit messages use the format `type: short description` (feat, fix, chore, docs, test, refactor).
+5. Explain unfamiliar patterns in plain English, with a short analogy first and code second. I am a solo developer who needs to understand and debug everything you write.
+6. If something is ambiguous or you must make an assumption, state it clearly before proceeding.
+7. If a command fails, stop and report the error and a proposed fix. Do not retry blindly or work around it with something hacky.
+8. Never install a new dependency without telling me what it is, why it is needed, and what the alternatives are. Pin versions and avoid packages published in the last two weeks.
+9. Never touch `.env` files. Update `.env.example` when you add a variable.
+10. Do not run destructive commands (dropping databases, `git reset --hard`, `rm -rf`, force pushes) without my explicit approval.
+11. When finishing a task, give a short summary: what changed, what you tested, what is still open.
+
+## Environment notes
+
+- I develop in WSL2 Ubuntu on Windows. The project lives in the Linux home folder (`~/projects/Unviersal_Ecom`), not under `/mnt/c`. Run all commands in the Ubuntu terminal.
+- Local store hosts: `store-a.localhost` and `store-b.localhost`.
+- Ports: API (set in `.env`), Postgres 5432, Redis 6379, Mailpit SMTP 1025, Mailpit UI 8025.
+
+## Current status
+
+- Phase: [update this as you go, for example "Phase 2: project skeleton"]
+- Completed: [list finished phases]
+- Known issues or decisions pending: [notes]
