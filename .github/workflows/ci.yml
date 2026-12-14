@@ -1,0 +1,35 @@
+name: CI
+
+# Run checks for pull requests and commits pushed to main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Git hooks are for a developer's laptop, not the CI runner.
+      HUSKY: 0
+    steps:
+      # Check out the repository so the workflow can inspect its files.
+      - uses: actions/checkout@v4
+      # Install pnpm for the following setup and build commands.
+      - uses: pnpm/action-setup@v4
+      # Set up Node 26 and cache pnpm's package store.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      # Install the exact dependency versions recorded in the lockfile.
+      - run: pnpm install --frozen-lockfile
+      # Check source code for lint errors.
+      - run: pnpm lint
+      # Check TypeScript types across the workspace.
+      - run: pnpm typecheck
+      # Run the workspace test suite.
+      - run: pnpm test
+      # Build the workspace to catch integration errors.
+      - run: pnpm build
