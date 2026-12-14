@@ -1,0 +1,9 @@
+node_modules
+dist
+build
+.next
+coverage
+.turbo
+pnpm-lock.yaml
+AGENTS.md
+docs/SPEC.md
