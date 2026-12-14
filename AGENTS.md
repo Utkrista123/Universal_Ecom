@@ -105,7 +105,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 - I develop in WSL2 Ubuntu on Windows. The project lives in the Linux home folder (`~/projects/Unviersal_Ecom`), not under `/mnt/c`. Run all commands in the Ubuntu terminal.
 - Local store hosts: `store-a.localhost` and `store-b.localhost`.
-- Ports: API (set in `.env`), Postgres 5432, Redis 6379, Mailpit SMTP 1025, Mailpit UI 8025.
+- Ports: API (set in `.env`), Postgres 5433, Redis 6379, Mailpit SMTP 1025, Mailpit UI 8025.
 
 ## Current status
 

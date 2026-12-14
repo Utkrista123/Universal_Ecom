@@ -99,7 +99,7 @@ Customers and staff are separate kinds of users, with separate login routes and 
 - Platform domain (for later): [e.g. shops.yourdomain.com]
 - Local store hosts: `store-a.localhost` and `store-b.localhost`
 - API versioning: all routes start with `/v1`
-- Ports: Postgres 5432, Redis 6379, Mailpit SMTP 1025, Mailpit web UI 8025
+- Ports: Postgres 5433, Redis 6379, Mailpit SMTP 1025, Mailpit web UI 8025
 
 ## 10. MVP definition of done
 

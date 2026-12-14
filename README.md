@@ -16,7 +16,7 @@ pnpm dev
 
 | Service      | Port |
 | ------------ | ---: |
-| PostgreSQL   | 5432 |
+| PostgreSQL   | 5433 |
 | Redis        | 6379 |
 | Mailpit SMTP | 1025 |
 | Mailpit UI   | 8025 |
