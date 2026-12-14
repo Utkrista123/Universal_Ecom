@@ -10,7 +10,11 @@
     "test": "turbo run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "husky"
+    "prepare": "husky",
+    "dev:services": "docker compose up -d",
+    "dev:services:stop": "docker compose stop",
+    "dev:services:logs": "docker compose logs -f",
+    "dev:services:reset": "docker compose down -v"
   },
   "packageManager": "pnpm@12.29.0",
   "devDependencies": {

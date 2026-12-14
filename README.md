@@ -1,0 +1,38 @@
+# Universal Ecom
+
+Universal Ecom is a local multi-store commerce platform with a shared API and database, separate storefronts, and a merchant admin. Each store has its own products, customers, and orders.
+
+## Quick start
+
+Copy `.env.example` to `.env` first and fill in local values. Then run:
+
+```sh
+pnpm install
+pnpm dev:services
+pnpm dev
+```
+
+## Local services
+
+| Service      | Port |
+| ------------ | ---: |
+| PostgreSQL   | 5432 |
+| Redis        | 6379 |
+| Mailpit SMTP | 1025 |
+| Mailpit UI   | 8025 |
+
+## Root scripts
+
+- `pnpm dev` — run workspace apps in development mode.
+- `pnpm build` — build workspace apps.
+- `pnpm lint` — lint workspace packages.
+- `pnpm typecheck` — type-check workspace packages.
+- `pnpm test` — run workspace tests.
+- `pnpm format` — format supported files.
+- `pnpm format:check` — check formatting.
+- `pnpm dev:services` — start local services.
+- `pnpm dev:services:stop` — stop local services.
+- `pnpm dev:services:logs` — follow local service logs.
+- `pnpm dev:services:reset` — remove local services and the database volume.
+
+See the [project specification](docs/SPEC.md) for scope and architecture decisions.
