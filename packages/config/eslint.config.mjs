@@ -16,7 +16,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     rules: {
-      'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      'no-unused-vars': 'off',
     },
   },
   {
@@ -25,9 +25,21 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': [
         'error',
-        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrors: 'all',
+          caughtErrorsIgnorePattern: '^_',
+        },
       ],
       '@typescript-eslint/consistent-type-imports': 'warn',
+    },
+  },
+  {
+    files: ['apps/api/src/**/*.{ts,tsx}', 'apps/api/test/**/*.{ts,tsx}'],
+    rules: {
+      // Nest uses runtime class imports to produce constructor injection metadata.
+      '@typescript-eslint/consistent-type-imports': 'off',
     },
   },
 );

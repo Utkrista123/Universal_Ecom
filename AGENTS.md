@@ -15,7 +15,7 @@ A multi-store e-commerce platform. One shared NestJS backend and one PostgreSQL 
 - Frontends: Next.js (App Router) + TypeScript + Tailwind
 - Shared code: `packages/sdk` (typed API client generated from OpenAPI), `packages/ui` (components and design tokens), `packages/config` (TS, ESLint, Prettier)
 - Local services via Docker Compose: Postgres, Redis, Mailpit
-- Tests: unit tests, Supertest end-to-end tests against a real test database, Playwright for browser flows
+- Tests: Vitest unit tests, Supertest end-to-end tests against a real test database, Playwright for browser flows
 
 ## Repository layout
 
@@ -109,6 +109,6 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: [update this as you go, for example "Phase 2: project skeleton"]
-- Completed: [list finished phases]
-- Known issues or decisions pending: [notes]
+- Phase: Phase 3 chunk 1 done (API scaffold and config)
+- Completed: Phase 3 chunk 1 (API scaffold and config)
+- Known issues or decisions pending: None
