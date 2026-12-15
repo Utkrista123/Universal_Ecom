@@ -56,7 +56,7 @@ Do not build these yet, even if tempted:
 
 ## 6. Data model (entities and relationships)
 
-Global tables (no `store_id`): Store, User (staff and admins), Membership (user + store + role).
+Global tables (no `store_id`): Store, User (staff and admins), Membership (user + store + role), AppMeta (a tiny key-value table for system flags).
 
 Store-owned tables (every one has a required `store_id`): StoreDomain, StoreSettings, StoreApiKey, Customer, Address, Category, Product, ProductOption, OptionValue, Variant, InventoryLevel, Media, Cart, CartItem, Order, OrderItem, OrderEvent, Payment, Shipment, ShippingRate, TaxRate, PaymentMethodConfig, WebhookEvent, AuditLog, EmailLog.
 

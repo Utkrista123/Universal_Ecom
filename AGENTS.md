@@ -109,6 +109,6 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: Phase 3 chunk 1 done (API scaffold and config)
+- Phase: Phase 3 chunk 2 (Prisma and database connection) in progress
 - Completed: Phase 3 chunk 1 (API scaffold and config)
 - Known issues or decisions pending: None

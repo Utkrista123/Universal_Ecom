@@ -1,0 +1,19 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// AppMeta is a GLOBAL table that intentionally has no store_id (like Store, User, Membership); every store-owned table added later MUST have store_id (see AGENTS.md).
+model AppMeta {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String
+  createdAt DateTime @default(now())
+
+  @@map("app_meta")
+}
