@@ -1,8 +1,80 @@
 import { Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { LoggerModule } from 'nestjs-pino';
 import { AppConfigModule } from './config/config.module.js';
+import { AppConfigService } from './config/config.service.js';
+import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
+import { GracefulShutdownService } from './common/graceful-shutdown.service.js';
 import { PrismaModule } from './infra/database/prisma.module.js';
+import { isValidRequestId, requestIdFromHeader } from './common/request-id.js';
+import { HealthModule } from './modules/health/health.module.js';
+
+const sensitiveFieldNames = ['password', 'token', 'refreshToken', 'secret', 'apiKey'];
+const sensitiveRedactPaths = sensitiveFieldNames.flatMap((field) => [
+  field,
+  `*.${field}`,
+  `*.*.${field}`,
+  `*.*.*.${field}`,
+  `*.*.*.*.${field}`,
+]);
 
 @Module({
-  imports: [AppConfigModule, PrismaModule],
+  imports: [
+    AppConfigModule,
+    LoggerModule.forRootAsync({
+      imports: [AppConfigModule],
+      inject: [AppConfigService],
+      useFactory: (config: AppConfigService) => ({
+        pinoHttp: {
+          level: config.settings.LOG_LEVEL,
+          transport:
+            config.settings.NODE_ENV === 'development'
+              ? { target: 'pino-pretty', options: { colorize: true } }
+              : undefined,
+          redact: {
+            paths: [
+              'req.headers.authorization',
+              'req.headers.cookie',
+              'res.headers["set-cookie"]',
+              ...sensitiveRedactPaths,
+            ],
+            censor: '[REDACTED]',
+          },
+          genReqId: (request, response) => {
+            const responseRequestId = response.getHeader('X-Request-Id');
+            const requestId = isValidRequestId(responseRequestId)
+              ? responseRequestId
+              : requestIdFromHeader(request.headers['x-request-id']);
+            response.setHeader('X-Request-Id', requestId);
+            return requestId;
+          },
+          autoLogging: {
+            ignore: (request) => request.url?.split('?')[0] === '/v1/health/live',
+          },
+        },
+      }),
+    }),
+    // Redis storage comes when we run more than one instance.
+    ThrottlerModule.forRootAsync({
+      imports: [AppConfigModule],
+      inject: [AppConfigService],
+      useFactory: (config: AppConfigService) => ({
+        throttlers: [
+          {
+            ttl: config.settings.RATE_LIMIT_TTL_SECONDS * 1000,
+            limit: config.settings.RATE_LIMIT_MAX,
+          },
+        ],
+      }),
+    }),
+    PrismaModule,
+    HealthModule,
+  ],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_FILTER, useClass: ApiExceptionFilter },
+    GracefulShutdownService,
+  ],
 })
 export class AppModule {}
