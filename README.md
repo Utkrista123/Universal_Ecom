@@ -28,6 +28,8 @@ pnpm dev
 - `pnpm lint` — lint workspace packages.
 - `pnpm typecheck` — type-check workspace packages.
 - `pnpm test` — run workspace tests.
+- `pnpm test:e2e` — run API end-to-end tests against the test database.
+- `pnpm db:migrate:test` — apply API migrations to the isolated `commerce_test` database once before running end-to-end tests.
 - `pnpm format` — format supported files.
 - `pnpm format:check` — check formatting.
 - `pnpm dev:services` — start local services.

@@ -31,6 +31,8 @@ A multi-store e-commerce platform. One shared NestJS backend and one PostgreSQL 
 - `pnpm dev:services`: start Postgres, Redis, Mailpit
 - `pnpm dev`: run all apps in dev mode
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`: run across the workspace
+- `pnpm db:migrate:test`: apply API migrations to the isolated test database
+- `pnpm test:e2e`: run API end-to-end tests against the test database
 - `pnpm --filter api <script>`: run a script in one package
 
 Run lint, typecheck and relevant tests after every change and report the results. Do not say a task is done if they fail.
@@ -83,6 +85,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Testing expectations
 
+- E2E tests need Docker services running and `pnpm db:migrate:test` applied; run `pnpm test:e2e`. E2E refuses to run unless the database name ends in _test.
 - Write tests before or together with code for anything involving money, login, permissions or store separation.
 - Required test types for new routes: happy path, validation failure, wrong role, and wrong store (Store B must not see or change Store A's data).
 - Use a separate `commerce_test` database. Never mock our own database layer.
@@ -110,6 +113,6 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: Phase 3 chunk 3b (health and OpenAPI) in progress
+- Phase: Phase 3 complete (API foundation)
 - Completed: Phase 3 chunk 1 (API scaffold and config)
 - Known issues or decisions pending: None
