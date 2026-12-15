@@ -1,10 +1,9 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, Logger, StandardSchemaValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { StandardSchemaValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
 import type { NextFunction, Request, Response } from 'express';
-import { Logger, PinoLogger } from 'nestjs-pino';
+import { Logger as PinoApplicationLogger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 import { AppConfigService } from './config/config.service.js';
 import { validationDetails } from './common/validation/validation-details.js';
@@ -17,7 +16,7 @@ async function bootstrap(): Promise<void> {
     bufferLogs: true,
     return503OnClosing: true,
   });
-  app.useLogger(app.get(Logger));
+  app.useLogger(app.get(PinoApplicationLogger));
 
   const config = app.get(AppConfigService);
   const settings = config.settings;
@@ -65,13 +64,12 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
-  const logger = app.get(PinoLogger);
   app.get(GracefulShutdownService).watchSignals();
   app.enableShutdownHooks(['SIGTERM', 'SIGINT']);
 
   const port = settings.API_PORT;
   await app.listen(port);
-  logger.info(`API listening on port ${port}`);
+  new Logger('Bootstrap').log(`API listening on port ${port}`);
 }
 
 await bootstrap();

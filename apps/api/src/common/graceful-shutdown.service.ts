@@ -1,13 +1,11 @@
-import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
-import { PinoLogger } from 'nestjs-pino';
+import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 
 const shutdownTimeoutMilliseconds = 10_000;
 
 @Injectable()
 export class GracefulShutdownService implements OnApplicationShutdown {
   private timeout: NodeJS.Timeout | undefined;
-
-  constructor(private readonly logger: PinoLogger) {}
+  private readonly logger = new Logger(GracefulShutdownService.name);
 
   watchSignals(): void {
     for (const signal of ['SIGTERM', 'SIGINT'] as const) {
@@ -25,7 +23,7 @@ export class GracefulShutdownService implements OnApplicationShutdown {
   onApplicationShutdown(signal?: string): void {
     if (this.timeout) {
       clearTimeout(this.timeout);
-      this.logger.info({ signal }, 'Graceful shutdown completed');
+      this.logger.log({ signal }, 'Graceful shutdown completed');
     }
   }
 }

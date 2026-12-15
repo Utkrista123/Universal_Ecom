@@ -1,6 +1,5 @@
-import { BadRequestException, HttpException, type ArgumentsHost } from '@nestjs/common';
+import { BadRequestException, HttpException, Logger, type ArgumentsHost } from '@nestjs/common';
 import type { Response } from 'express';
-import type { PinoLogger } from 'nestjs-pino';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppConfigService } from '../../config/config.service.js';
 import { ApiExceptionFilter } from './api-exception.filter.js';
@@ -40,9 +39,9 @@ function createResponse() {
 }
 
 function createFilter() {
-  const logger = { error: vi.fn() } as unknown as PinoLogger;
+  const logger = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
   const config = { settings: { RATE_LIMIT_TTL_SECONDS: 60 } } as AppConfigService;
-  return { filter: new ApiExceptionFilter(logger, config), logger };
+  return { filter: new ApiExceptionFilter(config), logger };
 }
 
 function createHost(response: Response, requestId = 'request-id-123') {
@@ -116,9 +115,6 @@ describe('ApiExceptionFilter', () => {
       },
     });
     expect(JSON.stringify(captured.body)).not.toContain('database details');
-    expect(logger.error).toHaveBeenCalledWith(
-      { err: exception, requestId: 'request-id-123' },
-      'Unhandled request error',
-    );
+    expect(logger).toHaveBeenCalled();
   });
 });

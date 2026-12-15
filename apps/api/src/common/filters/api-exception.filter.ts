@@ -5,9 +5,9 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { PinoLogger } from 'nestjs-pino';
 import { AppConfigService } from '../../config/config.service.js';
 import { isValidRequestId, requestIdFromHeader } from '../request-id.js';
 import type { ValidationDetail } from '../validation/validation-details.js';
@@ -71,10 +71,9 @@ function readValidationDetails(response: unknown): ValidationDetail[] | undefine
 @Injectable()
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
-  constructor(
-    private readonly logger: PinoLogger,
-    private readonly config: AppConfigService,
-  ) {}
+  private readonly logger = new Logger(ApiExceptionFilter.name);
+
+  constructor(private readonly config: AppConfigService) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
