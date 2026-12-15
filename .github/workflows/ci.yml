@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
+      DATABASE_URL: postgresql://app:app@localhost:5432/commerce
       # Git hooks are for a developer's laptop, not the CI runner.
       HUSKY: 0
     steps:

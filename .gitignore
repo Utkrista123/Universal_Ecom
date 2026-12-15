@@ -16,3 +16,4 @@ Thumbs.db
 .idea/
 *.tsbuildinfo
 .local-storage/
+apps/api/src/generated/
