@@ -1,0 +1,89 @@
+import { z } from 'zod';
+
+const optionalString = z.preprocess(
+  (value: unknown) => (value === '' ? undefined : value),
+  z.string().optional(),
+);
+
+const defaultedNumber = (defaultValue: number) =>
+  z.preprocess(
+    (value: unknown) => (value === undefined ? defaultValue : value),
+    z.coerce.number().int().positive(),
+  );
+
+const environmentSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']),
+    API_PORT: defaultedNumber(4000),
+    API_BASE_URL: z.string().url(),
+    STOREFRONT_URL: z.string().url(),
+    ADMIN_URL: z.string().url(),
+    DATABASE_URL: z.string().min(1),
+    TEST_DATABASE_URL: optionalString,
+    REDIS_URL: z.string().min(1),
+    JWT_ACCESS_SECRET_CUSTOMER: z.string().min(16),
+    JWT_ACCESS_SECRET_STAFF: z.string().min(16),
+    REFRESH_TOKEN_PEPPER: z.string().min(16),
+    ACCESS_TOKEN_TTL_MINUTES: defaultedNumber(15),
+    REFRESH_TOKEN_TTL_DAYS: defaultedNumber(30),
+    SMTP_HOST: z.string().min(1),
+    SMTP_PORT: z.coerce.number().int().positive(),
+    SMTP_USER: optionalString,
+    SMTP_PASSWORD: optionalString,
+    EMAIL_FROM: z.string().min(1),
+    STORAGE_DRIVER: optionalString,
+    STORAGE_LOCAL_PATH: optionalString,
+    S3_ENDPOINT: optionalString,
+    S3_ACCESS_KEY_ID: optionalString,
+    S3_SECRET_ACCESS_KEY: optionalString,
+    S3_BUCKET: optionalString,
+    MEDIA_PUBLIC_URL: optionalString,
+    KHALTI_SECRET_KEY: optionalString,
+    ESEWA_SECRET_KEY: optionalString,
+    PAYMENT_ENCRYPTION_KEY: optionalString,
+    SENTRY_DSN: optionalString,
+  })
+  .superRefine((environment, context) => {
+    if (environment.NODE_ENV !== 'production') {
+      return;
+    }
+
+    const secretNames = [
+      'JWT_ACCESS_SECRET_CUSTOMER',
+      'JWT_ACCESS_SECRET_STAFF',
+      'REFRESH_TOKEN_PEPPER',
+    ] as const;
+    const secrets = secretNames.map((name) => environment[name]);
+
+    secretNames.forEach((name) => {
+      if (environment[name].toLowerCase().includes('change-me')) {
+        context.addIssue({
+          code: 'custom',
+          path: [name],
+          message: 'must be changed in production',
+        });
+      }
+    });
+
+    if (new Set(secrets).size !== secrets.length) {
+      secretNames.forEach((name) => {
+        context.addIssue({ code: 'custom', path: [name], message: 'must be unique in production' });
+      });
+    }
+  });
+
+export type Environment = z.infer<typeof environmentSchema>;
+
+export function validateEnvironment(config: Record<string, unknown>): Environment {
+  const result = environmentSchema.safeParse(config);
+
+  if (!result.success) {
+    const names = new Set(
+      result.error.issues.map((issue) => String(issue.path[0] ?? 'environment')),
+    );
+    const details = [...names].map((name) => `- ${name}`).join('\n');
+    throw new Error(`Invalid environment configuration:\n${details}`);
+  }
+
+  return result.data;
+}
