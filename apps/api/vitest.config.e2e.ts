@@ -24,6 +24,8 @@ const decoratorMetadataPlugin: Plugin = {
       compilerOptions: {
         ...parsedTsconfig.options,
         noEmit: false,
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
         emitDecoratorMetadata: true,
         experimentalDecorators: true,
         sourceMap: true,
