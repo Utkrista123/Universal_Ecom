@@ -9,6 +9,7 @@ export class AppConfigService {
   get settings(): Environment {
     return {
       NODE_ENV: this.config.getOrThrow('NODE_ENV', { infer: true }),
+      DOCS_ENABLED: this.config.getOrThrow('DOCS_ENABLED', { infer: true }),
       LOG_LEVEL: this.config.getOrThrow('LOG_LEVEL', { infer: true }),
       TRUST_PROXY: this.config.getOrThrow('TRUST_PROXY', { infer: true }),
       RATE_LIMIT_TTL_SECONDS: this.config.getOrThrow('RATE_LIMIT_TTL_SECONDS', { infer: true }),

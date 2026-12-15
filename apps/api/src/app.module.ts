@@ -50,7 +50,8 @@ const sensitiveRedactPaths = sensitiveFieldNames.flatMap((field) => [
             return requestId;
           },
           autoLogging: {
-            ignore: (request) => request.url?.split('?')[0] === '/v1/health/live',
+            ignore: (request) =>
+              ['/v1/health/live', '/v1/health/ready'].includes(request.url?.split('?')[0] ?? ''),
           },
         },
       }),
