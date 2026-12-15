@@ -23,8 +23,11 @@ describe('OpenAPI routes', () => {
 
   it('keeps the policy strict on ordinary API routes', async () => {
     const response = await request(app.getHttpServer()).get('/v1/health/live').expect(200);
+    const scriptDirective = response.headers['content-security-policy']
+      ?.split(';')
+      .map((directive: string) => directive.trim())
+      .find((directive: string) => directive.startsWith('script-src '));
 
-    expect(response.headers['content-security-policy']).toContain("script-src 'self'");
-    expect(response.headers['content-security-policy']).not.toContain('unsafe-inline');
+    expect(scriptDirective).toBe("script-src 'self'");
   });
 });

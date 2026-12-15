@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Module, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Module, Post } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
@@ -12,6 +12,7 @@ const echoSchema = z.strictObject({
 @Controller('_test')
 class TestSupportController {
   @Post('echo')
+  @HttpCode(HttpStatus.OK)
   @ApiBody({
     schema: {
       type: 'object',

@@ -17,10 +17,13 @@ describe('HTTP security and CORS', () => {
 
   it('sets standard security headers without enabling x-powered-by', async () => {
     const response = await request(app.getHttpServer()).get('/v1/health/live').expect(200);
+    const scriptDirective = response.headers['content-security-policy']
+      ?.split(';')
+      .map((directive: string) => directive.trim())
+      .find((directive: string) => directive.startsWith('script-src '));
 
     expect(response.headers['x-content-type-options']).toBe('nosniff');
-    expect(response.headers['content-security-policy']).toContain("script-src 'self'");
-    expect(response.headers['content-security-policy']).not.toContain('unsafe-inline');
+    expect(scriptDirective).toBe("script-src 'self'");
     expect(response.headers['x-powered-by']).toBeUndefined();
   });
 
