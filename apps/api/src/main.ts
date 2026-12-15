@@ -9,6 +9,7 @@ import { AppConfigService } from './config/config.service.js';
 import { validationDetails } from './common/validation/validation-details.js';
 import { GracefulShutdownService } from './common/graceful-shutdown.service.js';
 import { requestIdFromHeader } from './common/request-id.js';
+import { setupOpenApi } from './common/openapi/openapi.js';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -66,6 +67,7 @@ async function bootstrap(): Promise<void> {
 
   app.get(GracefulShutdownService).watchSignals();
   app.enableShutdownHooks(['SIGTERM', 'SIGINT']);
+  setupOpenApi(app, settings);
 
   const port = settings.API_PORT;
   await app.listen(port);

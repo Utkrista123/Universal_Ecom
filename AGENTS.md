@@ -72,6 +72,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 - Archive instead of delete for anything that orders may reference.
 - Use cursor-based pagination on list endpoints and cap page size.
 - Follow the existing patterns in the repo before inventing new ones.
+- Every new route needs OpenAPI tags and documented request/response schemas.
 
 ## Database and migrations
 
@@ -109,6 +110,6 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: Phase 3 chunk 3a (safety foundation) in progress
+- Phase: Phase 3 chunk 3b (health and OpenAPI) in progress
 - Completed: Phase 3 chunk 1 (API scaffold and config)
 - Known issues or decisions pending: None

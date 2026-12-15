@@ -19,6 +19,7 @@ type ErrorCode =
   | 'NOT_FOUND'
   | 'CONFLICT'
   | 'RATE_LIMITED'
+  | 'SERVICE_UNAVAILABLE'
   | 'INTERNAL_ERROR';
 
 const errorCodeByStatus: Partial<Record<number, ErrorCode>> = {
@@ -28,6 +29,7 @@ const errorCodeByStatus: Partial<Record<number, ErrorCode>> = {
   [HttpStatus.NOT_FOUND]: 'NOT_FOUND',
   [HttpStatus.CONFLICT]: 'CONFLICT',
   [HttpStatus.TOO_MANY_REQUESTS]: 'RATE_LIMITED',
+  [HttpStatus.SERVICE_UNAVAILABLE]: 'SERVICE_UNAVAILABLE',
 };
 
 const errorMessageByCode: Record<ErrorCode, string> = {
@@ -37,6 +39,7 @@ const errorMessageByCode: Record<ErrorCode, string> = {
   NOT_FOUND: 'The requested resource was not found.',
   CONFLICT: 'The request conflicts with existing data.',
   RATE_LIMITED: 'Too many requests. Please try again later.',
+  SERVICE_UNAVAILABLE: 'Service is not ready.',
   INTERNAL_ERROR: 'Something went wrong.',
 };
 

@@ -22,6 +22,7 @@ const defaultedBoolean = (defaultValue: boolean) =>
 const environmentSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']),
+    DOCS_ENABLED: defaultedBoolean(false),
     LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
     TRUST_PROXY: defaultedBoolean(false),
     RATE_LIMIT_TTL_SECONDS: defaultedNumber(60),

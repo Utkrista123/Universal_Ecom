@@ -2,5 +2,6 @@ packages:
   - 'apps/*'
   - 'packages/*'
 allowBuilds:
-  '@prisma/engines': false
-  'prisma': false
+  '@prisma/engines': true
+  '@scarf/scarf': false
+  'prisma': true

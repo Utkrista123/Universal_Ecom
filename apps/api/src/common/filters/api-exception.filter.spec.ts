@@ -61,6 +61,7 @@ describe('ApiExceptionFilter', () => {
     [404, 'NOT_FOUND', 'The requested resource was not found.'],
     [409, 'CONFLICT', 'The request conflicts with existing data.'],
     [429, 'RATE_LIMITED', 'Too many requests. Please try again later.'],
+    [503, 'SERVICE_UNAVAILABLE', 'Service is not ready.'],
   ] as const)('maps HTTP %i to %s', (status, code, message) => {
     const { filter } = createFilter();
     const captured = createResponse();
