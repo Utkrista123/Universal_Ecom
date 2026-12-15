@@ -1,0 +1,120 @@
+import { BadRequestException, HttpException, Logger, type ArgumentsHost } from '@nestjs/common';
+import type { Response } from 'express';
+import { describe, expect, it, vi } from 'vitest';
+import type { AppConfigService } from '../../config/config.service.js';
+import { ApiExceptionFilter } from './api-exception.filter.js';
+
+function createResponse() {
+  const headers = new Map<string, string | number>();
+  let body: unknown;
+  let statusCode: number | undefined;
+  const response = {
+    getHeader: (name: string) => headers.get(name),
+    json: (value: unknown) => {
+      body = value;
+      return response;
+    },
+    setHeader: (name: string, value: string | number) => {
+      headers.set(name, value);
+      return response;
+    },
+    status: (value: number) => {
+      statusCode = value;
+      return response;
+    },
+  } as unknown as Response;
+
+  return {
+    response,
+    get body() {
+      return body;
+    },
+    get headerValues() {
+      return headers;
+    },
+    get statusCode() {
+      return statusCode;
+    },
+  };
+}
+
+function createFilter() {
+  const logger = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  const config = { settings: { RATE_LIMIT_TTL_SECONDS: 60 } } as AppConfigService;
+  return { filter: new ApiExceptionFilter(config), logger };
+}
+
+function createHost(response: Response, requestId = 'request-id-123') {
+  return {
+    switchToHttp: () => ({
+      getRequest: () => ({ headers: {}, id: requestId }),
+      getResponse: () => response,
+    }),
+  } as unknown as ArgumentsHost;
+}
+
+describe('ApiExceptionFilter', () => {
+  it.each([
+    [400, 'VALIDATION_ERROR', 'Request validation failed.'],
+    [401, 'UNAUTHORIZED', 'Authentication is required.'],
+    [403, 'FORBIDDEN', 'You do not have permission to perform this action.'],
+    [404, 'NOT_FOUND', 'The requested resource was not found.'],
+    [409, 'CONFLICT', 'The request conflicts with existing data.'],
+    [429, 'RATE_LIMITED', 'Too many requests. Please try again later.'],
+  ] as const)('maps HTTP %i to %s', (status, code, message) => {
+    const { filter } = createFilter();
+    const captured = createResponse();
+    const exception = new HttpException('private input value', status);
+
+    filter.catch(exception, createHost(captured.response));
+
+    expect(captured.statusCode).toBe(status);
+    expect(captured.body).toEqual({
+      error: { code, message, requestId: 'request-id-123' },
+    });
+    expect(JSON.stringify(captured.body)).not.toContain('private input value');
+    expect(captured.headerValues.get('X-Request-Id')).toBe('request-id-123');
+    if (status === 429) {
+      expect(captured.headerValues.get('Retry-After')).toBe(60);
+    }
+  });
+
+  it('includes safe validation details from a validation exception', () => {
+    const { filter } = createFilter();
+    const captured = createResponse();
+    const exception = new BadRequestException(
+      { details: [{ path: 'name', message: 'String must be at most 20 characters.' }] },
+      { errorCode: 'VALIDATION_ERROR' },
+    );
+
+    filter.catch(exception, createHost(captured.response));
+
+    expect(captured.body).toEqual({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Request validation failed.',
+        requestId: 'request-id-123',
+        details: [{ path: 'name', message: 'String must be at most 20 characters.' }],
+      },
+    });
+  });
+
+  it('returns a generic 500 and logs unknown errors with the request ID', () => {
+    const { filter, logger } = createFilter();
+    const captured = createResponse();
+    const exception = new Error('database details and stack');
+
+    filter.catch(exception, createHost(captured.response));
+
+    expect(captured.statusCode).toBe(500);
+    expect(captured.body).toEqual({
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Something went wrong.',
+        requestId: 'request-id-123',
+      },
+    });
+    expect(JSON.stringify(captured.body)).not.toContain('database details');
+    expect(logger).toHaveBeenCalled();
+  });
+});

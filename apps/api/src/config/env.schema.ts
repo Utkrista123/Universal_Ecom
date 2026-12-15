@@ -11,9 +11,21 @@ const defaultedNumber = (defaultValue: number) =>
     z.coerce.number().int().positive(),
   );
 
+const defaultedBoolean = (defaultValue: boolean) =>
+  z.preprocess((value: unknown) => {
+    if (value === undefined || value === '') return defaultValue;
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return value;
+  }, z.boolean());
+
 const environmentSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']),
+    LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
+    TRUST_PROXY: defaultedBoolean(false),
+    RATE_LIMIT_TTL_SECONDS: defaultedNumber(60),
+    RATE_LIMIT_MAX: defaultedNumber(100),
     API_PORT: defaultedNumber(4000),
     API_BASE_URL: z.string().url(),
     STOREFRONT_URL: z.string().url(),
