@@ -10,8 +10,36 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: commerce_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d commerce_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
-      DATABASE_URL: postgresql://app:app@localhost:5432/commerce
+      NODE_ENV: test
+      API_BASE_URL: http://localhost:4000
+      STOREFRONT_URL: http://localhost:3000
+      ADMIN_URL: http://localhost:3001
+      DATABASE_URL: postgresql://app:app@localhost:5432/commerce_test
+      TEST_DATABASE_URL: postgresql://app:app@localhost:5432/commerce_test
+      REDIS_URL: redis://localhost:6379
+      JWT_ACCESS_SECRET_CUSTOMER: e2e-customer-secret-0001
+      JWT_ACCESS_SECRET_STAFF: e2e-staff-secret-000002
+      REFRESH_TOKEN_PEPPER: e2e-refresh-pepper-00003
+      SMTP_HOST: localhost
+      SMTP_PORT: 1025
+      EMAIL_FROM: e2e@example.test
+      LOG_LEVEL: error
+      RATE_LIMIT_MAX: 1000000
       # Git hooks are for a developer's laptop, not the CI runner.
       HUSKY: 0
     steps:
@@ -30,7 +58,19 @@ jobs:
       - run: pnpm lint
       # Check TypeScript types across the workspace.
       - run: pnpm typecheck
-      # Run the workspace test suite.
-      - run: pnpm test
       # Build the workspace to catch integration errors.
       - run: pnpm build
+      # Apply the checked-in migrations to the isolated test database.
+      - run: pnpm --filter @repo/api db:migrate:test
+      # Run the database-independent unit tests.
+      - run: pnpm test
+      # Run Supertest end-to-end tests against commerce_test.
+      - run: pnpm test:e2e
+      # Ensure the committed OpenAPI document matches the current API metadata.
+      - name: Check OpenAPI document is up to date
+        run: |
+          pnpm openapi:export
+          if ! git diff --exit-code -- packages/sdk/openapi.json; then
+            echo "::error::OpenAPI document changed. Run pnpm openapi:export and commit the result."
+            exit 1
+          fi

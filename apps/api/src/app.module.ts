@@ -1,23 +1,15 @@
 import { Module } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { AppConfigModule } from './config/config.module.js';
 import { AppConfigService } from './config/config.service.js';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
+import { requestLogRedaction } from './common/logging/request-redaction.js';
 import { GracefulShutdownService } from './common/graceful-shutdown.service.js';
 import { PrismaModule } from './infra/database/prisma.module.js';
 import { isValidRequestId, requestIdFromHeader } from './common/request-id.js';
 import { HealthModule } from './modules/health/health.module.js';
-
-const sensitiveFieldNames = ['password', 'token', 'refreshToken', 'secret', 'apiKey'];
-const sensitiveRedactPaths = sensitiveFieldNames.flatMap((field) => [
-  field,
-  `*.${field}`,
-  `*.*.${field}`,
-  `*.*.*.${field}`,
-  `*.*.*.*.${field}`,
-]);
 
 @Module({
   imports: [
@@ -32,15 +24,7 @@ const sensitiveRedactPaths = sensitiveFieldNames.flatMap((field) => [
             config.settings.NODE_ENV === 'development'
               ? { target: 'pino-pretty', options: { colorize: true } }
               : undefined,
-          redact: {
-            paths: [
-              'req.headers.authorization',
-              'req.headers.cookie',
-              'res.headers["set-cookie"]',
-              ...sensitiveRedactPaths,
-            ],
-            censor: '[REDACTED]',
-          },
+          redact: requestLogRedaction,
           genReqId: (request, response) => {
             const responseRequestId = response.getHeader('X-Request-Id');
             const requestId = isValidRequestId(responseRequestId)
@@ -74,7 +58,7 @@ const sensitiveRedactPaths = sensitiveFieldNames.flatMap((field) => [
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
-    { provide: APP_FILTER, useClass: ApiExceptionFilter },
+    ApiExceptionFilter,
     GracefulShutdownService,
   ],
 })

@@ -6,6 +6,7 @@ import process from 'node:process';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from '../dist/app.module.js';
+import { configureApp } from '../dist/app.setup.js';
 
 function sortKeys(value) {
   if (Array.isArray(value)) return value.map(sortKeys);
@@ -19,6 +20,7 @@ function sortKeys(value) {
 
 const app = await NestFactory.create(AppModule, { logger: false });
 try {
+  configureApp(app);
   const config = new DocumentBuilder()
     .setTitle('Commerce Platform API')
     .setVersion('1.0')

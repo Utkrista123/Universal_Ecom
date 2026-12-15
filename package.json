@@ -8,6 +8,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
     "openapi:export": "pnpm --filter @repo/api openapi:export",
     "db:migrate": "pnpm --filter @repo/api db:migrate",
     "db:migrate:test": "pnpm --filter @repo/api db:migrate:test",
