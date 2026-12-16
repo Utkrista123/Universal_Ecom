@@ -9,6 +9,7 @@
     "build": "pnpm run db:generate && nest build",
     "start:prod": "node dist/main.js",
     "openapi:export": "pnpm run build && node scripts/export-openapi.mjs",
+    "db:seed": "pnpm run build && node dist/seed/seed.js",
     "lint": "eslint .",
     "typecheck": "pnpm run db:generate && tsc --noEmit -p tsconfig.json",
     "test": "pnpm run db:generate && vitest run",

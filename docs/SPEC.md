@@ -54,6 +54,13 @@ Do not build these yet, even if tempted:
 | Media storage | Local folder in development behind a storage interface; Cloudflare R2 (S3-compatible) later | Same code works for both |
 | Email | Mailpit locally; transactional provider later | See emails without sending real ones |
 
+### Phase 4 decisions
+
+- A store is identified only by the publishable `X-Store-Key` header. Store keys are stored as SHA-256 hashes and can be revoked.
+- New primary keys use UUID v7, and new tenancy table columns use snake_case names.
+- Stores are suspended rather than deleted. `host` and `key_hash` are globally unique so the store resolver can find a store before a store context exists.
+- `stores` is global. `store_domains`, `store_settings`, and `store_api_keys` are store-owned; only the store resolver may read these tables without a store filter.
+
 ## 6. Data model (entities and relationships)
 
 Global tables (no `store_id`): Store, User (staff and admins), Membership (user + store + role), AppMeta (a tiny key-value table for system flags).

@@ -12,6 +12,7 @@
     "openapi:export": "pnpm --filter @repo/api openapi:export",
     "db:migrate": "pnpm --filter @repo/api db:migrate",
     "db:migrate:test": "pnpm --filter @repo/api db:migrate:test",
+    "db:seed": "pnpm --filter @repo/api db:seed",
     "db:studio": "pnpm --filter @repo/api db:studio",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
