@@ -46,7 +46,7 @@ describe('tenancy database constraints', () => {
   );
 
   it.each(['npr', 'NP'])('rejects invalid currency %s', async (currency) => {
-    const slug = `constraint-currency-${randomUUID()}`;
+    const slug = `c-${randomUUID()}`;
     try {
       await expect(createStore(slug, currency)).rejects.toThrow();
     } finally {
@@ -57,7 +57,7 @@ describe('tenancy database constraints', () => {
   it.each(['Store-A.localhost', 'store-a.localhost:4000'])(
     'rejects invalid domain host %s',
     async (host) => {
-      const slug = `constraint-host-${randomUUID()}`;
+      const slug = `h-${randomUUID()}`;
       try {
         const store = await createStore(slug);
         await expect(
@@ -70,8 +70,8 @@ describe('tenancy database constraints', () => {
   );
 
   it('rejects a host duplicated across stores', async () => {
-    const firstSlug = `constraint-domain-a-${randomUUID()}`;
-    const secondSlug = `constraint-domain-b-${randomUUID()}`;
+    const firstSlug = `da-${randomUUID()}`;
+    const secondSlug = `db-${randomUUID()}`;
     try {
       const firstStore = await createStore(firstSlug);
       const secondStore = await createStore(secondSlug);
@@ -86,7 +86,7 @@ describe('tenancy database constraints', () => {
   });
 
   it('allows only one primary domain per store', async () => {
-    const slug = `constraint-primary-${randomUUID()}`;
+    const slug = `p-${randomUUID()}`;
     try {
       const store = await createStore(slug);
       await prisma.storeDomain.create({
@@ -103,7 +103,7 @@ describe('tenancy database constraints', () => {
   });
 
   it('allows only one settings row per store', async () => {
-    const slug = `constraint-settings-${randomUUID()}`;
+    const slug = `s-${randomUUID()}`;
     try {
       const store = await createStore(slug);
       await prisma.storeSettings.create({ data: { storeId: store.id } });
@@ -114,8 +114,8 @@ describe('tenancy database constraints', () => {
   });
 
   it('rejects a key hash duplicated across stores', async () => {
-    const firstSlug = `constraint-key-a-${randomUUID()}`;
-    const secondSlug = `constraint-key-b-${randomUUID()}`;
+    const firstSlug = `ka-${randomUUID()}`;
+    const secondSlug = `kb-${randomUUID()}`;
     try {
       const firstStore = await createStore(firstSlug);
       const secondStore = await createStore(secondSlug);
@@ -134,7 +134,7 @@ describe('tenancy database constraints', () => {
   });
 
   it('rejects malformed key hashes', async () => {
-    const slug = `constraint-malformed-key-${randomUUID()}`;
+    const slug = `m-${randomUUID()}`;
     try {
       const store = await createStore(slug);
       await expect(
@@ -153,7 +153,7 @@ describe('tenancy database constraints', () => {
   });
 
   it('restricts deleting stores that still have domains', async () => {
-    const slug = `constraint-restrict-${randomUUID()}`;
+    const slug = `r-${randomUUID()}`;
     try {
       const store = await createStore(slug);
       await prisma.storeDomain.create({
