@@ -44,17 +44,26 @@ function keyHash(marker: string): string {
   return createHash('sha256').update(marker).digest('hex');
 }
 
+function uniqueHost(): string {
+  return `t-${randomBytes(6).toString('hex')}.localhost`;
+}
+
+function apiKeyData(marker: string) {
+  const hash = keyHash(marker);
+  return { name: marker, keyPrefix: hash.slice(0, 8), keyHash: hash };
+}
+
 const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
   StoreSettings: {
     create: async (client, storeId, marker) => {
       const row = await client.storeSettings.create({
         data: {
           storeId,
-          contactEmail: `${marker}@example.test`,
+          contactEmail: `${marker.toLowerCase()}@example.test`,
         } satisfies StoreSettingsUncheckedCreateInput,
         select: { id: true },
       });
-      return { id: row.id, expectedMarker: `${marker}@example.test` };
+      return { id: row.id, expectedMarker: `${marker.toLowerCase()}@example.test` };
     },
     run: async (client, operation, requestData) => {
       const where = requestData.id
@@ -81,12 +90,12 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         case 'update':
           return client.storeSettings.update({
             where: { id: requestData.id ?? '' },
-            data: { contactEmail: `${requestData.marker}@example.test` },
+            data: { contactEmail: `${requestData.marker.toLowerCase()}@example.test` },
           });
         case 'updateMany':
           return client.storeSettings.updateMany({
             where,
-            data: { contactEmail: `${requestData.marker}@example.test` },
+            data: { contactEmail: `${requestData.marker.toLowerCase()}@example.test` },
           });
         case 'delete':
           return client.storeSettings.delete({ where: { id: requestData.id ?? '' } });
@@ -97,16 +106,16 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
             where: { id: requestData.id ?? '' },
             create: {
               storeId: requestData.otherStoreId ?? '',
-              contactEmail: `${requestData.marker}@example.test`,
+              contactEmail: `${requestData.marker.toLowerCase()}@example.test`,
             },
-            update: { contactEmail: `${requestData.marker}@example.test` },
+            update: { contactEmail: `${requestData.marker.toLowerCase()}@example.test` },
             select: { id: true, storeId: true, contactEmail: true },
           });
         case 'createMismatch':
           return client.storeSettings.create({
             data: {
               storeId: requestData.otherStoreId ?? '',
-              contactEmail: `${requestData.marker}@example.test`,
+              contactEmail: `${requestData.marker.toLowerCase()}@example.test`,
             },
           });
         case 'createManyMixed':
@@ -114,11 +123,11 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
             data: [
               {
                 storeId: requestData.storeId,
-                contactEmail: `${requestData.marker}-a@example.test`,
+                contactEmail: `${requestData.marker.toLowerCase()}-a@example.test`,
               },
               {
                 storeId: requestData.otherStoreId ?? '',
-                contactEmail: `${requestData.marker}-b@example.test`,
+                contactEmail: `${requestData.marker.toLowerCase()}-b@example.test`,
               },
             ],
           });
@@ -131,13 +140,13 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
           return client.storeSettings.create({
             data: {
               store: { connect: { id: requestData.storeId } },
-              contactEmail: `${requestData.marker}@example.test`,
+              contactEmail: `${requestData.marker.toLowerCase()}@example.test`,
             },
           });
         case 'nested': {
           const data = {
             storeId: requestData.storeId,
-            contactEmail: `${requestData.marker}@example.test`,
+            contactEmail: `${requestData.marker.toLowerCase()}@example.test`,
             nested: { connect: { id: requestData.id ?? '' } },
           } as unknown as StoreSettingsCreateInput;
           return client.storeSettings.create({ data });
@@ -154,12 +163,13 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         ?.contactEmail ?? null,
   },
   StoreDomain: {
-    create: async (client, storeId, marker) => {
+    create: async (client, storeId, _marker) => {
+      const host = uniqueHost();
       const row = await client.storeDomain.create({
-        data: { storeId, host: `${marker}.localhost` } satisfies StoreDomainUncheckedCreateInput,
+        data: { storeId, host, isPrimary: false } satisfies StoreDomainUncheckedCreateInput,
         select: { id: true },
       });
-      return { id: row.id, expectedMarker: `${marker}.localhost` };
+      return { id: row.id, expectedMarker: host };
     },
     run: async (client, operation, requestData) => {
       const where = requestData.id
@@ -186,12 +196,12 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         case 'update':
           return client.storeDomain.update({
             where: { id: requestData.id ?? '' },
-            data: { host: `${requestData.marker}.localhost` },
+            data: { host: uniqueHost() },
           });
         case 'updateMany':
           return client.storeDomain.updateMany({
             where,
-            data: { host: `${requestData.marker}.localhost` },
+            data: { host: uniqueHost() },
           });
         case 'delete':
           return client.storeDomain.delete({ where: { id: requestData.id ?? '' } });
@@ -202,25 +212,25 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
             where: { id: requestData.id ?? '' },
             create: {
               storeId: requestData.otherStoreId ?? '',
-              host: `${requestData.marker}.localhost`,
+              host: uniqueHost(),
             },
-            update: { host: `${requestData.marker}.localhost` },
+            update: { host: uniqueHost() },
             select: { id: true, storeId: true, host: true },
           });
         case 'createMismatch':
           return client.storeDomain.create({
             data: {
               storeId: requestData.otherStoreId ?? '',
-              host: `${requestData.marker}.localhost`,
+              host: uniqueHost(),
             },
           });
         case 'createManyMixed':
           return client.storeDomain.createMany({
             data: [
-              { storeId: requestData.storeId, host: `${requestData.marker}-a.localhost` },
+              { storeId: requestData.storeId, host: uniqueHost() },
               {
                 storeId: requestData.otherStoreId ?? '',
-                host: `${requestData.marker}-b.localhost`,
+                host: uniqueHost(),
               },
             ],
           });
@@ -233,13 +243,13 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
           return client.storeDomain.create({
             data: {
               store: { connect: { id: requestData.storeId } },
-              host: `${requestData.marker}.localhost`,
+              host: uniqueHost(),
             },
           });
         case 'nested': {
           const data = {
             storeId: requestData.storeId,
-            host: `${requestData.marker}.localhost`,
+            host: uniqueHost(),
             nested: { connect: { id: requestData.id ?? '' } },
           } as unknown as StoreDomainCreateInput;
           return client.storeDomain.create({ data });
@@ -260,9 +270,7 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
       const row = await client.storeApiKey.create({
         data: {
           storeId,
-          name: marker,
-          keyPrefix: marker.slice(0, 8),
-          keyHash: keyHash(marker),
+          ...apiKeyData(marker),
         } satisfies StoreApiKeyUncheckedCreateInput,
         select: { id: true },
       });
@@ -274,11 +282,6 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         : requestData.useStoreFilter === false
           ? {}
           : { storeId: requestData.storeId };
-      const createData = {
-        name: requestData.marker,
-        keyPrefix: requestData.marker.slice(0, 8),
-        keyHash: keyHash(requestData.marker),
-      };
       switch (operation) {
         case 'findMany':
           return client.storeApiKey.findMany({ where, select: { id: true, storeId: true } });
@@ -309,26 +312,30 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         case 'upsert':
           return client.storeApiKey.upsert({
             where: { id: requestData.id ?? '' },
-            create: { ...createData, storeId: requestData.otherStoreId ?? '' },
+            create: {
+              ...apiKeyData(`${requestData.marker}-upsert`),
+              storeId: requestData.otherStoreId ?? '',
+            },
             update: { name: requestData.marker },
             select: { id: true, storeId: true, name: true },
           });
         case 'createMismatch':
           return client.storeApiKey.create({
             data: {
-              ...createData,
+              ...apiKeyData(`${requestData.marker}-mismatch`),
               storeId: requestData.otherStoreId ?? '',
             },
           });
         case 'createManyMixed':
           return client.storeApiKey.createMany({
             data: [
-              { ...createData, storeId: requestData.storeId },
               {
-                ...createData,
+                ...apiKeyData(`${requestData.marker}-mixed-a`),
+                storeId: requestData.storeId,
+              },
+              {
+                ...apiKeyData(`${requestData.marker}-mixed-b`),
                 storeId: requestData.otherStoreId ?? '',
-                name: `${requestData.marker}-other`,
-                keyHash: keyHash(`${requestData.marker}-other`),
               },
             ],
           });
@@ -340,13 +347,13 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         case 'relation':
           return client.storeApiKey.create({
             data: {
-              ...createData,
+              ...apiKeyData(`${requestData.marker}-relation`),
               store: { connect: { id: requestData.storeId } },
             },
           });
         case 'nested': {
           const data = {
-            ...createData,
+            ...apiKeyData(`${requestData.marker}-nested`),
             storeId: requestData.storeId,
             nested: { connect: { id: requestData.id ?? '' } },
           } as unknown as StoreApiKeyCreateInput;
@@ -365,13 +372,13 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
   },
 } satisfies Record<string, StoreOwnedFixture>;
 
-async function createStore(prisma: PrismaService): Promise<TestStore> {
+async function createStore(prisma: PrismaService, stores: TestStore[]): Promise<void> {
   const slug = `t-${randomBytes(6).toString('hex')}`;
   const store = await prisma.store.create({
-    data: { slug, name: `Isolation ${slug}` },
+    data: { slug, name: `Isolation ${slug}`, currency: 'NPR' },
     select: { id: true },
   });
-  return { id: store.id, slug };
+  stores.push({ id: store.id, slug });
 }
 
 async function cleanupStores(
@@ -380,15 +387,18 @@ async function cleanupStores(
   storeIds: readonly string[],
 ): Promise<void> {
   if (storeIds.length === 0) return;
-  for (const fixture of Object.values(fixtures)) {
-    for (const storeId of storeIds) await fixture.cleanup(tenantDb.forStore(storeId), storeId);
+  try {
+    for (const fixture of Object.values(fixtures)) {
+      for (const storeId of storeIds) await fixture.cleanup(tenantDb.forStore(storeId), storeId);
+    }
+  } finally {
+    await prisma.$transaction([
+      prisma.storeApiKey.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
+      prisma.storeSettings.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
+      prisma.storeDomain.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
+      prisma.store.deleteMany({ where: { id: { in: [...storeIds] } } }),
+    ]);
   }
-  await prisma.$transaction([
-    prisma.storeApiKey.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
-    prisma.storeSettings.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
-    prisma.storeDomain.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
-    prisma.store.deleteMany({ where: { id: { in: [...storeIds] } } }),
-  ]);
 }
 
 describe('tenant-scoped database isolation', () => {
@@ -413,93 +423,86 @@ describe('tenant-scoped database isolation', () => {
     }
   });
 
-  it('keeps reads and writes isolated for every store-owned model', async () => {
+  it.each(getStoreOwnedModels())('keeps reads and writes isolated for %s', async (model) => {
     const stores: TestStore[] = [];
     try {
-      stores.push(await createStore(prisma));
-      stores.push(await createStore(prisma));
+      await createStore(prisma, stores);
+      await createStore(prisma, stores);
       const [storeA, storeB] = stores;
       if (!storeA || !storeB) throw new Error('Expected two isolated stores.');
       const clientA = tenantDb.forStore(storeA.id);
       const clientB = tenantDb.forStore(storeB.id);
+      const fixture = fixtures[model];
+      if (!fixture)
+        throw new Error(`Add an isolation fixture for model ${model} before shipping it`);
+      const markerA = `${model}-${storeA.slug}`;
+      const markerB = `${model}-${storeB.slug}`;
+      const rowA = await fixture.create(clientA, storeA.id, markerA);
+      const rowB = await fixture.create(clientB, storeB.id, markerB);
+      const foreignRequest = {
+        id: rowA.id,
+        storeId: storeA.id,
+        otherStoreId: storeB.id,
+        marker: markerB,
+      };
 
-      for (const model of getStoreOwnedModels()) {
-        const fixture = fixtures[model];
-        if (!fixture)
-          throw new Error(`Add an isolation fixture for model ${model} before shipping it`);
-        const markerA = `${model}-${storeA.slug}`;
-        const markerB = `${model}-${storeB.slug}`;
-        const rowA = await fixture.create(clientA, storeA.id, markerA);
-        const rowB = await fixture.create(clientB, storeB.id, markerB);
-        const foreignRequest = {
-          id: rowA.id,
-          storeId: storeA.id,
-          otherStoreId: storeB.id,
-          marker: markerB,
-        };
+      expect(await fixture.run(clientB, 'findMany', foreignRequest)).toEqual([]);
+      expect(await fixture.run(clientB, 'findFirst', foreignRequest)).toBeNull();
+      expect(await fixture.run(clientB, 'findUnique', foreignRequest)).toBeNull();
+      expect(await fixture.run(clientB, 'count', foreignRequest)).toBe(0);
+      expect(await fixture.run(clientB, 'aggregate', foreignRequest)).toMatchObject({
+        _count: { _all: 0 },
+      });
+      expect(await fixture.run(clientB, 'groupBy', foreignRequest)).toEqual([]);
 
-        expect(await fixture.run(clientB, 'findMany', foreignRequest)).toEqual([]);
-        expect(await fixture.run(clientB, 'findFirst', foreignRequest)).toBeNull();
-        expect(await fixture.run(clientB, 'findUnique', foreignRequest)).toBeNull();
-        expect(await fixture.run(clientB, 'count', foreignRequest)).toBe(0);
-        expect(await fixture.run(clientB, 'aggregate', foreignRequest)).toMatchObject({
-          _count: { _all: 0 },
-        });
-        expect(await fixture.run(clientB, 'groupBy', foreignRequest)).toEqual([]);
+      await expect(fixture.run(clientB, 'update', foreignRequest)).rejects.toThrow();
+      expect(await fixture.run(clientB, 'updateMany', foreignRequest)).toMatchObject({ count: 0 });
+      await expect(fixture.run(clientB, 'delete', foreignRequest)).rejects.toThrow();
+      expect(await fixture.run(clientB, 'deleteMany', foreignRequest)).toMatchObject({ count: 0 });
+      if (model === 'StoreSettings') {
+        await expect(fixture.run(clientB, 'upsert', foreignRequest)).rejects.toThrow();
+      } else {
+        const upsertedB = await fixture.run(clientB, 'upsert', foreignRequest);
+        expect(upsertedB).not.toBeNull();
+      }
 
-        await expect(fixture.run(clientB, 'update', foreignRequest)).rejects.toThrow();
-        expect(await fixture.run(clientB, 'updateMany', foreignRequest)).toMatchObject({
-          count: 0,
-        });
-        await expect(fixture.run(clientB, 'delete', foreignRequest)).rejects.toThrow();
-        expect(await fixture.run(clientB, 'deleteMany', foreignRequest)).toMatchObject({
-          count: 0,
-        });
-        if (model === 'StoreSettings') {
-          await expect(fixture.run(clientB, 'upsert', foreignRequest)).rejects.toThrow();
-        } else {
-          const upsertedB = await fixture.run(clientB, 'upsert', foreignRequest);
-          expect(upsertedB).not.toBeNull();
-        }
-
-        const ownRows = await fixture.run(clientA, 'findMany', {
+      const ownRows = await fixture.run(clientA, 'findMany', {
+        storeId: storeA.id,
+        marker: markerA,
+        useStoreFilter: false,
+      });
+      expect(ownRows).toHaveLength(1);
+      expect(
+        await fixture.run(clientA, 'count', {
           storeId: storeA.id,
           marker: markerA,
           useStoreFilter: false,
-        });
-        expect(ownRows).toHaveLength(1);
-        expect(
-          await fixture.run(clientA, 'count', {
-            storeId: storeA.id,
-            marker: markerA,
-            useStoreFilter: false,
-          }),
-        ).toBe(1);
-        expect(await fixture.run(clientA, 'findUnique', foreignRequest)).not.toBeNull();
-        expect(await fixture.marker(clientA, rowA.id)).toBe(rowA.expectedMarker);
+        }),
+      ).toBe(1);
+      expect(await fixture.run(clientA, 'findUnique', foreignRequest)).not.toBeNull();
+      expect(await fixture.marker(clientA, rowA.id)).toBe(rowA.expectedMarker);
 
-        await expect(fixture.run(clientA, 'createMismatch', foreignRequest)).rejects.toThrow(
-          'create data storeId must match the current tenant',
-        );
-        await expect(fixture.run(clientA, 'createManyMixed', foreignRequest)).rejects.toThrow(
-          'create data storeId must match the current tenant',
-        );
-        await expect(fixture.run(clientA, 'move', foreignRequest)).rejects.toThrow(
-          'cannot change storeId or the store relation',
-        );
-        await expect(fixture.run(clientA, 'relation', foreignRequest)).rejects.toThrow(
-          'the store relation form is not allowed',
-        );
-        await expect(fixture.run(clientA, 'nested', foreignRequest)).rejects.toThrow(
-          'Nested writes are not allowed on tenant-scoped models',
-        );
-        expect(await fixture.run(clientA, 'findUnique', foreignRequest)).not.toBeNull();
+      await expect(fixture.run(clientA, 'createMismatch', foreignRequest)).rejects.toThrow(
+        'create data storeId must match the current tenant',
+      );
+      await expect(fixture.run(clientA, 'createManyMixed', foreignRequest)).rejects.toThrow(
+        'create data storeId must match the current tenant',
+      );
+      await expect(fixture.run(clientA, 'move', foreignRequest)).rejects.toThrow(
+        'cannot change storeId or the store relation',
+      );
+      await expect(fixture.run(clientA, 'relation', foreignRequest)).rejects.toThrow(
+        'the store relation form is not allowed',
+      );
+      await expect(fixture.run(clientA, 'nested', foreignRequest)).rejects.toThrow(
+        'Nested writes are not allowed on tenant-scoped models',
+      );
+      expect(await fixture.run(clientA, 'findUnique', foreignRequest)).not.toBeNull();
 
-        // Read each fixture back from its own tenant after all cross-tenant attempts.
-        expect(
-          await fixture.run(clientB, 'findUnique', { ...foreignRequest, id: rowB.id }),
-        ).not.toBeNull();
-      }
+      // Read each fixture back from its own tenant after all cross-tenant attempts.
+      expect(
+        await fixture.run(clientB, 'findUnique', { ...foreignRequest, id: rowB.id }),
+      ).not.toBeNull();
     } finally {
       await cleanupStores(
         prisma,
