@@ -20,7 +20,8 @@
     "dev:services": "docker compose up -d",
     "dev:services:stop": "docker compose stop",
     "dev:services:logs": "docker compose logs -f",
-    "dev:services:reset": "docker compose down -v"
+    "dev:services:reset": "docker compose down -v",
+    "test:isolation": "turbo run test:isolation"
   },
   "packageManager": "pnpm@12.29.0",
   "devDependencies": {

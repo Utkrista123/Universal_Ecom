@@ -1,0 +1,217 @@
+import { randomBytes } from 'node:crypto';
+import type { Test } from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { PrismaService } from '../../src/infra/database/prisma.service.js';
+import { closeTestApp, createTestApp } from '../support/create-test-app.js';
+import { TestSupportModule } from '../support/test-support.module.js';
+import { routeIsolationCases, type RouteIsolationCase } from './route-isolation-cases.js';
+
+interface AttackCase {
+  name: string;
+  apply(test: Test, storeA: RouteFixture['storeA'], storeB: RouteFixture['storeB']): Test;
+  expectedCode?: string;
+}
+
+type RouteFixture = Awaited<ReturnType<RouteIsolationCase['setup']>>;
+
+const attacks: AttackCase[] = [
+  { name: 'Host', apply: (test, _a, b) => test.set('Host', b.host) },
+  { name: 'X-Forwarded-Host', apply: (test, _a, b) => test.set('X-Forwarded-Host', b.host) },
+  { name: 'Forwarded host', apply: (test, _a, b) => test.set('Forwarded', `host=${b.host}`) },
+  { name: 'X-Store-Id', apply: (test, _a, b) => test.set('X-Store-Id', b.id) },
+  { name: 'X-Store-Slug', apply: (test, _a, b) => test.set('X-Store-Slug', b.slug) },
+  { name: 'X-Tenant-Id', apply: (test, _a, b) => test.set('X-Tenant-Id', b.id) },
+  { name: 'X-Tenant', apply: (test, _a, b) => test.set('X-Tenant', b.slug) },
+  { name: 'storeId query', apply: (test, _a, b) => test.query({ storeId: b.id }) },
+  { name: 'store_id query', apply: (test, _a, b) => test.query({ store_id: b.id }) },
+  { name: 'store query', apply: (test, _a, b) => test.query({ store: b.slug }) },
+  { name: 'tenant query', apply: (test, _a, b) => test.query({ tenant: b.id }) },
+  { name: 'slug query', apply: (test, _a, b) => test.query({ slug: b.slug }) },
+  { name: 'store cookie', apply: (test, _a, b) => test.set('Cookie', `store=${b.slug}`) },
+  { name: 'store_id cookie', apply: (test, _a, b) => test.set('Cookie', `store_id=${b.id}`) },
+  { name: 'store key cookie', apply: (test, _a, b) => test.set('Cookie', `X-Store-Key=${b.key}`) },
+  { name: 'key query', apply: (test, _a, b) => test.query({ key: b.key }) },
+  { name: 'x-store-key query', apply: (test, _a, b) => test.query({ 'x-store-key': b.key }) },
+  {
+    name: 'authorization bearer',
+    apply: (test, _a, b) => test.set('Authorization', `Bearer ${b.key}`),
+  },
+  {
+    name: 'duplicate key A then B',
+    apply: (test, a, b) => {
+      const setHeader = test.set as unknown as (field: string, value: string | string[]) => Test;
+      return setHeader.call(test, 'X-Store-Key', [a.key, b.key]);
+    },
+    expectedCode: 'INVALID_STORE_KEY',
+  },
+  {
+    name: 'duplicate key B then A',
+    apply: (test, a, b) => {
+      const setHeader = test.set as unknown as (field: string, value: string | string[]) => Test;
+      return setHeader.call(test, 'X-Store-Key', [b.key, a.key]);
+    },
+    expectedCode: 'INVALID_STORE_KEY',
+  },
+  {
+    name: 'trailing key whitespace',
+    apply: (test, a) => test.set('X-Store-Key', `${a.key} `),
+    expectedCode: 'INVALID_STORE_KEY',
+  },
+  {
+    name: 'wrong key case',
+    apply: (test, a) => test.set('X-Store-Key', a.key.toUpperCase()),
+    expectedCode: 'INVALID_STORE_KEY',
+  },
+  {
+    name: 'percent-encoded key',
+    apply: (test, a) => test.set('X-Store-Key', encodeURIComponent(a.key)),
+    expectedCode: 'INVALID_STORE_KEY',
+  },
+  {
+    name: 'B key in query without header',
+    apply: (test, _a, b) => test.unset('X-Store-Key').query({ key: b.key }),
+    expectedCode: 'STORE_KEY_REQUIRED',
+  },
+];
+
+const getCases = Object.entries(routeIsolationCases).filter(([key]) => key.startsWith('GET '));
+
+describe('storefront request confusion attacks', () => {
+  let app: NestExpressApplication;
+  let prisma: PrismaService;
+  beforeAll(async () => {
+    app = await createTestApp({ imports: [TestSupportModule] });
+    prisma = app.get(PrismaService);
+  });
+  afterAll(async () => closeTestApp(app));
+
+  it.each(getCases.flatMap(([key]) => attacks.map((attack) => [key, attack] as const)))(
+    '%s ignores %s targeting another store',
+    async (key, attack) => {
+      const route = routeIsolationCases[key as keyof typeof routeIsolationCases];
+      const setup = await route.setup(prisma);
+      try {
+        const response = await attack.apply(
+          route.call(app, setup.storeA.key),
+          setup.storeA,
+          setup.storeB,
+        );
+        const raw = response.text;
+        for (const marker of route.markersNeverInOtherResponse(setup)) {
+          expect(raw, `${key} leaked Store B marker ${marker} during ${attack.name}`).not.toContain(
+            marker,
+          );
+        }
+        if (attack.expectedCode) {
+          expect([400, 401, 403]).toContain(response.status);
+          expect(response.body.error).toMatchObject({ code: attack.expectedCode });
+        } else if (response.status === 200) {
+          expect(raw).toContain(setup.storeA.slug);
+          expect(raw).not.toContain(setup.storeB.id);
+        } else {
+          expect([400, 401, 403]).toContain(response.status);
+          expect(response.body.error).toMatchObject({
+            code: expect.any(String),
+            message: expect.any(String),
+            requestId: expect.any(String),
+          });
+        }
+      } finally {
+        const stores = [setup.storeA, setup.storeB];
+        const storeIds = stores.map(({ id }) => id);
+        await prisma.$transaction([
+          prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } }),
+          prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } }),
+          prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } }),
+          prisma.store.deleteMany({ where: { id: { in: storeIds } } }),
+        ]);
+      }
+    },
+  );
+
+  it('rejects request-body tenant identifiers and leaves Store B unchanged', async () => {
+    const route = routeIsolationCases['POST /v1/_test/storefront-write'];
+    const setup = await route.setup(prisma);
+    try {
+      for (const field of ['storeId', 'store_id']) {
+        const body = { contactEmail: 'changed-a@marker.test', [field]: setup.storeB.id };
+        const response = await route.call(app, setup.storeA.key).send(body).expect(400);
+        expect(response.body.error.code).toBe('VALIDATION_ERROR');
+        expect(
+          await prisma.storeSettings.findUnique({ where: { storeId: setup.storeB.id } }),
+        ).toMatchObject({
+          contactEmail: setup.markersB[1],
+        });
+      }
+    } finally {
+      const ids = [setup.storeA.id, setup.storeB.id];
+      await prisma.$transaction([
+        prisma.storeApiKey.deleteMany({ where: { storeId: { in: ids } } }),
+        prisma.storeSettings.deleteMany({ where: { storeId: { in: ids } } }),
+        prisma.storeDomain.deleteMany({ where: { storeId: { in: ids } } }),
+        prisma.store.deleteMany({ where: { id: { in: ids } } }),
+      ]);
+    }
+  });
+
+  it('writes settings only to the keyed store in either direction', async () => {
+    const route = routeIsolationCases['POST /v1/_test/storefront-write'];
+    const setup = await route.setup(prisma);
+    try {
+      const emailA = `a-${randomBytes(6).toString('hex')}@write.test`;
+      const emailB = `b-${randomBytes(6).toString('hex')}@write.test`;
+      await route.call(app, setup.storeA.key).send({ contactEmail: emailA }).expect(200);
+      expect(
+        await prisma.storeSettings.findUnique({ where: { storeId: setup.storeA.id } }),
+      ).toMatchObject({ contactEmail: emailA });
+      expect(
+        await prisma.storeSettings.findUnique({ where: { storeId: setup.storeB.id } }),
+      ).toMatchObject({ contactEmail: setup.markersB[1] });
+      await route.call(app, setup.storeB.key).send({ contactEmail: emailB }).expect(200);
+      expect(
+        await prisma.storeSettings.findUnique({ where: { storeId: setup.storeB.id } }),
+      ).toMatchObject({ contactEmail: emailB });
+      expect(
+        await prisma.storeSettings.findUnique({ where: { storeId: setup.storeA.id } }),
+      ).toMatchObject({ contactEmail: emailA });
+    } finally {
+      const ids = [setup.storeA.id, setup.storeB.id];
+      await prisma.$transaction([
+        prisma.storeApiKey.deleteMany({ where: { storeId: { in: ids } } }),
+        prisma.storeSettings.deleteMany({ where: { storeId: { in: ids } } }),
+        prisma.storeDomain.deleteMany({ where: { storeId: { in: ids } } }),
+        prisma.store.deleteMany({ where: { id: { in: ids } } }),
+      ]);
+    }
+  });
+
+  it('keeps resolver cache results separate when stores alternate and run concurrently', async () => {
+    const route = routeIsolationCases['GET /v1/store'];
+    const setup = await route.setup(prisma);
+    try {
+      for (const store of [setup.storeA, setup.storeB, setup.storeA, setup.storeB]) {
+        const response = await route.call(app, store.key).expect(200);
+        expect(response.body.slug).toBe(store.slug);
+      }
+      const responses = await Promise.all(
+        Array.from({ length: 40 }, (_, index) => {
+          const store = index % 2 === 0 ? setup.storeA : setup.storeB;
+          return route.call(app, store.key);
+        }),
+      );
+      for (const [index, response] of responses.entries()) {
+        expect(response.status).toBe(200);
+        expect(response.body.slug).toBe(index % 2 === 0 ? setup.storeA.slug : setup.storeB.slug);
+      }
+    } finally {
+      const ids = [setup.storeA.id, setup.storeB.id];
+      await prisma.$transaction([
+        prisma.storeApiKey.deleteMany({ where: { storeId: { in: ids } } }),
+        prisma.storeSettings.deleteMany({ where: { storeId: { in: ids } } }),
+        prisma.storeDomain.deleteMany({ where: { storeId: { in: ids } } }),
+        prisma.store.deleteMany({ where: { id: { in: ids } } }),
+      ]);
+    }
+  });
+});

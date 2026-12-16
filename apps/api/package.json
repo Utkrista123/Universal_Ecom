@@ -18,7 +18,9 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:migrate:test": "PRISMA_TARGET=test prisma migrate deploy",
     "db:studio": "prisma studio",
-    "db:reset": "prisma migrate reset"
+    "db:reset": "prisma migrate reset",
+    "test:isolation": "pnpm run db:generate && vitest run --config ./vitest.config.e2e.ts test/isolation/",
+    "test:e2e:other": "pnpm run db:generate && vitest run --config ./vitest.config.e2e.ts --exclude 'test/isolation/**'"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
