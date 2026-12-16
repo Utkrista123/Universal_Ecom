@@ -32,6 +32,7 @@ A multi-store e-commerce platform. One shared NestJS backend and one PostgreSQL 
 - `pnpm dev`: run all apps in dev mode
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`: run across the workspace
 - `pnpm db:migrate:test`: apply API migrations to the isolated test database
+- `pnpm db:seed`: seed local demo stores; refuses to run outside local development/test
 - `pnpm test:e2e`: run API end-to-end tests against the test database
 - `pnpm --filter api <script>`: run a script in one package
 
@@ -113,6 +114,6 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: Phase 3 complete (API foundation)
+- Phase: Phase 4 chunk 4a (tenancy tables and seed) in progress
 - Completed: Phase 3 chunk 1 (API scaffold and config)
 - Known issues or decisions pending: None

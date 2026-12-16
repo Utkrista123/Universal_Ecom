@@ -9,8 +9,11 @@ Copy `.env.example` to `.env` first and fill in local values. Then run:
 ```sh
 pnpm install
 pnpm dev:services
+pnpm db:seed
 pnpm dev
 ```
+
+The demo stores are available at `store-a.localhost` and `store-b.localhost`.
 
 ## Local services
 

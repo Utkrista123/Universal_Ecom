@@ -8,6 +8,13 @@ datasource db {
   provider = "postgresql"
 }
 
+enum StoreStatus {
+  ACTIVE
+  SUSPENDED
+
+  @@map("store_status")
+}
+
 // AppMeta is a GLOBAL table that intentionally has no store_id (like Store, User, Membership); every store-owned table added later MUST have store_id (see AGENTS.md).
 model AppMeta {
   id        Int      @id @default(autoincrement())
@@ -17,3 +24,71 @@ model AppMeta {
 
   @@map("app_meta")
 }
+
+// Store is global and intentionally has no store_id.
+model Store {
+  id            String           @id @default(uuid(7)) @db.Uuid @map("id")
+  slug          String           @unique @map("slug")
+  name          String           @map("name")
+  status        StoreStatus      @default(ACTIVE) @map("status")
+  currency      String           @default("NPR") @map("currency")
+  timezone      String           @default("Asia/Kathmandu") @map("timezone")
+  defaultLocale String           @default("en") @map("default_locale")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  domains       StoreDomain[]
+  settings      StoreSettings?
+  apiKeys       StoreApiKey[]
+
+  @@map("stores")
+}
+
+// Store-owned tables have store_id. host is globally unique so the resolver can find a store before it has a store context.
+// Only the store resolver (added in chunk 4b) may read this table without a store filter.
+model StoreDomain {
+  id         String    @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId    String    @db.Uuid @map("store_id")
+  host       String    @unique @map("host")
+  isPrimary  Boolean   @default(false) @map("is_primary")
+  verifiedAt DateTime? @map("verified_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  store      Store     @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@index([storeId])
+  @@map("store_domains")
+}
+
+// Store-owned table. Only the store resolver (added in chunk 4b) may read it without a store filter.
+model StoreSettings {
+  id               String   @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId          String   @unique @db.Uuid @map("store_id")
+  contactEmail     String?  @map("contact_email")
+  contactPhone     String?  @map("contact_phone")
+  primaryColor     String?  @map("primary_color")
+  logoUrl          String?  @map("logo_url")
+  supportedLocales String[] @default(["en"]) @map("supported_locales")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  store            Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@map("store_settings")
+}
+
+// Store-owned table. key_hash is globally unique so the resolver can find a store before it has a store context.
+// Only the store resolver (added in chunk 4b) may read this table without a store filter.
+model StoreApiKey {
+  id         String    @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId    String    @db.Uuid @map("store_id")
+  name       String    @map("name")
+  keyPrefix  String    @map("key_prefix")
+  keyHash    String    @unique @map("key_hash")
+  lastUsedAt DateTime? @map("last_used_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  store      Store     @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@index([storeId])
+  @@map("store_api_keys")
+}
+
+// Migration SQL must add: a partial unique index for one primary domain per store, and format checks for slug, currency, host, and key_hash.
