@@ -3,6 +3,7 @@ import { ApiBody, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { TenantContextService } from '../../src/common/tenancy/tenant-context.js';
+import { TenantDbService } from '../../src/infra/database/tenant-db.service.js';
 import {
   GlobalRoute,
   PlatformRoute,
@@ -68,6 +69,34 @@ class TestSupportController {
     return { slug: this.tenantContext.requireStore().slug };
   }
 
+  @Get('my-settings')
+  @StorefrontRoute()
+  mySettings(): Promise<{ contactEmail: string | null } | null> {
+    return this.tenantDb.db.storeSettings.findFirst({
+      select: { contactEmail: true },
+    });
+  }
+
+  @Get('all-domains')
+  @StorefrontRoute()
+  allDomains(): Promise<{ host: string }[]> {
+    return this.tenantDb.db.storeDomain.findMany({
+      select: { host: true },
+    });
+  }
+
+  @Get('global-access')
+  @StorefrontRoute()
+  globalAccess(): unknown {
+    return Reflect.get(this.tenantDb.db, 'store');
+  }
+
+  @Get('raw-access')
+  @StorefrontRoute()
+  rawAccess(): unknown {
+    return Reflect.get(this.tenantDb.db, '$queryRaw');
+  }
+
   @Get('staff-only')
   @StaffRoute()
   staffOnly(): { ok: true } {
@@ -86,7 +115,10 @@ class TestSupportController {
     throw new Error('password=hunter2 at /srv/app/secret.ts');
   }
 
-  constructor(private readonly tenantContext: TenantContextService) {}
+  constructor(
+    private readonly tenantContext: TenantContextService,
+    private readonly tenantDb: TenantDbService,
+  ) {}
 }
 
 @Module({ controllers: [TestSupportController] })

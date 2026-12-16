@@ -43,4 +43,50 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': 'off',
     },
   },
+  {
+    files: ['apps/api/src/**/*.ts'],
+    ignores: [
+      'apps/api/src/infra/database/**',
+      'apps/api/src/modules/stores/store.repository.ts',
+      'apps/api/src/seed/**',
+      'apps/api/src/generated/**',
+      'apps/api/test/**',
+      'apps/api/scripts/**',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/generated/prisma', '**/generated/prisma/**'],
+              allowTypeImports: true,
+              message:
+                'Use type and enum exports from src/infra/database/db-types. The generated client is infra-only.',
+            },
+            {
+              group: ['**/prisma.service', '**/prisma.service.*'],
+              importNames: ['PrismaService'],
+              allowTypeImports: true,
+              message:
+                'Use TenantDbService (src/infra/database/tenant-db.service). The raw database client is only for infra, the store resolver, seed and tests.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-properties': [
+        'error',
+        ...[
+          '$queryRaw',
+          '$queryRawUnsafe',
+          '$executeRaw',
+          '$executeRawUnsafe',
+          '$runCommandRaw',
+        ].map((property) => ({
+          property,
+          message: 'Raw SQL is not allowed outside infra/database. Use the tenant-scoped client.',
+        })),
+      ],
+    },
+  },
 );

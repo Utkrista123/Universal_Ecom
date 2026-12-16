@@ -4,7 +4,7 @@ import { HealthIndicatorService } from '@nestjs/terminus';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppConfigService } from '../../config/config.service.js';
 import { ApiExceptionFilter } from '../../common/filters/api-exception.filter.js';
-import { PrismaService } from '../../infra/database/prisma.service.js';
+import { DatabaseProbeService } from '../../infra/database/database-probe.service.js';
 import { DatabaseHealthIndicator } from './database-health.indicator.js';
 
 function filterResponse(exception: unknown, requestId: string) {
@@ -38,21 +38,21 @@ describe('DatabaseHealthIndicator', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('returns an up result after SELECT 1 succeeds', async () => {
-    const queryRaw = vi.fn().mockResolvedValue([{ '?column?': 1 }]);
+    const checkConnection = vi.fn().mockResolvedValue(undefined);
     const indicator = new DatabaseHealthIndicator(
-      { $queryRaw: queryRaw } as unknown as PrismaService,
+      { checkConnection } as unknown as DatabaseProbeService,
       new HealthIndicatorService(),
     );
 
     await expect(indicator.check('request-id-123')).resolves.toBeUndefined();
-    expect(queryRaw).toHaveBeenCalledOnce();
+    expect(checkConnection).toHaveBeenCalledOnce();
   });
 
   it('logs a rejected query with the request ID and throws a safe 503', async () => {
     const logger = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    const queryRaw = vi.fn().mockRejectedValue(new Error('private host and credentials'));
+    const checkConnection = vi.fn().mockRejectedValue(new Error('private host and credentials'));
     const indicator = new DatabaseHealthIndicator(
-      { $queryRaw: queryRaw } as unknown as PrismaService,
+      { checkConnection } as unknown as DatabaseProbeService,
       new HealthIndicatorService(),
     );
 
@@ -79,9 +79,9 @@ describe('DatabaseHealthIndicator', () => {
 
   it('turns a query that exceeds two seconds into a safe 503', async () => {
     const logger = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    const queryRaw = vi.fn(() => new Promise<never>(() => undefined));
+    const checkConnection = vi.fn(() => new Promise<never>(() => undefined));
     const indicator = new DatabaseHealthIndicator(
-      { $queryRaw: queryRaw } as unknown as PrismaService,
+      { checkConnection } as unknown as DatabaseProbeService,
       new HealthIndicatorService(),
     );
 
