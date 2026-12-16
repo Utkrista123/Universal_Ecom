@@ -15,6 +15,15 @@ pnpm dev
 
 The demo stores are available at `store-a.localhost` and `store-b.localhost`.
 
+## Try the API with demo stores
+
+These keys are fake local-only demo values from `apps/api/src/seed/seed.ts`:
+
+```sh
+curl http://localhost:4000/v1/store -H 'X-Store-Key: pk_demo_store_a_000000000000000000000000'
+curl http://localhost:4000/v1/store -H 'X-Store-Key: pk_demo_store_b_000000000000000000000000'
+```
+
 ## Local services
 
 | Service      | Port |

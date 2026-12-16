@@ -19,6 +19,11 @@ const defaultedBoolean = (defaultValue: boolean) =>
     return value;
   }, z.boolean());
 
+const optionalPositiveInteger = z.preprocess(
+  (value: unknown) => (value === '' ? undefined : value),
+  z.coerce.number().int().positive().optional(),
+);
+
 const environmentSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']),
@@ -27,6 +32,8 @@ const environmentSchema = z
     TRUST_PROXY: defaultedBoolean(false),
     RATE_LIMIT_TTL_SECONDS: defaultedNumber(60),
     RATE_LIMIT_MAX: defaultedNumber(100),
+    STORE_CACHE_TTL_SECONDS: optionalPositiveInteger,
+    STORE_CACHE_MAX_ENTRIES: optionalPositiveInteger,
     API_PORT: defaultedNumber(4000),
     API_BASE_URL: z.string().url(),
     STOREFRONT_URL: z.string().url(),

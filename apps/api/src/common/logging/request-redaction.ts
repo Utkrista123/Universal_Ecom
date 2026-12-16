@@ -4,6 +4,7 @@ export const requestLogRedaction = {
   paths: [
     'req.headers.authorization',
     'req.headers.cookie',
+    'req.headers["x-store-key"]',
     'res.headers["set-cookie"]',
     ...sensitiveFieldNames.flatMap((field) => [
       field,

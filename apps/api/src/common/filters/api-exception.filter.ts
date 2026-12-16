@@ -20,6 +20,9 @@ type ErrorCode =
   | 'CONFLICT'
   | 'RATE_LIMITED'
   | 'SERVICE_UNAVAILABLE'
+  | 'STORE_KEY_REQUIRED'
+  | 'INVALID_STORE_KEY'
+  | 'STORE_SUSPENDED'
   | 'INTERNAL_ERROR';
 
 const errorCodeByStatus: Partial<Record<number, ErrorCode>> = {
@@ -40,6 +43,9 @@ const errorMessageByCode: Record<ErrorCode, string> = {
   CONFLICT: 'The request conflicts with existing data.',
   RATE_LIMITED: 'Too many requests. Please try again later.',
   SERVICE_UNAVAILABLE: 'Service is not ready.',
+  STORE_KEY_REQUIRED: 'A valid store key is required.',
+  INVALID_STORE_KEY: 'The store key is not valid.',
+  STORE_SUSPENDED: 'This store is currently unavailable.',
   INTERNAL_ERROR: 'Something went wrong.',
 };
 

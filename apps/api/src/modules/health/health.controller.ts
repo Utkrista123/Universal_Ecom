@@ -4,9 +4,11 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { z } from 'zod';
 import type { Request } from 'express';
 import { DatabaseHealthIndicator } from './database-health.indicator.js';
+import { GlobalRoute } from '../../common/tenancy/route-scope.decorators.js';
 
 @Controller('health')
 @ApiTags('health')
+@GlobalRoute()
 export class HealthController {
   constructor(private readonly databaseHealth: DatabaseHealthIndicator) {}
 

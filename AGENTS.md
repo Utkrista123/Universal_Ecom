@@ -49,6 +49,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 7. Storage paths start with `stores/{storeId}/`.
 8. Every new API route must be added to the cross-store isolation test list.
 9. Code in the backend must never contain store-specific logic (no "if this is Store B"). Build it as a setting or flag instead.
+10. Every controller or handler must declare exactly one route scope decorator (`@GlobalRoute`, `@StorefrontRoute`, `@StaffRoute`, `@PlatformRoute`). Tenant data comes from `TenantContextService`, never from request input.
 
 ## Non-negotiable rules (money, orders, auth)
 
@@ -114,6 +115,6 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: Phase 4 chunk 4a (tenancy tables and seed) in progress
+- Phase: Phase 4 chunk 4b (store resolution) in progress
 - Completed: Phase 3 chunk 1 (API scaffold and config)
 - Known issues or decisions pending: None
