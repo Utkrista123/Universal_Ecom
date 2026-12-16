@@ -10,7 +10,7 @@
   },
   "openapi": "3.0.0",
   "paths": {
-    "/health/live": {
+    "/v1/health/live": {
       "get": {
         "operationId": "HealthController_getLiveness",
         "parameters": [],
@@ -37,7 +37,7 @@
         "tags": ["health"]
       }
     },
-    "/health/ready": {
+    "/v1/health/ready": {
       "get": {
         "operationId": "HealthController_getReadiness",
         "parameters": [],
@@ -102,6 +102,144 @@
           }
         },
         "tags": ["health"]
+      }
+    },
+    "/v1/store": {
+      "get": {
+        "operationId": "StoresController_getStoreProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "currency": {
+                      "type": "string"
+                    },
+                    "defaultLocale": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "settings": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "contactEmail": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "contactPhone": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "logoUrl": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "primaryColor": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "supportedLocales": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "contactEmail",
+                        "contactPhone",
+                        "primaryColor",
+                        "logoUrl",
+                        "supportedLocales"
+                      ],
+                      "type": "object"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "timezone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["slug", "name", "currency", "timezone", "defaultLocale", "settings"],
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["code", "message", "requestId"],
+                      "type": "object"
+                    }
+                  },
+                  "required": ["error"],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A valid store key is required."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["code", "message", "requestId"],
+                      "type": "object"
+                    }
+                  },
+                  "required": ["error"],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "This store is currently unavailable."
+          }
+        },
+        "security": [
+          {
+            "StoreKey": []
+          }
+        ],
+        "tags": ["stores"]
       }
     }
   },
