@@ -8,6 +8,7 @@ import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
 import { requestLogRedaction } from './common/logging/request-redaction.js';
 import { GracefulShutdownService } from './common/graceful-shutdown.service.js';
 import { PrismaModule } from './infra/database/prisma.module.js';
+import { TenantDbModule } from './infra/database/tenant-db.module.js';
 import { isValidRequestId, requestIdFromHeader } from './common/request-id.js';
 import { TenancyModule } from './common/tenancy/tenancy.module.js';
 import { HealthModule } from './modules/health/health.module.js';
@@ -58,6 +59,7 @@ import { RouteScopeGuard } from './modules/stores/route-scope.guard.js';
       }),
     }),
     PrismaModule,
+    TenantDbModule,
     HealthModule,
     StoresModule,
   ],

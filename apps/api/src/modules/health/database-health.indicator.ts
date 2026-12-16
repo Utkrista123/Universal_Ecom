@@ -1,6 +1,6 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { HealthIndicatorService } from '@nestjs/terminus';
-import { PrismaService } from '../../infra/database/prisma.service.js';
+import { DatabaseProbeService } from '../../infra/database/database-probe.service.js';
 import { requestIdFromHeader } from '../../common/request-id.js';
 
 @Injectable()
@@ -8,14 +8,14 @@ export class DatabaseHealthIndicator {
   private readonly logger = new Logger(DatabaseHealthIndicator.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly databaseProbe: DatabaseProbeService,
     private readonly healthIndicator: HealthIndicatorService,
   ) {}
 
   async check(requestId: string): Promise<void> {
     const result = await this.healthIndicator
       .check('database')
-      .attempt(() => this.prisma.$queryRaw`SELECT 1`)
+      .attempt(() => this.databaseProbe.checkConnection())
       .withTimeout(2000)
       .withSuccessData(() => ({}));
     const database = result.database;

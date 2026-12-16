@@ -63,7 +63,11 @@ Do not build these yet, even if tempted:
 - Every route declares exactly one scope: global, storefront, staff, or platform. Missing scopes are denied by default. Staff and platform scopes remain unauthorized until Phase 5.
 - The resolver reads only `X-Store-Key`, hashes keys with SHA-256, rejects invalid, unknown, or revoked keys, and checks store suspension. Positive results use a per-instance TTL cache; suspension or revocation can take up to the TTL to apply. The cache moves to Redis when the API runs on multiple instances.
 - Storefront access errors use `STORE_KEY_REQUIRED`, `INVALID_STORE_KEY`, or `STORE_SUSPENDED` in the shared error shape.
-- `GET /v1/store` returns the profile selected by the storefront key. Until chunk 4c, the store resolver repository is the only unscoped reader for store-owned data.
+- `GET /v1/store` returns the profile selected by the storefront key. The store resolver repository is the only feature-adjacent unscoped reader for store-owned data; database infrastructure, seed, and tests are the other explicit raw-client locations.
+- Feature code uses `TenantDbService`: ambient `db` reads the current store from `TenantContextService`, and `forStore(id)` binds a validated store UUID for jobs, scripts, and tests. Its scoped Prisma client adds the store filter to reads and writes, stamps the store ID on creates, rejects mismatches, and denies unknown operations.
+- `Store` and `AppMeta` are the only global models and are never exposed by the tenant-scoped facade. A runtime model classification check and unit test fail when a model is neither in this allowlist nor has a `storeId` scalar field.
+- Tenant-scoped writes do not support nested writes or the `store` relation input; write each model separately. Relation includes are not filtered, so future relations between store-owned rows must use composite foreign keys `(store_id, id)` to ensure both rows belong to the same store.
+- Every store-owned model must have a valid fixture factory in the tenant isolation test harness. The store resolver repository is the only feature-adjacent exception that may read store-owned data without a tenant filter; PrismaService remains available to database infrastructure, seed, and tests. Row-Level Security in Phase 15 is the second lock.
 
 ## 6. Data model (entities and relationships)
 
