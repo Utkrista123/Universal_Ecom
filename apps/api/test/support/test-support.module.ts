@@ -2,6 +2,13 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Module, Post } from '@nest
 import { ApiBody, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
+import { TenantContextService } from '../../src/common/tenancy/tenant-context.js';
+import {
+  GlobalRoute,
+  PlatformRoute,
+  StaffRoute,
+  StorefrontRoute,
+} from '../../src/common/tenancy/route-scope.decorators.js';
 
 const echoSchema = z.strictObject({
   name: z.string().trim().min(1).max(50),
@@ -10,6 +17,7 @@ const echoSchema = z.strictObject({
 
 @ApiTags('_e2e')
 @Controller('_test')
+@GlobalRoute()
 class TestSupportController {
   @Post('echo')
   @HttpCode(HttpStatus.OK)
@@ -47,11 +55,38 @@ class TestSupportController {
     return { ok: true };
   }
 
+  @Get('storefront-limited')
+  @StorefrontRoute()
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  storefrontLimited(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Get('whoami')
+  @StorefrontRoute()
+  whoAmI(): { slug: string } {
+    return { slug: this.tenantContext.requireStore().slug };
+  }
+
+  @Get('staff-only')
+  @StaffRoute()
+  staffOnly(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Get('platform-only')
+  @PlatformRoute()
+  platformOnly(): { ok: true } {
+    return { ok: true };
+  }
+
   @Get('boom')
   @ApiOkResponse({ schema: { type: 'object' } })
   boom(): never {
     throw new Error('password=hunter2 at /srv/app/secret.ts');
   }
+
+  constructor(private readonly tenantContext: TenantContextService) {}
 }
 
 @Module({ controllers: [TestSupportController] })

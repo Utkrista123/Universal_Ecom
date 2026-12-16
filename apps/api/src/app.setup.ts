@@ -4,12 +4,15 @@ import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { Logger as PinoApplicationLogger } from 'nestjs-pino';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
+import { TenantContextMiddleware } from './common/tenancy/tenant-context.middleware.js';
 import { setupOpenApi } from './common/openapi/openapi.js';
 import { requestIdFromHeader } from './common/request-id.js';
 import { validationDetails } from './common/validation/validation-details.js';
 import { AppConfigService } from './config/config.service.js';
 
 export function configureApp(app: NestExpressApplication): void {
+  const tenantContextMiddleware = app.get(TenantContextMiddleware);
+  app.use(tenantContextMiddleware.use.bind(tenantContextMiddleware));
   app.useLogger(app.get(PinoApplicationLogger));
 
   const settings = app.get(AppConfigService).settings;

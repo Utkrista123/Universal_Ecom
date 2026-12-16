@@ -9,6 +9,9 @@
     "lint": { "dependsOn": ["^lint"] },
     "typecheck": { "dependsOn": ["^typecheck"] },
     "test": { "dependsOn": ["^build"] },
-    "test:e2e": { "cache": false }
+    "test:e2e": {
+      "cache": false,
+      "passThroughEnv": ["TEST_DATABASE_URL"]
+    }
   }
 }

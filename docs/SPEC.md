@@ -60,6 +60,10 @@ Do not build these yet, even if tempted:
 - New primary keys use UUID v7, and new tenancy table columns use snake_case names.
 - Stores are suspended rather than deleted. `host` and `key_hash` are globally unique so the store resolver can find a store before a store context exists.
 - `stores` is global. `store_domains`, `store_settings`, and `store_api_keys` are store-owned; only the store resolver may read these tables without a store filter.
+- Every route declares exactly one scope: global, storefront, staff, or platform. Missing scopes are denied by default. Staff and platform scopes remain unauthorized until Phase 5.
+- The resolver reads only `X-Store-Key`, hashes keys with SHA-256, rejects invalid, unknown, or revoked keys, and checks store suspension. Positive results use a per-instance TTL cache; suspension or revocation can take up to the TTL to apply. The cache moves to Redis when the API runs on multiple instances.
+- Storefront access errors use `STORE_KEY_REQUIRED`, `INVALID_STORE_KEY`, or `STORE_SUSPENDED` in the shared error shape.
+- `GET /v1/store` returns the profile selected by the storefront key. Until chunk 4c, the store resolver repository is the only unscoped reader for store-owned data.
 
 ## 6. Data model (entities and relationships)
 

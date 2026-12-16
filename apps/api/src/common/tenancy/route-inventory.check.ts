@@ -1,0 +1,93 @@
+import { Injectable, OnApplicationBootstrap, RequestMethod } from '@nestjs/common';
+import type { Type } from '@nestjs/common';
+import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
+import type { InstanceWrapper } from '@nestjs/core/injector/instance-wrapper';
+import { ROUTE_SCOPE_METADATA, type RouteScope } from './route-scope.decorators.js';
+
+export interface ControllerRoute {
+  controller: string;
+  method: string;
+  path: string;
+  scope: RouteScope | undefined;
+}
+
+type ControllerType = Type<unknown>;
+
+function pathsFromMetadata(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value) && value.every((path) => typeof path === 'string')) return value;
+  return [''];
+}
+
+export function listControllerRoutes(
+  controllers: readonly ControllerType[],
+  scanner: MetadataScanner,
+  reflector: Reflector,
+  globalPrefix = 'v1',
+): ControllerRoute[] {
+  const routes: ControllerRoute[] = [];
+
+  for (const controller of controllers) {
+    const controllerPath = pathsFromMetadata(Reflect.getMetadata(PATH_METADATA, controller));
+    for (const methodName of scanner.getAllMethodNames(controller.prototype)) {
+      const handler = Reflect.get(controller.prototype, methodName) as unknown;
+      if (typeof handler !== 'function') continue;
+
+      const requestMethod = Reflect.getMetadata(METHOD_METADATA, handler) as
+        RequestMethod | undefined;
+      if (requestMethod === undefined) continue;
+
+      const methodPath = pathsFromMetadata(Reflect.getMetadata(PATH_METADATA, handler));
+      const scope = reflector.getAllAndOverride<RouteScope>(ROUTE_SCOPE_METADATA, [
+        handler,
+        controller,
+      ]);
+      for (const base of controllerPath) {
+        for (const path of methodPath) {
+          const fullPath = ['/', globalPrefix, base, path]
+            .filter((segment) => segment !== '')
+            .join('/')
+            .replace(/\/+/g, '/');
+          routes.push({
+            controller: controller.name,
+            method: methodName,
+            path: `${RequestMethod[requestMethod]} ${fullPath}`,
+            scope,
+          });
+        }
+      }
+    }
+  }
+
+  return routes;
+}
+
+export function assertControllerRoutesHaveScopes(routes: readonly ControllerRoute[]): void {
+  const missing = routes.filter((route) => route.scope === undefined);
+  if (missing.length === 0) return;
+
+  const details = missing
+    .map((route) => `${route.controller}.${route.method} (${route.path})`)
+    .join('\n');
+  throw new Error(`Every controller route must declare a route scope:\n${details}`);
+}
+
+@Injectable()
+export class RouteInventoryCheck implements OnApplicationBootstrap {
+  constructor(
+    private readonly discovery: DiscoveryService,
+    private readonly scanner: MetadataScanner,
+    private readonly reflector: Reflector,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    const controllers = this.discovery
+      .getControllers()
+      .map((wrapper: InstanceWrapper) => wrapper.metatype)
+      .filter((controller): controller is ControllerType => typeof controller === 'function');
+    assertControllerRoutesHaveScopes(
+      listControllerRoutes(controllers, this.scanner, this.reflector),
+    );
+  }
+}

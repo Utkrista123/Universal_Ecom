@@ -9,11 +9,15 @@ import { requestLogRedaction } from './common/logging/request-redaction.js';
 import { GracefulShutdownService } from './common/graceful-shutdown.service.js';
 import { PrismaModule } from './infra/database/prisma.module.js';
 import { isValidRequestId, requestIdFromHeader } from './common/request-id.js';
+import { TenancyModule } from './common/tenancy/tenancy.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { StoresModule } from './modules/stores/stores.module.js';
+import { RouteScopeGuard } from './modules/stores/route-scope.guard.js';
 
 @Module({
   imports: [
     AppConfigModule,
+    TenancyModule,
     LoggerModule.forRootAsync({
       imports: [AppConfigModule],
       inject: [AppConfigService],
@@ -55,9 +59,12 @@ import { HealthModule } from './modules/health/health.module.js';
     }),
     PrismaModule,
     HealthModule,
+    StoresModule,
   ],
   providers: [
+    // Nest runs global guards in registration order: rate limiting must precede key resolution.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: RouteScopeGuard },
     ApiExceptionFilter,
     GracefulShutdownService,
   ],
