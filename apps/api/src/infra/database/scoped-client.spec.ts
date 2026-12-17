@@ -97,6 +97,20 @@ describe('tenant-scoped Prisma query extension', () => {
     ).rejects.toThrow('The create data storeId must match the current tenant.');
   });
 
+  it('rejects a foreign storeId in a plain CustomerSession create before querying Prisma', async () => {
+    const query = vi.fn(async (args: unknown) => args);
+    await expect(
+      runScopedQuery(
+        'CustomerSession',
+        'create',
+        { data: { storeId: tenantB } },
+        query,
+        () => tenantA,
+      ),
+    ).rejects.toThrow('The create data storeId must match the current tenant.');
+    expect(query).not.toHaveBeenCalled();
+  });
+
   it('rejects relation writes, nested writes, storeId changes, and unknown operations', async () => {
     await expect(
       execute('create', { data: { store: { connect: { id: tenantA } } } }),

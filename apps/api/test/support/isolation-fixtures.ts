@@ -36,6 +36,7 @@ export interface StoreOwnedFixture {
   cleanup(client: TenantDbClient, storeId: string): Promise<void>;
   inspectUnscoped(client: PrismaService, id: string): Promise<{ storeId: string } | null>;
   cleanupUnscoped(client: PrismaService, id: string): Promise<void>;
+  listUnscoped(client: PrismaService, storeId: string): Promise<{ id: string; storeId: string }[]>;
 }
 
 const freshMarker = () => `upsert-${randomUUID()}`;
@@ -102,7 +103,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         case 'aggregate':
           return client.customerSession.aggregate({ where, _count: { _all: true } });
         case 'groupBy':
-          return client.customerSession.groupBy({ where, by: ['storeId'] });
+          return client.customerSession.groupBy({ where, by: ['storeId'], _count: { _all: true } });
         case 'update':
           return client.customerSession.update({
             where: { id: requestData.id ?? '' },
@@ -132,23 +133,16 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
             update: { usedAt: new Date() },
           });
         }
-        case 'createMismatch': {
-          const customer = await client.customer.findFirst({
-            where: { storeId: requestData.otherStoreId ?? '' },
-            select: { id: true },
-          });
-          if (!customer)
-            throw new Error('Expected a same-store customer for the mismatched create.');
+        case 'createMismatch':
           return client.customerSession.create({
             data: {
               storeId: requestData.otherStoreId ?? '',
-              customerId: customer.id,
+              customerId: randomUUID(),
               familyId: randomUUID(),
               tokenHash,
               expiresAt: new Date(Date.now() + 60_000),
             } satisfies CustomerSessionUncheckedCreateInput,
           });
-        }
         case 'createManyMixed':
           return client.customerSession.createMany({
             data: [
@@ -209,6 +203,8 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     cleanupUnscoped: async (client, id) => {
       await client.customerSession.deleteMany({ where: { id } });
     },
+    listUnscoped: async (client, storeId) =>
+      client.customerSession.findMany({ where: { storeId }, select: { id: true, storeId: true } }),
     marker: async (client, id) =>
       (await client.customerSession.findUnique({ where: { id }, select: { tokenHash: true } }))
         ?.tokenHash ?? null,
@@ -245,7 +241,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         case 'aggregate':
           return client.customer.aggregate({ where, _count: { _all: true } });
         case 'groupBy':
-          return client.customer.groupBy({ where, by: ['storeId'] });
+          return client.customer.groupBy({ where, by: ['storeId'], _count: { _all: true } });
         case 'update':
           return client.customer.update({
             where: { id: requestData.id ?? '' },
@@ -331,6 +327,8 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     cleanupUnscoped: async (client, id) => {
       await client.customer.deleteMany({ where: { id } });
     },
+    listUnscoped: async (client, storeId) =>
+      client.customer.findMany({ where: { storeId }, select: { id: true, storeId: true } }),
     marker: async (client, id) =>
       (await client.customer.findUnique({ where: { id }, select: { name: true } }))?.name ?? null,
   },
@@ -365,7 +363,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         case 'aggregate':
           return client.storeSettings.aggregate({ where, _count: { _all: true } });
         case 'groupBy':
-          return client.storeSettings.groupBy({ where, by: ['storeId'] });
+          return client.storeSettings.groupBy({ where, by: ['storeId'], _count: { _all: true } });
         case 'update':
           return client.storeSettings.update({
             where: { id: requestData.id ?? '' },
@@ -442,6 +440,8 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     cleanupUnscoped: async (client, id) => {
       await client.storeSettings.deleteMany({ where: { id } });
     },
+    listUnscoped: async (client, storeId) =>
+      client.storeSettings.findMany({ where: { storeId }, select: { id: true, storeId: true } }),
     marker: async (client, id) =>
       (await client.storeSettings.findUnique({ where: { id }, select: { contactEmail: true } }))
         ?.contactEmail ?? null,
@@ -477,7 +477,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         case 'aggregate':
           return client.storeDomain.aggregate({ where, _count: { _all: true } });
         case 'groupBy':
-          return client.storeDomain.groupBy({ where, by: ['storeId'] });
+          return client.storeDomain.groupBy({ where, by: ['storeId'], _count: { _all: true } });
         case 'update':
           return client.storeDomain.update({
             where: { id: requestData.id ?? '' },
@@ -551,6 +551,8 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     cleanupUnscoped: async (client, id) => {
       await client.storeDomain.deleteMany({ where: { id } });
     },
+    listUnscoped: async (client, storeId) =>
+      client.storeDomain.findMany({ where: { storeId }, select: { id: true, storeId: true } }),
     marker: async (client, id) =>
       (await client.storeDomain.findUnique({ where: { id }, select: { host: true } }))?.host ??
       null,
@@ -588,7 +590,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         case 'aggregate':
           return client.storeApiKey.aggregate({ where, _count: { _all: true } });
         case 'groupBy':
-          return client.storeApiKey.groupBy({ where, by: ['storeId'] });
+          return client.storeApiKey.groupBy({ where, by: ['storeId'], _count: { _all: true } });
         case 'update':
           return client.storeApiKey.update({
             where: { id: requestData.id ?? '' },
@@ -662,6 +664,8 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     cleanupUnscoped: async (client, id) => {
       await client.storeApiKey.deleteMany({ where: { id } });
     },
+    listUnscoped: async (client, storeId) =>
+      client.storeApiKey.findMany({ where: { storeId }, select: { id: true, storeId: true } }),
     marker: async (client, id) =>
       (await client.storeApiKey.findUnique({ where: { id }, select: { name: true } }))?.name ??
       null,
