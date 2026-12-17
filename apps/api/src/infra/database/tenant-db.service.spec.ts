@@ -45,6 +45,9 @@ describe('TenantDbService facade', () => {
     const properties = [
       'store',
       'appMeta',
+      'user',
+      'membership',
+      'staffSession',
       '$queryRaw',
       '$queryRawUnsafe',
       '$executeRaw',

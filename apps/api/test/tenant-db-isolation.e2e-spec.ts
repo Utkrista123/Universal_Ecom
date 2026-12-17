@@ -1,9 +1,11 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type {
   StoreApiKeyCreateInput,
   StoreApiKeyUncheckedCreateInput,
+  CustomerSessionUncheckedCreateInput,
+  CustomerUncheckedCreateInput,
   StoreDomainCreateInput,
   StoreDomainUncheckedCreateInput,
   StoreSettingsCreateInput,
@@ -54,6 +56,262 @@ function apiKeyData(marker: string) {
 }
 
 const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
+  CustomerSession: {
+    create: async (client, storeId, marker) => {
+      const customer = await client.customer.create({
+        data: {
+          storeId,
+          email: `${createHash('sha256').update(marker).digest('hex').slice(0, 12)}@example.test`,
+          passwordHash: 'test-only-unusable-hash',
+          name: marker,
+        } satisfies CustomerUncheckedCreateInput,
+        select: { id: true },
+      });
+      const tokenHash = createHash('sha256').update(marker).digest('hex');
+      const row = await client.customerSession.create({
+        data: {
+          storeId,
+          customerId: customer.id,
+          familyId: randomUUID(),
+          tokenHash,
+          expiresAt: new Date(Date.now() + 60_000),
+        } satisfies CustomerSessionUncheckedCreateInput,
+        select: { id: true },
+      });
+      return { id: row.id, expectedMarker: tokenHash };
+    },
+    run: async (client, operation, requestData) => {
+      const where = requestData.id ? { id: requestData.id } : { storeId: requestData.storeId };
+      const tokenHash = createHash('sha256').update(requestData.marker).digest('hex');
+      switch (operation) {
+        case 'findMany':
+          return client.customerSession.findMany({ where, select: { id: true, storeId: true } });
+        case 'findFirst':
+          return client.customerSession.findFirst({ where, select: { id: true, storeId: true } });
+        case 'findUnique':
+          return client.customerSession.findUnique({
+            where: { id: requestData.id ?? '' },
+            select: { id: true, storeId: true, tokenHash: true },
+          });
+        case 'count':
+          return client.customerSession.count({ where });
+        case 'aggregate':
+          return client.customerSession.aggregate({ where, _count: { _all: true } });
+        case 'groupBy':
+          return client.customerSession.groupBy({ where, by: ['storeId'] });
+        case 'update':
+          return client.customerSession.update({
+            where: { id: requestData.id ?? '' },
+            data: { usedAt: new Date() },
+          });
+        case 'updateMany':
+          return client.customerSession.updateMany({ where, data: { usedAt: new Date() } });
+        case 'delete':
+          return client.customerSession.delete({ where: { id: requestData.id ?? '' } });
+        case 'deleteMany':
+          return client.customerSession.deleteMany({ where });
+        case 'upsert': {
+          const customer = await client.customer.findFirst({
+            where: { storeId: requestData.otherStoreId ?? '' },
+            select: { id: true },
+          });
+          if (!customer) throw new Error('Expected a same-store customer for the upsert fixture.');
+          return client.customerSession.upsert({
+            where: { id: requestData.id ?? '' },
+            create: {
+              storeId: requestData.otherStoreId ?? '',
+              customerId: customer.id,
+              familyId: randomUUID(),
+              tokenHash,
+              expiresAt: new Date(Date.now() + 60_000),
+            } satisfies CustomerSessionUncheckedCreateInput,
+            update: { usedAt: new Date() },
+          });
+        }
+        case 'createMismatch':
+          return client.customerSession.create({
+            data: {
+              storeId: requestData.otherStoreId ?? '',
+              customerId: requestData.id ?? '',
+              familyId: randomUUID(),
+              tokenHash,
+              expiresAt: new Date(Date.now() + 60_000),
+            } satisfies CustomerSessionUncheckedCreateInput,
+          });
+        case 'createManyMixed':
+          return client.customerSession.createMany({
+            data: [
+              {
+                storeId: requestData.storeId,
+                customerId: requestData.id ?? '',
+                familyId: randomUUID(),
+                tokenHash,
+                expiresAt: new Date(Date.now() + 60_000),
+              },
+              {
+                storeId: requestData.otherStoreId ?? '',
+                customerId: requestData.id ?? '',
+                familyId: randomUUID(),
+                tokenHash: `${tokenHash.slice(0, 63)}a`,
+                expiresAt: new Date(Date.now() + 60_000),
+              },
+            ],
+          });
+        case 'move':
+          return client.customerSession.update({
+            where: { id: requestData.id ?? '' },
+            data: { storeId: requestData.otherStoreId ?? '' },
+          });
+        case 'relation':
+          return client.customerSession.create({
+            data: {
+              store: { connect: { id: requestData.storeId } },
+              customer: {
+                connect: { storeId_id: { storeId: requestData.storeId, id: requestData.id ?? '' } },
+              },
+              familyId: randomUUID(),
+              tokenHash,
+              expiresAt: new Date(Date.now() + 60_000),
+            },
+          });
+        case 'nested':
+          return client.customerSession.create({
+            data: {
+              storeId: requestData.storeId,
+              customerId: requestData.id ?? '',
+              familyId: randomUUID(),
+              tokenHash,
+              expiresAt: new Date(Date.now() + 60_000),
+              nested: { connect: { id: requestData.id ?? '' } },
+            } as never,
+          });
+        default:
+          throw new Error(`Unknown CustomerSession test operation: ${operation}`);
+      }
+    },
+    cleanup: async (client, storeId) => {
+      await client.customerSession.deleteMany({ where: { storeId } });
+      await client.customer.deleteMany({ where: { storeId } });
+    },
+    marker: async (client, id) =>
+      (await client.customerSession.findUnique({ where: { id }, select: { tokenHash: true } }))
+        ?.tokenHash ?? null,
+  },
+  Customer: {
+    create: async (client, storeId, marker) => {
+      const row = await client.customer.create({
+        data: {
+          storeId,
+          email: `${createHash('sha256').update(marker).digest('hex').slice(0, 12)}@example.test`,
+          passwordHash: 'test-only-unusable-hash',
+          name: marker,
+        } satisfies CustomerUncheckedCreateInput,
+        select: { id: true },
+      });
+      return { id: row.id, expectedMarker: marker };
+    },
+    run: async (client, operation, requestData) => {
+      const where = requestData.id ? { id: requestData.id } : { storeId: requestData.storeId };
+      const email = `${createHash('sha256').update(requestData.marker).digest('hex').slice(0, 12)}@example.test`;
+      switch (operation) {
+        case 'findMany':
+          return client.customer.findMany({ where, select: { id: true, storeId: true } });
+        case 'findFirst':
+          return client.customer.findFirst({ where, select: { id: true, storeId: true } });
+        case 'findUnique':
+          return client.customer.findUnique({
+            where: { id: requestData.id ?? '' },
+            select: { id: true, storeId: true, name: true },
+          });
+        case 'count':
+          return client.customer.count({ where });
+        case 'aggregate':
+          return client.customer.aggregate({ where, _count: { _all: true } });
+        case 'groupBy':
+          return client.customer.groupBy({ where, by: ['storeId'] });
+        case 'update':
+          return client.customer.update({
+            where: { id: requestData.id ?? '' },
+            data: { name: requestData.marker },
+          });
+        case 'updateMany':
+          return client.customer.updateMany({ where, data: { name: requestData.marker } });
+        case 'delete':
+          return client.customer.delete({ where: { id: requestData.id ?? '' } });
+        case 'deleteMany':
+          return client.customer.deleteMany({ where });
+        case 'upsert':
+          return client.customer.upsert({
+            where: { id: requestData.id ?? '' },
+            create: {
+              storeId: requestData.otherStoreId ?? '',
+              email,
+              passwordHash: 'test-only-unusable-hash',
+              name: requestData.marker,
+            },
+            update: { name: requestData.marker },
+          });
+        case 'createMismatch':
+          return client.customer.create({
+            data: {
+              storeId: requestData.otherStoreId ?? '',
+              email,
+              passwordHash: 'test-only-unusable-hash',
+              name: requestData.marker,
+            },
+          });
+        case 'createManyMixed':
+          return client.customer.createMany({
+            data: [
+              {
+                storeId: requestData.storeId,
+                email,
+                passwordHash: 'test-only-unusable-hash',
+                name: requestData.marker,
+              },
+              {
+                storeId: requestData.otherStoreId ?? '',
+                email: `${email.slice(0, -12)}other@example.test`,
+                passwordHash: 'test-only-unusable-hash',
+                name: requestData.marker,
+              },
+            ],
+          });
+        case 'move':
+          return client.customer.update({
+            where: { id: requestData.id ?? '' },
+            data: { storeId: requestData.otherStoreId ?? '' },
+          });
+        case 'relation':
+          return client.customer.create({
+            data: {
+              store: { connect: { id: requestData.storeId } },
+              email,
+              passwordHash: 'test-only-unusable-hash',
+              name: requestData.marker,
+            },
+          });
+        case 'nested':
+          return client.customer.create({
+            data: {
+              storeId: requestData.storeId,
+              email,
+              passwordHash: 'test-only-unusable-hash',
+              name: requestData.marker,
+              sessions: { create: [] },
+            },
+          });
+        default:
+          throw new Error(`Unknown Customer test operation: ${operation}`);
+      }
+    },
+    cleanup: async (client, storeId) => {
+      await client.customerSession.deleteMany({ where: { storeId } });
+      await client.customer.deleteMany({ where: { storeId } });
+    },
+    marker: async (client, id) =>
+      (await client.customer.findUnique({ where: { id }, select: { name: true } }))?.name ?? null,
+  },
   StoreSettings: {
     create: async (client, storeId, marker) => {
       const row = await client.storeSettings.create({
@@ -379,6 +637,9 @@ async function createStore(prisma: PrismaService, stores: TestStore[]): Promise<
     select: { id: true },
   });
   stores.push({ id: store.id, slug });
+  await prisma.storeDomain.create({
+    data: { storeId: store.id, host: `i-${slug}.localhost`, isPrimary: true },
+  });
 }
 
 async function cleanupStores(
@@ -393,6 +654,8 @@ async function cleanupStores(
     }
   } finally {
     await prisma.$transaction([
+      prisma.customerSession.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
+      prisma.customer.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
       prisma.storeApiKey.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
       prisma.storeSettings.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
       prisma.storeDomain.deleteMany({ where: { storeId: { in: [...storeIds] } } }),

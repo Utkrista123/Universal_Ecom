@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { AuthCryptoModule } from './common/auth/auth-crypto.module.js';
 import { AppConfigModule } from './config/config.module.js';
 import { AppConfigService } from './config/config.service.js';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
@@ -18,6 +19,7 @@ import { RouteScopeGuard } from './modules/stores/route-scope.guard.js';
 @Module({
   imports: [
     AppConfigModule,
+    AuthCryptoModule,
     TenancyModule,
     LoggerModule.forRootAsync({
       imports: [AppConfigModule],
