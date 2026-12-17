@@ -18,26 +18,36 @@ export async function createTestStoreFixture(prisma: PrismaService): Promise<Tes
     select: { id: true },
   });
 
-  await prisma.storeDomain.create({
-    data: { storeId: store.id, host, isPrimary: true, verifiedAt: new Date() },
-  });
-  await prisma.storeSettings.create({
-    data: {
-      storeId: store.id,
-      contactEmail: `hello@${slug}.example`,
-      primaryColor: '#345678',
-    },
-  });
-  await prisma.storeApiKey.create({
-    data: {
-      storeId: store.id,
-      name: 'E2E storefront',
-      keyPrefix: generatedKey.prefix,
-      keyHash: generatedKey.hash,
-    },
-  });
+  try {
+    await prisma.storeDomain.create({
+      data: { storeId: store.id, host, isPrimary: true, verifiedAt: new Date() },
+    });
+    await prisma.storeSettings.create({
+      data: {
+        storeId: store.id,
+        contactEmail: `hello@${slug}.example`,
+        primaryColor: '#345678',
+      },
+    });
+    await prisma.storeApiKey.create({
+      data: {
+        storeId: store.id,
+        name: 'E2E storefront',
+        keyPrefix: generatedKey.prefix,
+        keyHash: generatedKey.hash,
+      },
+    });
 
-  return { id: store.id, slug, host, key: generatedKey.key };
+    return { id: store.id, slug, host, key: generatedKey.key };
+  } catch (error) {
+    await prisma.$transaction([
+      prisma.storeApiKey.deleteMany({ where: { storeId: store.id } }),
+      prisma.storeSettings.deleteMany({ where: { storeId: store.id } }),
+      prisma.storeDomain.deleteMany({ where: { storeId: store.id } }),
+      prisma.store.deleteMany({ where: { id: store.id } }),
+    ]);
+    throw error;
+  }
 }
 
 export async function cleanupTestStoreFixtures(

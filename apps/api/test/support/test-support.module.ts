@@ -11,6 +11,13 @@ import {
   StorefrontRoute,
 } from '../../src/common/tenancy/route-scope.decorators.js';
 
+const storefrontProfileSchema = z.strictObject({
+  name: z.string(),
+  contactEmail: z.string().nullable(),
+});
+const storefrontWriteSchema = z.strictObject({ contactEmail: z.string().email() });
+const storefrontWriteResponseSchema = z.strictObject({ updated: z.number().int() });
+
 const echoSchema = z.strictObject({
   name: z.string().trim().min(1).max(50),
   quantity: z.number().int().min(1).max(100),
@@ -67,6 +74,37 @@ class TestSupportController {
   @StorefrontRoute()
   whoAmI(): { slug: string } {
     return { slug: this.tenantContext.requireStore().slug };
+  }
+
+  @Get('storefront-profile')
+  @StorefrontRoute()
+  @ApiOkResponse({ standardSchema: storefrontProfileSchema })
+  async storefrontProfile(): Promise<z.output<typeof storefrontProfileSchema>> {
+    const store = this.tenantContext.requireStore();
+    const settings = await this.tenantDb.db.storeSettings.findFirst({
+      select: { contactEmail: true },
+    });
+    return { name: store.name, contactEmail: settings?.contactEmail ?? null };
+  }
+
+  @Post('storefront-write')
+  @StorefrontRoute()
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['contactEmail'],
+      additionalProperties: false,
+      properties: { contactEmail: { type: 'string', format: 'email' } },
+    },
+  })
+  @ApiOkResponse({ standardSchema: storefrontWriteResponseSchema })
+  async storefrontWrite(
+    @Body({ schema: storefrontWriteSchema }) body: z.output<typeof storefrontWriteSchema>,
+  ): Promise<z.output<typeof storefrontWriteResponseSchema>> {
+    const result = await this.tenantDb.db.storeSettings.updateMany({
+      data: { contactEmail: body.contactEmail },
+    });
+    return { updated: result.count };
   }
 
   @Get('my-settings')

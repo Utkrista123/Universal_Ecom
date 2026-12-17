@@ -64,8 +64,12 @@ jobs:
       - run: pnpm --filter @repo/api db:migrate:test
       # Run the database-independent unit tests.
       - run: pnpm test
-      # Run Supertest end-to-end tests against commerce_test.
-      - run: pnpm test:e2e
+      # Run tenant isolation first so tenant regressions fail in a dedicated gate.
+      - name: Tenant isolation suite
+        run: pnpm test:isolation
+      # Run the remaining Supertest end-to-end tests against commerce_test.
+      - name: Other e2e tests
+        run: pnpm --filter @repo/api test:e2e:other
       # Ensure the committed OpenAPI document matches the current API metadata.
       - name: Check OpenAPI document is up to date
         run: |
