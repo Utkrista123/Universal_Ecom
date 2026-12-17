@@ -62,6 +62,7 @@ describe('tenant-scoped database isolation', () => {
       const [storeA, storeB] = stores;
       if (!storeA || !storeB) throw new Error(`Expected two stores for model ${model}.`);
       await checkModelIsolation(model, {
+        baseClient: prisma,
         clientForStore: (storeId) => tenantDb.forStore(storeId),
         fixtures,
         storeA,

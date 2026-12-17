@@ -23,8 +23,11 @@ describe('tenant request log isolation', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
   const logChunks: string[] = [];
+  let previousLogLevel: string | undefined;
 
   beforeAll(async () => {
+    previousLogLevel = process.env.LOG_LEVEL;
+    process.env.LOG_LEVEL = 'info';
     const destination = new Writable({
       write(chunk: Buffer, _encoding, callback) {
         logChunks.push(chunk.toString());
@@ -34,7 +37,11 @@ describe('tenant request log isolation', () => {
     app = await createTestApp({ loggerDestination: destination });
     prisma = app.get(PrismaService);
   });
-  afterAll(async () => closeTestApp(app));
+  afterAll(async () => {
+    await closeTestApp(app);
+    if (previousLogLevel === undefined) delete process.env.LOG_LEVEL;
+    else process.env.LOG_LEVEL = previousLogLevel;
+  });
 
   it('keeps store slugs aligned with each request id under parallel traffic', async () => {
     const setup = await routeIsolationCases['GET /v1/store'].setup(prisma);

@@ -9,6 +9,7 @@ import type {
   CustomerUncheckedCreateInput,
 } from '../../src/infra/database/db-types.js';
 import type { TenantDbClient } from '../../src/infra/database/tenant-db.service.js';
+import type { PrismaService } from '../../src/infra/database/prisma.service.js';
 import type { StoreModelName } from '../../src/infra/database/scoped-client.js';
 export interface TestStore {
   id: string;
@@ -24,6 +25,7 @@ interface RowRequest {
 }
 
 export interface StoreOwnedFixture {
+  freshMarker(): string;
   create(
     client: TenantDbClient,
     storeId: string,
@@ -32,7 +34,11 @@ export interface StoreOwnedFixture {
   run(client: TenantDbClient, operation: string, request: RowRequest): Promise<unknown>;
   marker(client: TenantDbClient, id: string): Promise<string | null>;
   cleanup(client: TenantDbClient, storeId: string): Promise<void>;
+  inspectUnscoped(client: PrismaService, id: string): Promise<{ storeId: string } | null>;
+  cleanupUnscoped(client: PrismaService, id: string): Promise<void>;
 }
+
+const freshMarker = () => `upsert-${randomUUID()}`;
 
 function keyHash(marker: string): string {
   return createHash('sha256').update(marker).digest('hex');
@@ -49,6 +55,7 @@ function apiKeyData(marker: string) {
 
 export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
   CustomerSession: {
+    freshMarker,
     create: async (client, storeId, marker) => {
       const customer = await client.customer.create({
         data: {
@@ -60,17 +67,22 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         select: { id: true },
       });
       const tokenHash = createHash('sha256').update(marker).digest('hex');
-      const row = await client.customerSession.create({
-        data: {
-          storeId,
-          customerId: customer.id,
-          familyId: randomUUID(),
-          tokenHash,
-          expiresAt: new Date(Date.now() + 60_000),
-        } satisfies CustomerSessionUncheckedCreateInput,
-        select: { id: true },
-      });
-      return { id: row.id, expectedMarker: tokenHash };
+      try {
+        const row = await client.customerSession.create({
+          data: {
+            storeId,
+            customerId: customer.id,
+            familyId: randomUUID(),
+            tokenHash,
+            expiresAt: new Date(Date.now() + 60_000),
+          } satisfies CustomerSessionUncheckedCreateInput,
+          select: { id: true },
+        });
+        return { id: row.id, expectedMarker: tokenHash };
+      } catch (error) {
+        await client.customer.deleteMany({ where: { id: customer.id } });
+        throw error;
+      }
     },
     run: async (client, operation, requestData) => {
       const where = requestData.id ? { id: requestData.id } : { storeId: requestData.storeId };
@@ -120,16 +132,23 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
             update: { usedAt: new Date() },
           });
         }
-        case 'createMismatch':
+        case 'createMismatch': {
+          const customer = await client.customer.findFirst({
+            where: { storeId: requestData.otherStoreId ?? '' },
+            select: { id: true },
+          });
+          if (!customer)
+            throw new Error('Expected a same-store customer for the mismatched create.');
           return client.customerSession.create({
             data: {
               storeId: requestData.otherStoreId ?? '',
-              customerId: requestData.id ?? '',
+              customerId: customer.id,
               familyId: randomUUID(),
               tokenHash,
               expiresAt: new Date(Date.now() + 60_000),
             } satisfies CustomerSessionUncheckedCreateInput,
           });
+        }
         case 'createManyMixed':
           return client.customerSession.createMany({
             data: [
@@ -185,11 +204,17 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
       await client.customerSession.deleteMany({ where: { storeId } });
       await client.customer.deleteMany({ where: { storeId } });
     },
+    inspectUnscoped: async (client, id) =>
+      client.customerSession.findUnique({ where: { id }, select: { storeId: true } }),
+    cleanupUnscoped: async (client, id) => {
+      await client.customerSession.deleteMany({ where: { id } });
+    },
     marker: async (client, id) =>
       (await client.customerSession.findUnique({ where: { id }, select: { tokenHash: true } }))
         ?.tokenHash ?? null,
   },
   Customer: {
+    freshMarker,
     create: async (client, storeId, marker) => {
       const row = await client.customer.create({
         data: {
@@ -301,10 +326,16 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
       await client.customerSession.deleteMany({ where: { storeId } });
       await client.customer.deleteMany({ where: { storeId } });
     },
+    inspectUnscoped: async (client, id) =>
+      client.customer.findUnique({ where: { id }, select: { storeId: true } }),
+    cleanupUnscoped: async (client, id) => {
+      await client.customer.deleteMany({ where: { id } });
+    },
     marker: async (client, id) =>
       (await client.customer.findUnique({ where: { id }, select: { name: true } }))?.name ?? null,
   },
   StoreSettings: {
+    freshMarker,
     create: async (client, storeId, marker) => {
       const row = await client.storeSettings.update({
         where: { storeId },
@@ -406,11 +437,17 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     cleanup: async (client, storeId) => {
       await client.storeSettings.deleteMany({ where: { storeId } });
     },
+    inspectUnscoped: async (client, id) =>
+      client.storeSettings.findUnique({ where: { id }, select: { storeId: true } }),
+    cleanupUnscoped: async (client, id) => {
+      await client.storeSettings.deleteMany({ where: { id } });
+    },
     marker: async (client, id) =>
       (await client.storeSettings.findUnique({ where: { id }, select: { contactEmail: true } }))
         ?.contactEmail ?? null,
   },
   StoreDomain: {
+    freshMarker,
     create: async (client, storeId, _marker) => {
       const host = uniqueHost();
       const row = await client.storeDomain.create({
@@ -509,11 +546,17 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     cleanup: async (client, storeId) => {
       await client.storeDomain.deleteMany({ where: { storeId } });
     },
+    inspectUnscoped: async (client, id) =>
+      client.storeDomain.findUnique({ where: { id }, select: { storeId: true } }),
+    cleanupUnscoped: async (client, id) => {
+      await client.storeDomain.deleteMany({ where: { id } });
+    },
     marker: async (client, id) =>
       (await client.storeDomain.findUnique({ where: { id }, select: { host: true } }))?.host ??
       null,
   },
   StoreApiKey: {
+    freshMarker,
     create: async (client, storeId, marker) => {
       const row = await client.storeApiKey.create({
         data: {
@@ -613,6 +656,11 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     },
     cleanup: async (client, storeId) => {
       await client.storeApiKey.deleteMany({ where: { storeId } });
+    },
+    inspectUnscoped: async (client, id) =>
+      client.storeApiKey.findUnique({ where: { id }, select: { storeId: true } }),
+    cleanupUnscoped: async (client, id) => {
+      await client.storeApiKey.deleteMany({ where: { id } });
     },
     marker: async (client, id) =>
       (await client.storeApiKey.findUnique({ where: { id }, select: { name: true } }))?.name ??

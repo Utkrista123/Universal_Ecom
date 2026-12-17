@@ -1,9 +1,11 @@
 import { expect } from 'vitest';
 import type { TenantDbClient } from '../../src/infra/database/tenant-db.service.js';
 import type { StoreModelName } from '../../src/infra/database/scoped-client.js';
+import type { PrismaService } from '../../src/infra/database/prisma.service.js';
 import type { StoreOwnedFixture, TestStore } from './isolation-fixtures.js';
 
 export interface IsolationCheckOptions {
+  baseClient: PrismaService;
   clientForStore(storeId: string): TenantDbClient;
   fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>>;
   storeA: TestStore;
@@ -21,7 +23,7 @@ async function check(model: StoreModelName, name: string, run: () => Promise<voi
 
 export async function checkModelIsolation(
   model: StoreModelName,
-  { clientForStore, fixtures, storeA, storeB }: IsolationCheckOptions,
+  { baseClient, clientForStore, fixtures, storeA, storeB }: IsolationCheckOptions,
 ): Promise<void> {
   const fixture = fixtures[model];
   if (!fixture) throw new Error(`No isolation fixture factory is registered for ${model}.`);
@@ -97,9 +99,27 @@ export async function checkModelIsolation(
           await expect(fixture.run(clientB, 'upsert', crossStoreRequest)).rejects.toThrow(),
       );
     } else {
-      await check(model, 'upsert remains confined to its store', async () =>
-        expect(await fixture.run(clientB, 'upsert', crossStoreRequest)).not.toBeNull(),
-      );
+      const upsertMarker = fixture.freshMarker();
+      let upsertId: string | undefined;
+      try {
+        await check(model, 'upsert remains confined to its store', async () => {
+          const result = await fixture.run(clientB, 'upsert', {
+            ...crossStoreRequest,
+            marker: upsertMarker,
+          });
+          if (!result || typeof result !== 'object' || !('id' in result)) {
+            throw new Error('Upsert did not return the created row id.');
+          }
+          upsertId = String(result.id);
+          const row = await fixture.inspectUnscoped(baseClient, upsertId);
+          expect(row?.storeId).toBe(storeB.id);
+          expect(await fixture.marker(clientA, fixtureA.id)).toBe(fixtureA.expectedMarker);
+        });
+      } finally {
+        if (upsertId && upsertId !== fixtureA.id && upsertId !== fixtureB.id) {
+          await fixture.cleanupUnscoped(baseClient, upsertId);
+        }
+      }
     }
 
     await check(model, 'store sees exactly its own fixture row', async () => {
@@ -137,9 +157,12 @@ export async function checkModelIsolation(
       model,
       'create rejects a different storeId',
       async () =>
-        await expect(fixture.run(clientA, 'createMismatch', crossStoreRequest)).rejects.toThrow(
-          'create data storeId must match the current tenant',
-        ),
+        await expect(
+          fixture.run(clientA, 'createMismatch', {
+            ...crossStoreRequest,
+            marker: fixture.freshMarker(),
+          }),
+        ).rejects.toThrow('create data storeId must match the current tenant'),
     );
     await check(
       model,

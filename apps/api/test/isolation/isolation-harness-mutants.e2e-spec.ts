@@ -73,7 +73,13 @@ describe('isolation harness detects deliberately broken scoped clients', () => {
         const clientForStore = (storeId: string) =>
           createBrokenClient(prisma, storeA.id, fault, () => storeId);
         await expect(
-          checkModelIsolation(model, { clientForStore, fixtures, storeA, storeB }),
+          checkModelIsolation(model, {
+            baseClient: prisma,
+            clientForStore,
+            fixtures,
+            storeA,
+            storeB,
+          }),
         ).rejects.toThrow(`${model} isolation check failed (${expectedFailureCheck[fault]})`);
       } finally {
         await cleanupStores(prisma, stores);
@@ -90,6 +96,7 @@ describe('isolation harness detects deliberately broken scoped clients', () => {
       if (!storeA || !storeB) throw new Error('Expected two real-client stores.');
       await expect(
         checkModelIsolation(model, {
+          baseClient: prisma,
           clientForStore: (storeId) => tenantDb.forStore(storeId),
           fixtures,
           storeA,
