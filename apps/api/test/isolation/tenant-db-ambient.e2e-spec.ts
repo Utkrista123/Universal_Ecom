@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { TenantDbService } from '../src/infra/database/tenant-db.service.js';
-import { PrismaService } from '../src/infra/database/prisma.service.js';
-import { closeTestApp, createTestApp } from './support/create-test-app.js';
-import { TestSupportModule } from './support/test-support.module.js';
+import { TenantDbService } from '../../src/infra/database/tenant-db.service.js';
+import { PrismaService } from '../../src/infra/database/prisma.service.js';
+import { closeTestApp, createTestApp } from '../support/create-test-app.js';
+import { TestSupportModule } from '../support/test-support.module.js';
 import {
   cleanupTestStoreFixtures,
   createTestStoreFixture,
   type TestStoreFixture,
-} from './support/store-fixtures.js';
+} from '../support/store-fixtures.js';
 
 describe('ambient tenant database client', () => {
   let app: NestExpressApplication;

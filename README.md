@@ -41,6 +41,7 @@ curl http://localhost:4000/v1/store -H 'X-Store-Key: pk_demo_store_b_00000000000
 - `pnpm typecheck` — type-check workspace packages.
 - `pnpm test` — run workspace tests.
 - `pnpm test:e2e` — run API end-to-end tests against the test database.
+- `pnpm test:isolation` — run API tenant isolation tests.
 - `pnpm db:migrate:test` — apply API migrations to the isolated `commerce_test` database once before running end-to-end tests.
 - `pnpm format` — format supported files.
 - `pnpm format:check` — check formatting.
@@ -50,3 +51,4 @@ curl http://localhost:4000/v1/store -H 'X-Store-Key: pk_demo_store_b_00000000000
 - `pnpm dev:services:reset` — remove local services and the database volume.
 
 See the [project specification](docs/SPEC.md) for scope and architecture decisions.
+See the [tenant isolation guide](docs/TENANCY.md) for tenancy rules and test coverage.

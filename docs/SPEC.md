@@ -69,6 +69,28 @@ Do not build these yet, even if tempted:
 - Tenant-scoped writes do not support nested writes or the `store` relation input; write each model separately. Relation includes are not filtered, so future relations between store-owned rows must use composite foreign keys `(store_id, id)` to ensure both rows belong to the same store.
 - Every store-owned model must have a valid fixture factory in the tenant isolation test harness. The store resolver repository is the only feature-adjacent exception that may read store-owned data without a tenant filter; PrismaService remains available to database infrastructure, seed, and tests. Row-Level Security in Phase 15 is the second lock.
 
+#### Isolation guarantees
+
+See the [tenant isolation developer guide](TENANCY.md) for the request flow, enforcement rules, coverage, and known limits.
+
+#### Phase 4 done when
+
+- [x] Stores are seeded with unique keys and domains.
+- [x] Storefront resolution uses only the store key.
+- [x] Every route declares exactly one scope.
+- [x] The scoped database client is enforced by lint.
+- [x] The model classification test covers every Prisma model.
+- [ ] Isolation, attack-matrix, mutation, and log suites are green.
+- [x] CI has a dedicated tenant isolation gate.
+
+### Phase 5 decisions
+
+- Customers belong to one store and use a store-local email namespace. Staff `User` records are global; `Membership` links a user to a store and role while remaining global authorization data. `StaffSession` is global, and `CustomerSession` is store-owned with a composite `(store_id, customer_id)` reference.
+- Store roles are OWNER, ADMIN, and STAFF. Platform administration is a flag on the global user. Staff access tokens are minted for one active store and role, or for the platform with no store or role.
+- Passwords use Argon2id. Access tokens use HS256 with separate customer/staff secrets and audiences. Refresh tokens are one-time, stored as HMAC hashes, rotated on use, and reuse revokes the token family.
+- The API uses bearer tokens only; it does not use auth cookies. Email verification, password reset, and staff invitations are deferred until the email phase.
+- Seeded demo accounts are fake and for local development only.
+
 ## 6. Data model (entities and relationships)
 
 Global tables (no `store_id`): Store, User (staff and admins), Membership (user + store + role), AppMeta (a tiny key-value table for system flags).

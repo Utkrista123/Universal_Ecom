@@ -5,6 +5,8 @@ import { AccessTokenError, AccessTokenService } from './access-token.service.js'
 
 const customerSecret = 'customer-secret-for-tests-0123456789';
 const staffSecret = 'staff-secret-for-tests-012345678901';
+const accessTokenIssuer = 'universal-ecom-api';
+const staffAudience = 'staff';
 const config = (customer = customerSecret, staff = staffSecret, ttl = 15) =>
   ({
     settings: {
@@ -33,6 +35,17 @@ async function customToken(
     .setIssuedAt(now)
     .setExpirationTime(options.expiry ?? now + 60)
     .sign(new TextEncoder().encode(customerSecret));
+}
+
+async function staffTokenWithClaims(payload: Record<string, unknown>): Promise<string> {
+  return new SignJWT(payload)
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer(accessTokenIssuer)
+    .setAudience(staffAudience)
+    .setIssuedAt()
+    .setExpirationTime('15m')
+    .setJti(ids.user)
+    .sign(new TextEncoder().encode(staffSecret));
 }
 
 async function rejectedReason(promise: Promise<unknown>): Promise<string> {
@@ -171,7 +184,14 @@ describe('AccessTokenService', () => {
 
   it('rejects a store-scoped staff token without a role', async () => {
     const service = new AccessTokenService(config());
-    await expect(
+    const claims = {
+      sub: ids.user,
+      sid: ids.session,
+      storeId: ids.store,
+      role: null,
+      platform: false,
+    };
+    expect(() =>
       service.signStaffAccessToken({
         userId: ids.user,
         sessionId: ids.session,
@@ -179,12 +199,24 @@ describe('AccessTokenService', () => {
         role: null,
         platform: false,
       }),
-    ).rejects.toMatchObject({ reason: 'INVALID' });
+    ).toThrow(expect.objectContaining({ reason: 'INVALID' }));
+
+    const token = await staffTokenWithClaims(claims);
+    await expect(service.verifyStaffAccessToken(token)).rejects.toMatchObject({
+      reason: 'MISSING_CLAIM',
+    });
   });
 
   it('rejects a platform token carrying a store and role', async () => {
     const service = new AccessTokenService(config());
-    await expect(
+    const claims = {
+      sub: ids.user,
+      sid: ids.session,
+      storeId: ids.store,
+      role: 'ADMIN',
+      platform: true,
+    };
+    expect(() =>
       service.signStaffAccessToken({
         userId: ids.user,
         sessionId: ids.session,
@@ -192,7 +224,12 @@ describe('AccessTokenService', () => {
         role: 'ADMIN',
         platform: true,
       }),
-    ).rejects.toMatchObject({ reason: 'INVALID' });
+    ).toThrow(expect.objectContaining({ reason: 'INVALID' }));
+
+    const token = await staffTokenWithClaims(claims);
+    await expect(service.verifyStaffAccessToken(token)).rejects.toMatchObject({
+      reason: 'MISSING_CLAIM',
+    });
   });
 
   it('never includes a token or signing secret in verification errors', async () => {

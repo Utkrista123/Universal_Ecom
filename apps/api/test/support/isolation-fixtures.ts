@@ -1,24 +1,16 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import type {
   StoreApiKeyCreateInput,
   StoreApiKeyUncheckedCreateInput,
-  CustomerSessionUncheckedCreateInput,
-  CustomerUncheckedCreateInput,
   StoreDomainCreateInput,
   StoreDomainUncheckedCreateInput,
   StoreSettingsCreateInput,
-  StoreSettingsUncheckedCreateInput,
-} from '../src/infra/database/db-types.js';
-import { getStoreOwnedModels } from '../src/infra/database/model-registry.js';
-import type { TenantDbClient } from '../src/infra/database/tenant-db.service.js';
-import type { StoreModelName } from '../src/infra/database/scoped-client.js';
-import { TenantDbService } from '../src/infra/database/tenant-db.service.js';
-import { PrismaService } from '../src/infra/database/prisma.service.js';
-import { closeTestApp, createTestApp } from './support/create-test-app.js';
-
-interface TestStore {
+  CustomerSessionUncheckedCreateInput,
+  CustomerUncheckedCreateInput,
+} from '../../src/infra/database/db-types.js';
+import type { TenantDbClient } from '../../src/infra/database/tenant-db.service.js';
+import type { StoreModelName } from '../../src/infra/database/scoped-client.js';
+export interface TestStore {
   id: string;
   slug: string;
 }
@@ -31,7 +23,7 @@ interface RowRequest {
   useStoreFilter?: boolean;
 }
 
-interface StoreOwnedFixture {
+export interface StoreOwnedFixture {
   create(
     client: TenantDbClient,
     storeId: string,
@@ -55,7 +47,7 @@ function apiKeyData(marker: string) {
   return { name: marker, keyPrefix: hash.slice(0, 8), keyHash: hash };
 }
 
-const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
+export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
   CustomerSession: {
     create: async (client, storeId, marker) => {
       const customer = await client.customer.create({
@@ -314,11 +306,9 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
   },
   StoreSettings: {
     create: async (client, storeId, marker) => {
-      const row = await client.storeSettings.create({
-        data: {
-          storeId,
-          contactEmail: `${marker.toLowerCase()}@example.test`,
-        } satisfies StoreSettingsUncheckedCreateInput,
+      const row = await client.storeSettings.update({
+        where: { storeId },
+        data: { contactEmail: `${marker.toLowerCase()}@example.test` },
         select: { id: true },
       });
       return { id: row.id, expectedMarker: `${marker.toLowerCase()}@example.test` };
@@ -629,149 +619,3 @@ const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
       null,
   },
 } satisfies Record<string, StoreOwnedFixture>;
-
-async function createStore(prisma: PrismaService, stores: TestStore[]): Promise<void> {
-  const slug = `t-${randomBytes(6).toString('hex')}`;
-  const store = await prisma.store.create({
-    data: { slug, name: `Isolation ${slug}`, currency: 'NPR' },
-    select: { id: true },
-  });
-  stores.push({ id: store.id, slug });
-  await prisma.storeDomain.create({
-    data: { storeId: store.id, host: `i-${slug}.localhost`, isPrimary: true },
-  });
-}
-
-async function cleanupStores(
-  prisma: PrismaService,
-  tenantDb: TenantDbService,
-  storeIds: readonly string[],
-): Promise<void> {
-  if (storeIds.length === 0) return;
-  try {
-    for (const fixture of Object.values(fixtures)) {
-      for (const storeId of storeIds) await fixture.cleanup(tenantDb.forStore(storeId), storeId);
-    }
-  } finally {
-    await prisma.$transaction([
-      prisma.customerSession.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
-      prisma.customer.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
-      prisma.storeApiKey.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
-      prisma.storeSettings.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
-      prisma.storeDomain.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
-      prisma.store.deleteMany({ where: { id: { in: [...storeIds] } } }),
-    ]);
-  }
-}
-
-describe('tenant-scoped database isolation', () => {
-  let app: NestExpressApplication | undefined;
-  let prisma: PrismaService;
-  let tenantDb: TenantDbService;
-
-  beforeAll(async () => {
-    app = await createTestApp();
-    prisma = app.get(PrismaService);
-    tenantDb = app.get(TenantDbService);
-  });
-
-  afterAll(async () => closeTestApp(app));
-
-  it('has a fixture factory for every generated store-owned model', () => {
-    for (const model of getStoreOwnedModels()) {
-      expect(
-        Object.hasOwn(fixtures, model),
-        `Add an isolation fixture for model ${model} before shipping it`,
-      ).toBe(true);
-    }
-  });
-
-  it.each(getStoreOwnedModels())('keeps reads and writes isolated for %s', async (model) => {
-    const stores: TestStore[] = [];
-    try {
-      await createStore(prisma, stores);
-      await createStore(prisma, stores);
-      const [storeA, storeB] = stores;
-      if (!storeA || !storeB) throw new Error('Expected two isolated stores.');
-      const clientA = tenantDb.forStore(storeA.id);
-      const clientB = tenantDb.forStore(storeB.id);
-      const fixture = fixtures[model];
-      if (!fixture)
-        throw new Error(`Add an isolation fixture for model ${model} before shipping it`);
-      const markerA = `${model}-${storeA.slug}`;
-      const markerB = `${model}-${storeB.slug}`;
-      const rowA = await fixture.create(clientA, storeA.id, markerA);
-      const rowB = await fixture.create(clientB, storeB.id, markerB);
-      const foreignRequest = {
-        id: rowA.id,
-        storeId: storeA.id,
-        otherStoreId: storeB.id,
-        marker: markerB,
-      };
-
-      expect(await fixture.run(clientB, 'findMany', foreignRequest)).toEqual([]);
-      expect(await fixture.run(clientB, 'findFirst', foreignRequest)).toBeNull();
-      expect(await fixture.run(clientB, 'findUnique', foreignRequest)).toBeNull();
-      expect(await fixture.run(clientB, 'count', foreignRequest)).toBe(0);
-      expect(await fixture.run(clientB, 'aggregate', foreignRequest)).toMatchObject({
-        _count: { _all: 0 },
-      });
-      expect(await fixture.run(clientB, 'groupBy', foreignRequest)).toEqual([]);
-
-      await expect(fixture.run(clientB, 'update', foreignRequest)).rejects.toThrow();
-      expect(await fixture.run(clientB, 'updateMany', foreignRequest)).toMatchObject({ count: 0 });
-      await expect(fixture.run(clientB, 'delete', foreignRequest)).rejects.toThrow();
-      expect(await fixture.run(clientB, 'deleteMany', foreignRequest)).toMatchObject({ count: 0 });
-      if (model === 'StoreSettings') {
-        await expect(fixture.run(clientB, 'upsert', foreignRequest)).rejects.toThrow();
-      } else {
-        const upsertedB = await fixture.run(clientB, 'upsert', foreignRequest);
-        expect(upsertedB).not.toBeNull();
-      }
-
-      const ownRows = await fixture.run(clientA, 'findMany', {
-        storeId: storeA.id,
-        marker: markerA,
-        useStoreFilter: false,
-      });
-      expect(ownRows).toHaveLength(1);
-      expect(
-        await fixture.run(clientA, 'count', {
-          storeId: storeA.id,
-          marker: markerA,
-          useStoreFilter: false,
-        }),
-      ).toBe(1);
-      expect(await fixture.run(clientA, 'findUnique', foreignRequest)).not.toBeNull();
-      expect(await fixture.marker(clientA, rowA.id)).toBe(rowA.expectedMarker);
-
-      await expect(fixture.run(clientA, 'createMismatch', foreignRequest)).rejects.toThrow(
-        'create data storeId must match the current tenant',
-      );
-      await expect(fixture.run(clientA, 'createManyMixed', foreignRequest)).rejects.toThrow(
-        'create data storeId must match the current tenant',
-      );
-      await expect(fixture.run(clientA, 'move', foreignRequest)).rejects.toThrow(
-        'cannot change storeId or the store relation',
-      );
-      await expect(fixture.run(clientA, 'relation', foreignRequest)).rejects.toThrow(
-        'the store relation form is not allowed',
-      );
-      await expect(fixture.run(clientA, 'nested', foreignRequest)).rejects.toThrow(
-        'Nested writes are not allowed on tenant-scoped models',
-      );
-      expect(await fixture.run(clientA, 'findUnique', foreignRequest)).not.toBeNull();
-
-      // Read each fixture back from its own tenant after all cross-tenant attempts.
-      expect(
-        await fixture.run(clientB, 'findUnique', { ...foreignRequest, id: rowB.id }),
-      ).not.toBeNull();
-    } finally {
-      await cleanupStores(
-        prisma,
-        tenantDb,
-        stores.map((store) => store.id),
-      );
-    }
-  });
-});

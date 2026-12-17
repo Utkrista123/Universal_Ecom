@@ -1,16 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { generateStoreKey } from '../src/modules/stores/store-key.js';
-import { StoreResolverService } from '../src/modules/stores/store-resolver.service.js';
-import { PrismaService } from '../src/infra/database/prisma.service.js';
-import { closeTestApp, createTestApp } from './support/create-test-app.js';
-import { TestSupportModule } from './support/test-support.module.js';
+import { generateStoreKey } from '../../src/modules/stores/store-key.js';
+import { StoreResolverService } from '../../src/modules/stores/store-resolver.service.js';
+import { PrismaService } from '../../src/infra/database/prisma.service.js';
+import { closeTestApp, createTestApp } from '../support/create-test-app.js';
+import { TestSupportModule } from '../support/test-support.module.js';
 import {
   cleanupTestStoreFixtures,
   createTestStoreFixture,
   type TestStoreFixture,
-} from './support/store-fixtures.js';
+} from '../support/store-fixtures.js';
 
 describe('store key resolution', () => {
   let app: NestExpressApplication;

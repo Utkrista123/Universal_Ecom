@@ -34,17 +34,47 @@ describe('environment auth-secret rules', () => {
     },
   );
 
-  it('requires 32-character distinct non-placeholder secrets in production', () => {
-    expect(() => validateEnvironment(environment('production', 31))).toThrow(/at least 32/);
+  it('requires 32-character distinct secrets in production and reports names only', () => {
+    const shortSecrets = environment('production', 31);
+    let errorText = '';
+    try {
+      validateEnvironment(shortSecrets);
+    } catch (error) {
+      errorText = (error as Error).message;
+    }
+    expect(errorText).toContain('JWT_ACCESS_SECRET_CUSTOMER');
+    expect(errorText).toContain('JWT_ACCESS_SECRET_STAFF');
+    expect(errorText).toContain('REFRESH_TOKEN_PEPPER');
+    expect(errorText).not.toContain(shortSecrets.JWT_ACCESS_SECRET_CUSTOMER);
+    expect(errorText).not.toContain(shortSecrets.JWT_ACCESS_SECRET_STAFF);
+    expect(errorText).not.toContain(shortSecrets.REFRESH_TOKEN_PEPPER);
+
     expect(() => validateEnvironment(environment('production', 32))).not.toThrow();
   });
 
-  it('keeps production change-me and distinct-secret checks', () => {
-    const config = environment('production', 32);
-    config.JWT_ACCESS_SECRET_CUSTOMER = 'change-me-' + 'x'.repeat(24);
-    expect(() => validateEnvironment(config)).toThrow(/must be changed in production/);
-    const same = environment('production', 32);
-    same.JWT_ACCESS_SECRET_STAFF = same.JWT_ACCESS_SECRET_CUSTOMER;
-    expect(() => validateEnvironment(same)).toThrow(/must be unique in production/);
+  it('reports the changed secret name and duplicated secret names without values', () => {
+    const changed = environment('production', 32);
+    changed.JWT_ACCESS_SECRET_CUSTOMER = 'change-me-' + 'x'.repeat(24);
+    let changedError = '';
+    try {
+      validateEnvironment(changed);
+    } catch (error) {
+      changedError = (error as Error).message;
+    }
+    expect(changedError).toContain('JWT_ACCESS_SECRET_CUSTOMER');
+    expect(changedError).not.toContain(changed.JWT_ACCESS_SECRET_CUSTOMER);
+
+    const duplicated = environment('production', 32);
+    duplicated.JWT_ACCESS_SECRET_STAFF = duplicated.JWT_ACCESS_SECRET_CUSTOMER;
+    let duplicateError = '';
+    try {
+      validateEnvironment(duplicated);
+    } catch (error) {
+      duplicateError = (error as Error).message;
+    }
+    expect(duplicateError).toContain('JWT_ACCESS_SECRET_CUSTOMER');
+    expect(duplicateError).toContain('JWT_ACCESS_SECRET_STAFF');
+    expect(duplicateError).not.toContain(duplicated.JWT_ACCESS_SECRET_CUSTOMER);
+    expect(duplicateError).not.toContain(duplicated.REFRESH_TOKEN_PEPPER);
   });
 });

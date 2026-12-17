@@ -34,6 +34,8 @@ A multi-store e-commerce platform. One shared NestJS backend and one PostgreSQL 
 - `pnpm db:migrate:test`: apply API migrations to the isolated test database
 - `pnpm db:seed`: seed local demo stores; refuses to run outside local development/test
 - `pnpm test:e2e`: run API end-to-end tests against the test database
+- `pnpm test:isolation`: run API tenant isolation end-to-end tests
+- `pnpm test:e2e:other`: run API end-to-end tests outside the isolation suite
 - `pnpm --filter api <script>`: run a script in one package
 
 Run lint, typecheck and relevant tests after every change and report the results. Do not say a task is done if they fail.
@@ -65,6 +67,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 - Hash passwords with argon2id. Access tokens are short-lived JWTs; refresh tokens are random, stored hashed, rotated on use. Customer and staff auth are completely separate routes, secrets and guards.
 - Never store tokens in `localStorage`. Use httpOnly, Secure, SameSite cookies.
 - Never log passwords, tokens, full request bodies or card data. Redact secrets.
+- Customer and staff auth never share secrets, routes or tables. Never log tokens, password hashes or token hashes.
 
 ## Coding conventions
 
@@ -92,6 +95,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 - Write tests before or together with code for anything involving money, login, permissions or store separation.
 - Required test types for new routes: happy path, validation failure, wrong role, and wrong store (Store B must not see or change Store A's data).
 - Use a separate `commerce_test` database. Never mock our own database layer.
+- A new storefront route must be added to `test/isolation/route-isolation-cases.ts` and a new store-owned table needs an isolation fixture; the isolation suite is a separate CI gate and must never be skipped.
 - When fixing a bug, first add a test that fails because of it.
 
 ## How I want you to work
@@ -116,6 +120,6 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: Phase 4 chunk 4c (tenant-scoped database) in progress
+- Phase: Phase 5 chunk 5a (identity tables and crypto helpers) in progress
 - Completed: Phase 3 chunk 1 (API scaffold and config)
 - Known issues or decisions pending: None
