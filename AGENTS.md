@@ -106,7 +106,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 4. Commit messages use the format `type: short description` (feat, fix, chore, docs, test, refactor).
 5. Explain unfamiliar patterns in plain English, with a short analogy first and code second. I am a solo developer who needs to understand and debug everything you write.
 6. If something is ambiguous or you must make an assumption, state it clearly before proceeding.
-7. If a command fails, stop and report the error and a proposed fix. Do not retry blindly or work around it with something hacky.
+7. If a command fails, read the error. If it is a failure of the checks you are iterating on (typecheck, lint, format, unit tests) caused by your own edits, fix it and rerun, as many times as needed, without stopping. Stop and report only for real blockers: a missing package, a schema or migration change, no network or database access, an unsafe or destructive command, or a conflict with my instructions.
 8. Never install a new dependency without telling me what it is, why it is needed, and what the alternatives are. Pin versions and avoid packages published in the last two weeks.
 9. Never touch `.env` files. Update `.env.example` when you add a variable.
 10. Do not run destructive commands (dropping databases, `git reset --hard`, `rm -rf`, force pushes) without my explicit approval.
