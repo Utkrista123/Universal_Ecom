@@ -23,7 +23,13 @@ type ErrorCode =
   | 'STORE_KEY_REQUIRED'
   | 'INVALID_STORE_KEY'
   | 'STORE_SUSPENDED'
-  | 'INTERNAL_ERROR';
+  | 'INTERNAL_ERROR'
+  | 'AUTH_REQUIRED'
+  | 'INVALID_ACCESS_TOKEN'
+  | 'ACCESS_TOKEN_EXPIRED'
+  | 'INVALID_CREDENTIALS'
+  | 'INVALID_REFRESH_TOKEN'
+  | 'EMAIL_ALREADY_REGISTERED';
 
 const errorCodeByStatus: Partial<Record<number, ErrorCode>> = {
   [HttpStatus.BAD_REQUEST]: 'VALIDATION_ERROR',
@@ -47,6 +53,12 @@ const errorMessageByCode: Record<ErrorCode, string> = {
   INVALID_STORE_KEY: 'The store key is not valid.',
   STORE_SUSPENDED: 'This store is currently unavailable.',
   INTERNAL_ERROR: 'Something went wrong.',
+  AUTH_REQUIRED: 'Authentication is required.',
+  INVALID_ACCESS_TOKEN: 'The access token is not valid.',
+  ACCESS_TOKEN_EXPIRED: 'The access token has expired.',
+  INVALID_CREDENTIALS: 'The email or password is not correct.',
+  INVALID_REFRESH_TOKEN: 'The refresh token is not valid.',
+  EMAIL_ALREADY_REGISTERED: 'An account with this email already exists.',
 };
 
 function isErrorCode(value: string | undefined): value is ErrorCode {
@@ -99,6 +111,18 @@ export class ApiExceptionFilter implements ExceptionFilter {
       : (errorCodeByStatus[status] ?? 'INTERNAL_ERROR');
 
     response.setHeader('X-Request-Id', requestId);
+    if (
+      status === HttpStatus.UNAUTHORIZED &&
+      [
+        'AUTH_REQUIRED',
+        'INVALID_ACCESS_TOKEN',
+        'ACCESS_TOKEN_EXPIRED',
+        'INVALID_CREDENTIALS',
+        'INVALID_REFRESH_TOKEN',
+      ].includes(code)
+    ) {
+      response.setHeader('WWW-Authenticate', 'Bearer');
+    }
     if (
       status === HttpStatus.TOO_MANY_REQUESTS &&
       response.getHeader('Retry-After') === undefined

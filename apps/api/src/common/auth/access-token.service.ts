@@ -68,11 +68,16 @@ export interface StaffAccessClaims {
   platform: boolean;
 }
 
+export interface SignedAccessToken {
+  token: string;
+  expiresAt: Date;
+}
+
 @Injectable()
 export class AccessTokenService {
   constructor(private readonly config: AppConfigService) {}
 
-  signCustomerAccessToken(claims: CustomerAccessClaims): Promise<string> {
+  signCustomerAccessToken(claims: CustomerAccessClaims): Promise<SignedAccessToken> {
     return this.sign(
       { sub: claims.customerId, sid: claims.sessionId, storeId: claims.storeId },
       customerAudience,
@@ -80,7 +85,7 @@ export class AccessTokenService {
     );
   }
 
-  signStaffAccessToken(claims: StaffAccessClaims): Promise<string> {
+  signStaffAccessToken(claims: StaffAccessClaims): Promise<SignedAccessToken> {
     const parsed = staffClaimsSchema.safeParse({
       iss: issuer,
       aud: staffAudience,
@@ -133,9 +138,9 @@ export class AccessTokenService {
     payload: Record<string, unknown>,
     audience: string,
     secret: string,
-  ): Promise<string> {
+  ): Promise<SignedAccessToken> {
     const now = Math.floor(Date.now() / 1000);
-    return new SignJWT(payload)
+    const token = await new SignJWT(payload)
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setIssuer(issuer)
       .setAudience(audience)
@@ -143,6 +148,10 @@ export class AccessTokenService {
       .setExpirationTime(now + this.config.settings.ACCESS_TOKEN_TTL_MINUTES * 60)
       .setJti(randomUUID())
       .sign(new TextEncoder().encode(secret));
+    return {
+      token,
+      expiresAt: new Date((now + this.config.settings.ACCESS_TOKEN_TTL_MINUTES * 60) * 1000),
+    };
   }
 
   private async verify(

@@ -40,6 +40,7 @@ jobs:
       EMAIL_FROM: e2e@example.test
       LOG_LEVEL: error
       RATE_LIMIT_MAX: 1000000
+      AUTH_RATE_LIMIT_MAX: 1000000
       # Git hooks are for a developer's laptop, not the CI runner.
       HUSKY: 0
     steps:

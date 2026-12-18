@@ -61,11 +61,22 @@ async function rejectedReason(promise: Promise<unknown>): Promise<string> {
 describe('AccessTokenService', () => {
   it('round trips customer and store-scoped staff claims', async () => {
     const service = new AccessTokenService(config());
-    const customerToken = await service.signCustomerAccessToken({
+    const beforeSigning = Date.now();
+    const customerToken = (
+      await service.signCustomerAccessToken({
+        customerId: ids.customer,
+        sessionId: ids.session,
+        storeId: ids.store,
+      })
+    ).token;
+    expect(customerToken).toBeTruthy();
+    const signed = await service.signCustomerAccessToken({
       customerId: ids.customer,
       sessionId: ids.session,
       storeId: ids.store,
     });
+    expect(signed.expiresAt.getTime()).toBeGreaterThanOrEqual(beforeSigning + 15 * 60_000 - 1000);
+    expect(signed.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 15 * 60_000);
     await expect(service.verifyCustomerAccessToken(customerToken)).resolves.toMatchObject({
       sub: ids.customer,
       sid: ids.session,
@@ -73,13 +84,15 @@ describe('AccessTokenService', () => {
       aud: 'customer',
     });
 
-    const staffToken = await service.signStaffAccessToken({
-      userId: ids.user,
-      sessionId: ids.session,
-      storeId: ids.store,
-      role: 'ADMIN',
-      platform: false,
-    });
+    const staffToken = (
+      await service.signStaffAccessToken({
+        userId: ids.user,
+        sessionId: ids.session,
+        storeId: ids.store,
+        role: 'ADMIN',
+        platform: false,
+      })
+    ).token;
     await expect(service.verifyStaffAccessToken(staffToken)).resolves.toMatchObject({
       sub: ids.user,
       sid: ids.session,
@@ -93,18 +106,22 @@ describe('AccessTokenService', () => {
   it('rejects wrong secrets and keeps audiences separated even when secrets match', async () => {
     const customerService = new AccessTokenService(config());
     const staffService = new AccessTokenService(config(staffSecret, customerSecret));
-    const customerToken = await customerService.signCustomerAccessToken({
-      customerId: ids.customer,
-      sessionId: ids.session,
-      storeId: ids.store,
-    });
-    const staffToken = await customerService.signStaffAccessToken({
-      userId: ids.user,
-      sessionId: ids.session,
-      storeId: ids.store,
-      role: 'STAFF',
-      platform: false,
-    });
+    const customerToken = (
+      await customerService.signCustomerAccessToken({
+        customerId: ids.customer,
+        sessionId: ids.session,
+        storeId: ids.store,
+      })
+    ).token;
+    const staffToken = (
+      await customerService.signStaffAccessToken({
+        userId: ids.user,
+        sessionId: ids.session,
+        storeId: ids.store,
+        role: 'STAFF',
+        platform: false,
+      })
+    ).token;
     expect(await rejectedReason(staffService.verifyCustomerAccessToken(customerToken))).toBe(
       'INVALID',
     );
@@ -113,18 +130,22 @@ describe('AccessTokenService', () => {
     const sameSecretService = new AccessTokenService(
       config('same-secret-long-enough-1234', 'same-secret-long-enough-1234'),
     );
-    const sameCustomer = await sameSecretService.signCustomerAccessToken({
-      customerId: ids.customer,
-      sessionId: ids.session,
-      storeId: ids.store,
-    });
-    const sameStaff = await sameSecretService.signStaffAccessToken({
-      userId: ids.user,
-      sessionId: ids.session,
-      storeId: ids.store,
-      role: 'OWNER',
-      platform: false,
-    });
+    const sameCustomer = (
+      await sameSecretService.signCustomerAccessToken({
+        customerId: ids.customer,
+        sessionId: ids.session,
+        storeId: ids.store,
+      })
+    ).token;
+    const sameStaff = (
+      await sameSecretService.signStaffAccessToken({
+        userId: ids.user,
+        sessionId: ids.session,
+        storeId: ids.store,
+        role: 'OWNER',
+        platform: false,
+      })
+    ).token;
     expect(await rejectedReason(sameSecretService.verifyStaffAccessToken(sameCustomer))).toBe(
       'WRONG_AUDIENCE',
     );
@@ -157,11 +178,13 @@ describe('AccessTokenService', () => {
     expect(await rejectedReason(service.verifyCustomerAccessToken(wrongAudience))).toBe(
       'WRONG_AUDIENCE',
     );
-    const valid = await service.signCustomerAccessToken({
-      customerId: ids.customer,
-      sessionId: ids.session,
-      storeId: ids.store,
-    });
+    const valid = (
+      await service.signCustomerAccessToken({
+        customerId: ids.customer,
+        sessionId: ids.session,
+        storeId: ids.store,
+      })
+    ).token;
     const parts = valid.split('.');
     const payload = parts[1] ?? '';
     const tampered = `${parts[0]}.${payload.slice(0, -1)}${payload.endsWith('A') ? 'B' : 'A'}.${parts[2]}`;
