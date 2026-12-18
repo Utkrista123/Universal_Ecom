@@ -42,6 +42,10 @@ sequenceDiagram
 - [ ] Add a valid fixture factory in `apps/api/test/support/isolation-fixtures.ts`.
 - [ ] Verify the model classification test and per-model isolation checks cover it.
 
+## Customer authentication and tenancy
+
+Customer access tokens carry a `storeId` claim that must match the store selected by the verified `X-Store-Key`. Customer session rows are store-owned and accessed through the ambient `TenantDbService`; protected requests check the session and active customer on each request before setting the authenticated customer context.
+
 ## Add a storefront route
 
 - [ ] Add `@StorefrontRoute()` to exactly one handler scope.

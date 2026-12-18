@@ -24,6 +24,22 @@ curl http://localhost:4000/v1/store -H 'X-Store-Key: pk_demo_store_a_00000000000
 curl http://localhost:4000/v1/store -H 'X-Store-Key: pk_demo_store_b_000000000000000000000000'
 ```
 
+Customer authentication examples use fake demo credentials and work only against a locally seeded database:
+
+```sh
+curl -X POST http://localhost:4000/v1/customer/auth/register \
+  -H 'Content-Type: application/json' \
+  -H 'X-Store-Key: pk_demo_store_a_000000000000000000000000' \
+  -d '{"email":"new-customer@example.test","password":"Demo-Passphrase-729!","name":"New Customer"}'
+
+curl -X POST http://localhost:4000/v1/customer/auth/login \
+  -H 'Content-Type: application/json' \
+  -H 'X-Store-Key: pk_demo_store_a_000000000000000000000000' \
+  -d '{"email":"customer@example.test","password":"Demo-Password-1234"}'
+```
+
+The demo customer and password are fake and local only. Never reuse them elsewhere.
+
 ## Local services
 
 | Service      | Port |

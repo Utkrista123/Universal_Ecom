@@ -53,6 +53,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 9. Code in the backend must never contain store-specific logic (no "if this is Store B"). Build it as a setting or flag instead.
 10. Every controller or handler must declare exactly one route scope decorator (`@GlobalRoute`, `@StorefrontRoute`, `@StaffRoute`, `@PlatformRoute`). Tenant data comes from `TenantContextService`, never from request input.
 11. When adding a store-owned table, add its isolation fixture in test/ or the isolation tests fail.
+12. Customer routes use `@StorefrontRoute()` plus `@CustomerAuth()`; never read the customer id from request input; only from `AuthContextService`.
 
 ## Non-negotiable rules (money, orders, auth)
 
@@ -120,6 +121,6 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: Phase 5 chunk 5a (identity tables and crypto helpers) in progress
+- Phase: Phase 5 chunk 5b (customer authentication) in progress
 - Completed: Phase 3 chunk 1 (API scaffold and config)
 - Known issues or decisions pending: None

@@ -42,6 +42,7 @@ export const loginSchema = z.strictObject({
   password: z.string().min(1).max(128),
 });
 export const refreshSchema = z.strictObject({ refreshToken: refreshTokenSchema });
+export const logoutSchema = z.strictObject({ refreshToken: z.string() });
 export const changePasswordSchema = z
   .strictObject({ currentPassword: z.string().min(1).max(128), newPassword: passwordSchema })
   .superRefine((value, context) => {
@@ -55,3 +56,7 @@ export const changePasswordSchema = z
       });
     }
   });
+
+export const profilePatchSchema = z
+  .strictObject({ name: nameSchema.optional(), phone: phoneSchema.nullable().optional() })
+  .refine((value) => value.name !== undefined || value.phone !== undefined);

@@ -6,6 +6,7 @@ import {
   phoneSchema,
   refreshSchema,
   registrationSchema,
+  profilePatchSchema,
 } from './auth-schemas.js';
 
 describe('customer auth schemas', () => {
@@ -41,5 +42,14 @@ describe('customer auth schemas', () => {
     expect(
       loginSchema.safeParse({ email: 'A@EXAMPLE.TEST', password: 'x', extra: true }).success,
     ).toBe(false);
+  });
+
+  it('accepts only profile name and phone changes and requires at least one', () => {
+    expect(profilePatchSchema.safeParse({ name: 'New Name' }).success).toBe(true);
+    expect(profilePatchSchema.safeParse({ phone: null }).success).toBe(true);
+    expect(profilePatchSchema.safeParse({}).success).toBe(false);
+    expect(profilePatchSchema.safeParse({ email: 'forbidden@example.test' }).success).toBe(false);
+    expect(profilePatchSchema.safeParse({ password: 'forbidden' }).success).toBe(false);
+    expect(profilePatchSchema.safeParse({ status: 'DISABLED' }).success).toBe(false);
   });
 });
