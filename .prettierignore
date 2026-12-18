@@ -9,3 +9,4 @@ AGENTS.md
 docs/SPEC.md
 apps/api/.agents/
 apps/api/src/generated/
+packages/sdk/openapi.json

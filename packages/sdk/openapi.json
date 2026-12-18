@@ -22,11 +22,15 @@
                   "additionalProperties": false,
                   "properties": {
                     "status": {
-                      "enum": ["ok"],
+                      "enum": [
+                        "ok"
+                      ],
                       "type": "string"
                     }
                   },
-                  "required": ["status"],
+                  "required": [
+                    "status"
+                  ],
                   "type": "object"
                 }
               }
@@ -34,7 +38,9 @@
             "description": ""
           }
         },
-        "tags": ["health"]
+        "tags": [
+          "health"
+        ]
       }
     },
     "/v1/health/ready": {
@@ -52,19 +58,28 @@
                       "additionalProperties": false,
                       "properties": {
                         "database": {
-                          "enum": ["up"],
+                          "enum": [
+                            "up"
+                          ],
                           "type": "string"
                         }
                       },
-                      "required": ["database"],
+                      "required": [
+                        "database"
+                      ],
                       "type": "object"
                     },
                     "status": {
-                      "enum": ["ok"],
+                      "enum": [
+                        "ok"
+                      ],
                       "type": "string"
                     }
                   },
-                  "required": ["status", "checks"],
+                  "required": [
+                    "status",
+                    "checks"
+                  ],
                   "type": "object"
                 }
               }
@@ -90,7 +105,11 @@
                           "type": "string"
                         }
                       },
-                      "required": ["code", "message", "requestId"],
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
                       "type": "object"
                     }
                   },
@@ -101,7 +120,9 @@
             "description": "The API is not ready."
           }
         },
-        "tags": ["health"]
+        "tags": [
+          "health"
+        ]
       }
     },
     "/v1/store": {
@@ -166,7 +187,14 @@
                       "type": "string"
                     }
                   },
-                  "required": ["slug", "name", "currency", "timezone", "defaultLocale", "settings"],
+                  "required": [
+                    "slug",
+                    "name",
+                    "currency",
+                    "timezone",
+                    "defaultLocale",
+                    "settings"
+                  ],
                   "type": "object"
                 }
               }
@@ -192,11 +220,17 @@
                           "type": "string"
                         }
                       },
-                      "required": ["code", "message", "requestId"],
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
                       "type": "object"
                     }
                   },
-                  "required": ["error"],
+                  "required": [
+                    "error"
+                  ],
                   "type": "object"
                 }
               }
@@ -222,11 +256,17 @@
                           "type": "string"
                         }
                       },
-                      "required": ["code", "message", "requestId"],
+                      "required": [
+                        "code",
+                        "message",
+                        "requestId"
+                      ],
                       "type": "object"
                     }
                   },
-                  "required": ["error"],
+                  "required": [
+                    "error"
+                  ],
                   "type": "object"
                 }
               }
@@ -239,7 +279,9 @@
             "StoreKey": []
           }
         ],
-        "tags": ["stores"]
+        "tags": [
+          "stores"
+        ]
       }
     }
   },
