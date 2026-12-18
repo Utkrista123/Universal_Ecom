@@ -9,6 +9,11 @@ import { closeTestApp, createTestApp } from '../support/create-test-app.js';
 import { TestSupportModule } from '../support/test-support.module.js';
 import { routeIsolationCases } from './route-isolation-cases.js';
 
+function normalizeRouteKey(route: string): string {
+  const normalized = route.replace(/\/+$/, '');
+  return normalized || '/';
+}
+
 function storefrontRoutes(app: NestExpressApplication): string[] {
   const discovery = app.get(DiscoveryService);
   const controllers = discovery
@@ -24,8 +29,10 @@ describe('storefront route isolation registry', () => {
   it('registers every real storefront route', async () => {
     const app = await createTestApp();
     try {
-      const registered = new Set(Object.keys(routeIsolationCases));
-      const missing = storefrontRoutes(app).filter((route) => !registered.has(route));
+      const registered = new Set(Object.keys(routeIsolationCases).map(normalizeRouteKey));
+      const missing = storefrontRoutes(app).filter(
+        (route) => !registered.has(normalizeRouteKey(route)),
+      );
       expect(
         missing,
         missing
@@ -40,8 +47,10 @@ describe('storefront route isolation registry', () => {
   it('has no stale registry entries when test-only routes are loaded', async () => {
     const app = await createTestApp({ imports: [TestSupportModule] });
     try {
-      const discovered = new Set(storefrontRoutes(app));
-      const stale = Object.keys(routeIsolationCases).filter((route) => !discovered.has(route));
+      const discovered = new Set(storefrontRoutes(app).map(normalizeRouteKey));
+      const stale = Object.keys(routeIsolationCases).filter(
+        (route) => !discovered.has(normalizeRouteKey(route)),
+      );
       expect(stale, `Stale route isolation registry entries: ${stale.join(', ')}`).toEqual([]);
     } finally {
       await closeTestApp(app);

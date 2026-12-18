@@ -15,6 +15,21 @@ enum StoreStatus {
   @@map("store_status")
 }
 
+enum AccountStatus {
+  ACTIVE
+  DISABLED
+
+  @@map("account_status")
+}
+
+enum StoreRole {
+  OWNER
+  ADMIN
+  STAFF
+
+  @@map("store_role")
+}
+
 // AppMeta is a GLOBAL table that intentionally has no store_id (like Store, User, Membership); every store-owned table added later MUST have store_id (see AGENTS.md).
 model AppMeta {
   id        Int      @id @default(autoincrement())
@@ -24,6 +39,109 @@ model AppMeta {
 
   @@map("app_meta")
 }
+
+// User is GLOBAL staff identity. password_hash must never be logged or returned.
+model User {
+  id                String         @id @default(uuid(7)) @db.Uuid @map("id")
+  email             String         @unique(map: "users_email_key") @map("email")
+  passwordHash      String         @map("password_hash")
+  name              String         @map("name")
+  status            AccountStatus  @default(ACTIVE) @map("status")
+  isPlatformAdmin   Boolean        @default(false) @map("is_platform_admin")
+  failedLoginCount  Int            @default(0) @map("failed_login_count")
+  lockedUntil       DateTime?      @db.Timestamptz(6) @map("locked_until")
+  lastLoginAt       DateTime?      @db.Timestamptz(6) @map("last_login_at")
+  createdAt         DateTime       @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(6) @map("updated_at")
+  memberships       Membership[]
+  staffSessions     StaffSession[]
+
+  @@map("users")
+}
+
+// Membership is GLOBAL authorization data; store_id records its scope but does not make it tenant-owned.
+model Membership {
+  id        String    @id @default(uuid(7)) @db.Uuid @map("id")
+  userId    String    @db.Uuid @map("user_id")
+  storeId   String    @db.Uuid @map("store_id")
+  role      StoreRole @map("role")
+  createdAt DateTime  @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt DateTime  @updatedAt @db.Timestamptz(6) @map("updated_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  store     Store     @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, storeId], map: "memberships_user_store_key")
+  @@index([storeId], map: "memberships_store_id_idx")
+  @@map("memberships")
+}
+
+// Customer is store-owned because each store has an independent account and email namespace.
+// password_hash and token_hash fields must never be logged or returned.
+model Customer {
+  id               String            @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId          String            @db.Uuid @map("store_id")
+  email            String            @map("email")
+  passwordHash     String            @map("password_hash")
+  name             String            @map("name")
+  phone            String?           @map("phone")
+  status           AccountStatus     @default(ACTIVE) @map("status")
+  emailVerifiedAt  DateTime?         @db.Timestamptz(6) @map("email_verified_at")
+  failedLoginCount Int               @default(0) @map("failed_login_count")
+  lockedUntil      DateTime?         @db.Timestamptz(6) @map("locked_until")
+  lastLoginAt      DateTime?         @db.Timestamptz(6) @map("last_login_at")
+  createdAt        DateTime          @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt        DateTime          @updatedAt @db.Timestamptz(6) @map("updated_at")
+  store            Store             @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  sessions         CustomerSession[]
+
+  @@unique([storeId, email], map: "customers_store_email_key")
+  @@unique([storeId, id], map: "customers_store_id_id_key")
+  @@index([storeId], map: "customers_store_id_idx")
+  @@map("customers")
+}
+
+// Store-owned refresh sessions. The composite customer relation prevents cross-store references.
+// password_hash and token_hash fields must never be logged or returned.
+model CustomerSession {
+  id        String    @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId   String    @db.Uuid @map("store_id")
+  customerId String   @db.Uuid @map("customer_id")
+  familyId  String    @db.Uuid @map("family_id")
+  tokenHash String    @unique(map: "customer_sessions_token_hash_key") @map("token_hash")
+  expiresAt DateTime  @db.Timestamptz(6) @map("expires_at")
+  usedAt    DateTime? @db.Timestamptz(6) @map("used_at")
+  revokedAt DateTime? @db.Timestamptz(6) @map("revoked_at")
+  createdAt DateTime  @default(now()) @db.Timestamptz(6) @map("created_at")
+  store     Store     @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  customer  Customer  @relation(fields: [storeId, customerId], references: [storeId, id], onDelete: Restrict)
+
+  @@index([storeId, customerId], map: "customer_sessions_store_customer_idx")
+  @@index([familyId], map: "customer_sessions_family_id_idx")
+  @@map("customer_sessions")
+}
+
+// StaffSession is GLOBAL; active_store_id is null for platform-level sessions.
+// token_hash must never be logged or returned.
+model StaffSession {
+  id            String    @id @default(uuid(7)) @db.Uuid @map("id")
+  userId        String    @db.Uuid @map("user_id")
+  familyId      String    @db.Uuid @map("family_id")
+  tokenHash     String    @unique(map: "staff_sessions_token_hash_key") @map("token_hash")
+  activeStoreId String?   @db.Uuid @map("active_store_id")
+  expiresAt     DateTime  @db.Timestamptz(6) @map("expires_at")
+  usedAt        DateTime? @db.Timestamptz(6) @map("used_at")
+  revokedAt     DateTime? @db.Timestamptz(6) @map("revoked_at")
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6) @map("created_at")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  activeStore   Store?    @relation(fields: [activeStoreId], references: [id], onDelete: Restrict)
+
+  @@index([userId], map: "staff_sessions_user_id_idx")
+  @@index([familyId], map: "staff_sessions_family_id_idx")
+  @@map("staff_sessions")
+}
+
+// Additional migration SQL checks: normalized email format, 64 lowercase-hex token hashes,
+// expires_at after created_at, and non-negative failed_login_count.
 
 // Store is global and intentionally has no store_id.
 model Store {
@@ -39,6 +157,10 @@ model Store {
   domains       StoreDomain[]
   settings      StoreSettings?
   apiKeys       StoreApiKey[]
+  memberships   Membership[]
+  customers     Customer[]
+  customerSessions CustomerSession[]
+  staffSessions StaffSession[]
 
   @@map("stores")
 }

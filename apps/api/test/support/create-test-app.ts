@@ -3,9 +3,10 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import type { DestinationStream } from 'pino';
 import { PARAMS_PROVIDER_TOKEN } from 'nestjs-pino';
+import { AppConfigService } from '../../src/config/config.service.js';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
-import { requestLogRedaction } from '../../src/common/logging/request-redaction.js';
+import { buildPinoHttpOptions } from '../../src/common/logging/pino-http-options.js';
 
 interface ProviderOverride {
   token: InjectionToken;
@@ -29,8 +30,15 @@ export async function createTestApp(
     builder.overrideProvider(override.token).useValue(override.value);
   }
   if (options.loggerDestination) {
-    builder.overrideProvider(PARAMS_PROVIDER_TOKEN).useValue({
-      pinoHttp: [{ level: 'info', redact: requestLogRedaction }, options.loggerDestination],
+    builder.overrideProvider(PARAMS_PROVIDER_TOKEN).useFactory({
+      factory: (config: AppConfigService) => {
+        const loggerOptions = buildPinoHttpOptions(config.settings, { includeTransport: false });
+        return {
+          ...loggerOptions,
+          pinoHttp: [loggerOptions.pinoHttp, options.loggerDestination!],
+        };
+      },
+      inject: [AppConfigService],
     });
   }
 

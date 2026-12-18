@@ -7,6 +7,35 @@ import { closeTestApp, createTestApp } from './support/create-test-app.js';
 import { assertDemoSeedEnvironment } from '../src/seed/seed-safety.js';
 
 const demoSlugs = ['store-a', 'store-b'];
+const demoUserEmails = [
+  'platform@example.test',
+  'owner-a@example.test',
+  'staff-a@example.test',
+  'owner-b@example.test',
+  'multi@example.test',
+];
+
+async function cleanupDemoSeedData(prisma: PrismaService): Promise<void> {
+  const [stores, users] = await Promise.all([
+    prisma.store.findMany({ where: { slug: { in: demoSlugs } }, select: { id: true } }),
+    prisma.user.findMany({ where: { email: { in: demoUserEmails } }, select: { id: true } }),
+  ]);
+  const storeIds = stores.map(({ id }) => id);
+  const userIds = users.map(({ id }) => id);
+  await prisma.customerSession.deleteMany({ where: { storeId: { in: storeIds } } });
+  await prisma.customer.deleteMany({ where: { storeId: { in: storeIds } } });
+  await prisma.staffSession.deleteMany({
+    where: { OR: [{ userId: { in: userIds } }, { activeStoreId: { in: storeIds } }] },
+  });
+  await prisma.membership.deleteMany({
+    where: { OR: [{ storeId: { in: storeIds } }, { userId: { in: userIds } }] },
+  });
+  await prisma.user.deleteMany({ where: { email: { in: demoUserEmails } } });
+  await prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } });
+  await prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } });
+  await prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } });
+  await prisma.store.deleteMany({ where: { id: { in: storeIds } } });
+}
 
 describe('demo store seed', () => {
   let app: NestExpressApplication;
@@ -22,6 +51,7 @@ describe('demo store seed', () => {
 
     try {
       assertDemoSeedEnvironment(process.env.NODE_ENV, process.env.DATABASE_URL);
+      await cleanupDemoSeedData(prisma);
       await seedDemoStores(prisma);
       await seedDemoStores(prisma);
 
@@ -84,17 +114,7 @@ describe('demo store seed', () => {
       expect(JSON.stringify(keys)).not.toContain(DEMO_STORE_KEYS['store-a']);
       expect(JSON.stringify(keys)).not.toContain(DEMO_STORE_KEYS['store-b']);
     } finally {
-      const stores = await prisma.store.findMany({
-        where: { slug: { in: demoSlugs } },
-        select: { id: true },
-      });
-      const storeIds = stores.map((store) => store.id);
-      await prisma.$transaction([
-        prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } }),
-        prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } }),
-        prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } }),
-        prisma.store.deleteMany({ where: { slug: { in: demoSlugs } } }),
-      ]);
+      await cleanupDemoSeedData(prisma);
     }
   });
 });

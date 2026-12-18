@@ -32,7 +32,7 @@ sequenceDiagram
 - Derive tenant identity from `TenantContextService`; never accept a tenant ID from request input.
 - Feature code accesses tenant tables only through `TenantDbService`: ambient `db` inside a request, `forStore(id)` for jobs and scripts.
 - Every handler declares exactly one route scope. Storefront routes resolve a key; global routes do not require one; staff and platform routes stay closed until authentication is implemented.
-- The global-model allowlist is `Store` and `AppMeta`. Other models must have `storeId` and are only exposed through the scoped facade.
+- The global-model allowlist is `Store`, `AppMeta`, `User`, `Membership`, and `StaffSession`. `Membership` intentionally has `storeId` but remains global authorization data. Other tenant-owned models, including `Customer` and `CustomerSession`, must have `storeId` and are only exposed through the scoped facade.
 - Do not use raw SQL or nested writes through the tenant facade. Write related rows separately. Relation includes are not tenant-filtered, so future cross-model relations need composite foreign keys.
 
 ## Add a store-owned table

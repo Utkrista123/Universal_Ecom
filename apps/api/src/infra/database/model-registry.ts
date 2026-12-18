@@ -1,7 +1,10 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 
-export const GLOBAL_MODELS = ['Store', 'AppMeta'] as const;
+export const GLOBAL_MODELS = ['Store', 'AppMeta', 'User', 'Membership', 'StaffSession'] as const;
+
+// Membership has a store_id for authorization scope but remains global identity data.
+export const GLOBAL_MODELS_WITH_STORE_ID = ['Membership'] as const;
 
 type GeneratedModelName = Prisma.ModelName;
 export type StoreOwnedModelName = Exclude<GeneratedModelName, (typeof GLOBAL_MODELS)[number]>;
@@ -37,15 +40,51 @@ export function isGlobalModel(name: string): name is (typeof GLOBAL_MODELS)[numb
   return GLOBAL_MODELS.some((modelName) => modelName === name);
 }
 
-export function assertAllModelsClassified(models: readonly string[] = modelNames): void {
-  const missingGlobals = GLOBAL_MODELS.filter((modelName) => !models.includes(modelName));
+export function assertAllModelsClassified(
+  models: readonly string[] = modelNames,
+  globalModels: readonly string[] = GLOBAL_MODELS,
+  globalModelsWithStoreId: readonly string[] = GLOBAL_MODELS_WITH_STORE_ID,
+): void {
+  const missingGlobals = globalModels.filter((modelName) => !models.includes(modelName));
+  const missingGlobalEntries = globalModels.filter(
+    (modelName) => !modelNames.includes(modelName as GeneratedModelName),
+  );
+  const invalidExceptions = globalModelsWithStoreId.filter(
+    (modelName) =>
+      !globalModels.includes(modelName) ||
+      !modelNames.includes(modelName as GeneratedModelName) ||
+      !scalarFieldsFor(modelName).includes('storeId'),
+  );
+  const unexceptedGlobalStoreIds = globalModels.filter(
+    (modelName) =>
+      scalarFieldsFor(modelName).includes('storeId') &&
+      !globalModelsWithStoreId.includes(modelName),
+  );
   const unclassified = models.filter(
-    (modelName) => !isGlobalModel(modelName) && !scalarFieldsFor(modelName).includes('storeId'),
+    (modelName) =>
+      !globalModels.includes(modelName) && !scalarFieldsFor(modelName).includes('storeId'),
   );
 
-  if (missingGlobals.length > 0 || unclassified.length > 0) {
+  if (
+    missingGlobals.length > 0 ||
+    missingGlobalEntries.length > 0 ||
+    invalidExceptions.length > 0 ||
+    unexceptedGlobalStoreIds.length > 0 ||
+    unclassified.length > 0
+  ) {
     const details = [
       ...(missingGlobals.length > 0 ? [`Missing global models: ${missingGlobals.join(', ')}`] : []),
+      ...(missingGlobalEntries.length > 0
+        ? [`Global entries not in schema: ${missingGlobalEntries.join(', ')}`]
+        : []),
+      ...(invalidExceptions.length > 0
+        ? [`Invalid GLOBAL_MODELS_WITH_STORE_ID entries: ${invalidExceptions.join(', ')}`]
+        : []),
+      ...(unexceptedGlobalStoreIds.length > 0
+        ? [
+            `Global models with storeId need an exception entry: ${unexceptedGlobalStoreIds.join(', ')}`,
+          ]
+        : []),
       ...(unclassified.length > 0
         ? [`Models need a storeId field or GLOBAL_MODELS entry: ${unclassified.join(', ')}`]
         : []),

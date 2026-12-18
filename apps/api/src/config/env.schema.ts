@@ -76,6 +76,13 @@ const environmentSchema = z
     const secrets = secretNames.map((name) => environment[name]);
 
     secretNames.forEach((name) => {
+      if (environment[name].length < 32) {
+        context.addIssue({
+          code: 'custom',
+          path: [name],
+          message: 'must be at least 32 characters in production',
+        });
+      }
       if (environment[name].toLowerCase().includes('change-me')) {
         context.addIssue({
           code: 'custom',

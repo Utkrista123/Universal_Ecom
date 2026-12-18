@@ -88,6 +88,7 @@ class TestSupportController {
   }
 
   @Post('storefront-write')
+  @HttpCode(HttpStatus.OK)
   @StorefrontRoute()
   @ApiBody({
     schema: {

@@ -67,6 +67,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 - Hash passwords with argon2id. Access tokens are short-lived JWTs; refresh tokens are random, stored hashed, rotated on use. Customer and staff auth are completely separate routes, secrets and guards.
 - Never store tokens in `localStorage`. Use httpOnly, Secure, SameSite cookies.
 - Never log passwords, tokens, full request bodies or card data. Redact secrets.
+- Customer and staff auth never share secrets, routes or tables. Never log tokens, password hashes or token hashes.
 
 ## Coding conventions
 
@@ -119,6 +120,6 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: Phase 4 complete (multi-tenancy). Next: Phase 5 (authentication and staff roles)
+- Phase: Phase 5 chunk 5a (identity tables and crypto helpers) in progress
 - Completed: Phase 3 chunk 1 (API scaffold and config)
 - Known issues or decisions pending: None

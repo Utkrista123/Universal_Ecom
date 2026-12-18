@@ -4,7 +4,6 @@ import type { DestinationStream } from 'pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { PrismaService } from '../../src/infra/database/prisma.service.js';
-import { closeTestApp, createTestApp } from '../support/create-test-app.js';
 import { routeIsolationCases } from './route-isolation-cases.js';
 
 interface JsonLog {
@@ -23,18 +22,28 @@ describe('tenant request log isolation', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
   const logChunks: string[] = [];
+  let previousLogLevel: string | undefined;
+  let closeApp: ((application: NestExpressApplication | undefined) => Promise<void>) | undefined;
 
   beforeAll(async () => {
+    previousLogLevel = process.env.LOG_LEVEL;
+    process.env.LOG_LEVEL = 'info';
     const destination = new Writable({
       write(chunk: Buffer, _encoding, callback) {
         logChunks.push(chunk.toString());
         callback();
       },
     }) as DestinationStream;
-    app = await createTestApp({ loggerDestination: destination });
+    const testApp = await import('../support/create-test-app.js');
+    closeApp = testApp.closeTestApp;
+    app = await testApp.createTestApp({ loggerDestination: destination });
     prisma = app.get(PrismaService);
   });
-  afterAll(async () => closeTestApp(app));
+  afterAll(async () => {
+    await closeApp?.(app);
+    if (previousLogLevel === undefined) delete process.env.LOG_LEVEL;
+    else process.env.LOG_LEVEL = previousLogLevel;
+  });
 
   it('keeps store slugs aligned with each request id under parallel traffic', async () => {
     const setup = await routeIsolationCases['GET /v1/store'].setup(prisma);

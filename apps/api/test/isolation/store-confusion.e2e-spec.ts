@@ -11,6 +11,13 @@ interface AttackCase {
   name: string;
   apply(test: Test, storeA: RouteFixture['storeA'], storeB: RouteFixture['storeB']): Test;
   expectedCode?: string;
+  trailingWhitespace?: boolean;
+}
+
+function percentEncodeEveryCharacter(value: string): string {
+  return [...value]
+    .map((character) => `%${character.codePointAt(0)?.toString(16).padStart(2, '0')}`)
+    .join('');
 }
 
 type RouteFixture = Awaited<ReturnType<RouteIsolationCase['setup']>>;
@@ -56,6 +63,11 @@ const attacks: AttackCase[] = [
   {
     name: 'trailing key whitespace',
     apply: (test, a) => test.set('X-Store-Key', `${a.key} `),
+    trailingWhitespace: true,
+  },
+  {
+    name: 'internal key whitespace',
+    apply: (test, a) => test.set('X-Store-Key', `${a.key.slice(0, 5)} ${a.key.slice(5)}`),
     expectedCode: 'INVALID_STORE_KEY',
   },
   {
@@ -65,9 +77,10 @@ const attacks: AttackCase[] = [
   },
   {
     name: 'percent-encoded key',
-    apply: (test, a) => test.set('X-Store-Key', encodeURIComponent(a.key)),
+    apply: (test, a) => test.set('X-Store-Key', percentEncodeEveryCharacter(a.key)),
     expectedCode: 'INVALID_STORE_KEY',
   },
+  { name: 'plain key baseline', apply: (test) => test },
   {
     name: 'B key in query without header',
     apply: (test, _a, b) => test.unset('X-Store-Key').query({ key: b.key }),
@@ -106,8 +119,26 @@ describe('storefront request confusion attacks', () => {
         if (attack.expectedCode) {
           expect([400, 401, 403]).toContain(response.status);
           expect(response.body.error).toMatchObject({ code: attack.expectedCode });
+        } else if (attack.trailingWhitespace && response.status !== 200) {
+          expect([400, 401, 403]).toContain(response.status);
+          expect(response.body.error).toMatchObject({
+            code: 'INVALID_STORE_KEY',
+            message: expect.any(String),
+            requestId: expect.any(String),
+          });
         } else if (response.status === 200) {
-          expect(raw).toContain(setup.storeA.slug);
+          if (key === 'GET /v1/store') {
+            expect(response.body).toMatchObject({
+              slug: setup.storeA.slug,
+              name: `Marker A ${setup.storeA.slug}`,
+              settings: { contactEmail: `a-${setup.storeA.slug}@marker.test` },
+            });
+          } else {
+            expect(response.body).toMatchObject({
+              name: `Marker A ${setup.storeA.slug}`,
+              contactEmail: `a-${setup.storeA.slug}@marker.test`,
+            });
+          }
           expect(raw).not.toContain(setup.storeB.id);
         } else {
           expect([400, 401, 403]).toContain(response.status);
