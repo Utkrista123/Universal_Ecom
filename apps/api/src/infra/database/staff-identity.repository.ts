@@ -45,6 +45,17 @@ export interface StaffSessionCreate {
   expiresAt: Date;
 }
 
+export interface StaffSessionRecord {
+  id: string;
+  userId: string;
+  familyId: string;
+  tokenHash: string;
+  activeStoreId: string | null;
+  expiresAt: Date;
+  usedAt: Date | null;
+  revokedAt: Date | null;
+}
+
 /** Narrow feature boundary for global staff identity and authorization records. */
 @Injectable()
 export class StaffIdentityRepository {
@@ -137,6 +148,71 @@ export class StaffIdentityRepository {
 
   findStoreStatusById(id: string): Promise<{ id: string; status: StoreStatus } | null> {
     return this.prisma.store.findUnique({ where: { id }, select: { id: true, status: true } });
+  }
+
+  findSessionByTokenHash(tokenHash: string): Promise<StaffSessionRecord | null> {
+    return this.prisma.staffSession.findUnique({
+      where: { tokenHash },
+      select: {
+        id: true,
+        userId: true,
+        familyId: true,
+        tokenHash: true,
+        activeStoreId: true,
+        expiresAt: true,
+        usedAt: true,
+        revokedAt: true,
+      },
+    });
+  }
+
+  findStoreAccess(
+    userId: string,
+    storeId: string,
+  ): Promise<{
+    isPlatformAdmin: boolean;
+    membershipRole: StoreRole | null;
+    storeStatus: StoreStatus | null;
+  } | null> {
+    return this.prisma.user
+      .findUnique({
+        where: { id: userId },
+        select: {
+          isPlatformAdmin: true,
+          memberships: { where: { storeId }, take: 1, select: { role: true } },
+        },
+      })
+      .then(async (user) => {
+        if (!user) return null;
+        const store = await this.prisma.store.findUnique({
+          where: { id: storeId },
+          select: { status: true },
+        });
+        return {
+          isPlatformAdmin: user.isPlatformAdmin,
+          membershipRole: user.memberships[0]?.role ?? null,
+          storeStatus: store?.status ?? null,
+        };
+      });
+  }
+
+  findPlatformAdminStatus(userId: string): Promise<boolean> {
+    return this.prisma.user
+      .findUnique({ where: { id: userId }, select: { isPlatformAdmin: true } })
+      .then((user) => user?.isPlatformAdmin ?? false);
+  }
+
+  setSessionActiveStore(
+    sessionId: string,
+    userId: string,
+    activeStoreId: string | null,
+  ): Promise<number> {
+    return this.prisma.staffSession
+      .updateMany({
+        where: { id: sessionId, userId, revokedAt: null, expiresAt: { gt: new Date() } },
+        data: { activeStoreId },
+      })
+      .then((result) => result.count);
   }
 
   createSession(
