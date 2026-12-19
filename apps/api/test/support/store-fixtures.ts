@@ -11,7 +11,7 @@ export interface TestStoreFixture {
 
 export async function createTestStoreFixture(prisma: PrismaService): Promise<TestStoreFixture> {
   const slug = `t-${randomBytes(6).toString('hex')}`;
-  const host = `domain-${slug}.localhost`;
+  const host = `${slug}.localhost`;
   const generatedKey = generateStoreKey();
   const store = await prisma.store.create({
     data: { slug, name: `E2E ${slug}`, currency: 'NPR', timezone: 'Asia/Kathmandu' },

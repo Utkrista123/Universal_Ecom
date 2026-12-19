@@ -35,6 +35,26 @@ describe('TenantContextService', () => {
     expect(thrown).toMatchObject({ errorCode: 'INTERNAL_ERROR' });
   });
 
+  it('sets and requires the authenticated customer principal within request context', () => {
+    const context = new TenantContextService();
+    context.runWithContext(() => {
+      const principal = {
+        customerId: 'customer-id',
+        sessionId: 'session-id',
+        familyId: 'family-id',
+      };
+      context.setCustomer(principal);
+      expect(context.requireCustomer()).toEqual(principal);
+    });
+  });
+
+  it('throws a safe programming error when customer context is absent', () => {
+    const context = new TenantContextService();
+    expect(() => context.requireCustomer()).toThrow(
+      expect.objectContaining({ errorCode: 'INTERNAL_ERROR' }),
+    );
+  });
+
   it('keeps separate holders for concurrent asynchronous requests', async () => {
     const context = new TenantContextService();
     const readAfterDelay = (store: StoreProfile, delayMs: number) =>

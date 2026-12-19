@@ -91,6 +91,18 @@ See the [tenant isolation developer guide](TENANCY.md) for the request flow, enf
 - The API uses bearer tokens only; it does not use auth cookies. Email verification, password reset, and staff invitations are deferred until the email phase.
 - Seeded demo accounts are fake and for local development only.
 
+### Phase 5b decisions
+
+- Customers register, sign in, refresh, log out, and change passwords under `/v1/customer/auth`; their profile is read and updated under `/v1/customer/me`.
+- Customer access tokens are 15-minute bearer JWTs scoped to one store and checked against a live customer session on every protected request. Refresh tokens are one-time HMAC-hashed values stored in store-owned `CustomerSession` rows and rotated within a family.
+- A refresh reused within a fixed 10-second grace window receives the generic invalid-refresh response without revoking the family, which permits a parallel request that lost the rotation race to fail safely. Reuse after that window revokes the family.
+- Login lockout counts failed attempts and locks after the configured threshold for a configured duration. This reduces password guessing but can let an attacker temporarily lock a known account.
+- Registration returns a distinct duplicate-email response within a store. This intentionally reveals whether that email already has an account in that store.
+- Customer authentication uses bearer headers only, with no cookies. Email verification and password reset are deferred until the email phase.
+- Protected requests perform a store-scoped session and customer lookup every time; session status is not cached so revocation takes effect immediately.
+- Customer isolation tests verify that access and refresh credentials cannot cross store keys, and that customer routes cannot read or modify another store's accounts or sessions.
+- Parallel request and log tests verify that each customer response and request log remains associated with its resolved store and authenticated customer, without exposing credentials or password hashes.
+
 ## 6. Data model (entities and relationships)
 
 Global tables (no `store_id`): Store, User (staff and admins), Membership (user + store + role), AppMeta (a tiny key-value table for system flags).

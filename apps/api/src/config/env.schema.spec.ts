@@ -20,6 +20,25 @@ function environment(nodeEnv: 'development' | 'test' | 'production', secretLengt
 }
 
 describe('environment auth-secret rules', () => {
+  it('uses the customer auth setting defaults', () => {
+    const parsed = validateEnvironment(environment('test', 16));
+    expect(parsed).toMatchObject({
+      LOGIN_MAX_FAILED_ATTEMPTS: 10,
+      LOGIN_LOCK_MINUTES: 15,
+      AUTH_RATE_LIMIT_MAX: 10,
+      AUTH_RATE_LIMIT_TTL_SECONDS: 60,
+    });
+  });
+
+  it.each([
+    'LOGIN_MAX_FAILED_ATTEMPTS',
+    'LOGIN_LOCK_MINUTES',
+    'AUTH_RATE_LIMIT_MAX',
+    'AUTH_RATE_LIMIT_TTL_SECONDS',
+  ] as const)('rejects a non-positive %s', (name) => {
+    expect(() => validateEnvironment({ ...environment('test', 16), [name]: '0' })).toThrow(name);
+  });
+
   it('accepts 16-character secrets in development and test', () => {
     expect(() => validateEnvironment(environment('development', 16))).not.toThrow();
     expect(() => validateEnvironment(environment('test', 16))).not.toThrow();

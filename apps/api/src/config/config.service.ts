@@ -14,6 +14,14 @@ export class AppConfigService {
       TRUST_PROXY: this.config.getOrThrow('TRUST_PROXY', { infer: true }),
       RATE_LIMIT_TTL_SECONDS: this.config.getOrThrow('RATE_LIMIT_TTL_SECONDS', { infer: true }),
       RATE_LIMIT_MAX: this.config.getOrThrow('RATE_LIMIT_MAX', { infer: true }),
+      LOGIN_MAX_FAILED_ATTEMPTS: this.config.getOrThrow('LOGIN_MAX_FAILED_ATTEMPTS', {
+        infer: true,
+      }),
+      LOGIN_LOCK_MINUTES: this.config.getOrThrow('LOGIN_LOCK_MINUTES', { infer: true }),
+      AUTH_RATE_LIMIT_MAX: this.config.getOrThrow('AUTH_RATE_LIMIT_MAX', { infer: true }),
+      AUTH_RATE_LIMIT_TTL_SECONDS: this.config.getOrThrow('AUTH_RATE_LIMIT_TTL_SECONDS', {
+        infer: true,
+      }),
       STORE_CACHE_TTL_SECONDS: this.config.get('STORE_CACHE_TTL_SECONDS', { infer: true }),
       STORE_CACHE_MAX_ENTRIES: this.config.get('STORE_CACHE_MAX_ENTRIES', { infer: true }),
       API_PORT: this.config.getOrThrow('API_PORT', { infer: true }),

@@ -53,6 +53,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 9. Code in the backend must never contain store-specific logic (no "if this is Store B"). Build it as a setting or flag instead.
 10. Every controller or handler must declare exactly one route scope decorator (`@GlobalRoute`, `@StorefrontRoute`, `@StaffRoute`, `@PlatformRoute`). Tenant data comes from `TenantContextService`, never from request input.
 11. When adding a store-owned table, add its isolation fixture in test/ or the isolation tests fail.
+12. Customer routes use `@StorefrontRoute()` plus `@CustomerAuth()`; never read the customer id from request input; only from `AuthContextService`.
 
 ## Non-negotiable rules (money, orders, auth)
 
@@ -96,6 +97,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 - Required test types for new routes: happy path, validation failure, wrong role, and wrong store (Store B must not see or change Store A's data).
 - Use a separate `commerce_test` database. Never mock our own database layer.
 - A new storefront route must be added to `test/isolation/route-isolation-cases.ts` and a new store-owned table needs an isolation fixture; the isolation suite is a separate CI gate and must never be skipped.
+- A new @CustomerAuth route must be registered with auth "customer" in `test/isolation/route-isolation-cases.ts`.
 - When fixing a bug, first add a test that fails because of it.
 
 ## How I want you to work
@@ -106,7 +108,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 4. Commit messages use the format `type: short description` (feat, fix, chore, docs, test, refactor).
 5. Explain unfamiliar patterns in plain English, with a short analogy first and code second. I am a solo developer who needs to understand and debug everything you write.
 6. If something is ambiguous or you must make an assumption, state it clearly before proceeding.
-7. If a command fails, stop and report the error and a proposed fix. Do not retry blindly or work around it with something hacky.
+7. If a command fails, read the error. If it is a failure of the checks you are iterating on (typecheck, lint, format, unit tests) caused by your own edits, fix it and rerun, as many times as needed, without stopping. Stop and report only for real blockers: a missing package, a schema or migration change, no network or database access, an unsafe or destructive command, or a conflict with my instructions.
 8. Never install a new dependency without telling me what it is, why it is needed, and what the alternatives are. Pin versions and avoid packages published in the last two weeks.
 9. Never touch `.env` files. Update `.env.example` when you add a variable.
 10. Do not run destructive commands (dropping databases, `git reset --hard`, `rm -rf`, force pushes) without my explicit approval.
@@ -120,6 +122,6 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: Phase 5 chunk 5a (identity tables and crypto helpers) in progress
+- Phase: Phase 5 chunk 5b complete (customer authentication). Next: chunk 5c (staff authentication)
 - Completed: Phase 3 chunk 1 (API scaffold and config)
 - Known issues or decisions pending: None

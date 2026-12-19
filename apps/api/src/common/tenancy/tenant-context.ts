@@ -4,6 +4,7 @@ import type { StoreProfile } from '../../modules/stores/store-profile.js';
 
 interface TenantContextHolder {
   store?: StoreProfile;
+  customer?: { customerId: string; sessionId: string; familyId: string };
 }
 
 const tenantContextStorage = new AsyncLocalStorage<TenantContextHolder>();
@@ -24,6 +25,18 @@ export class TenantContextService {
     return store;
   }
 
+  currentCustomer(): TenantContextHolder['customer'] {
+    return tenantContextStorage.getStore()?.customer;
+  }
+  requireCustomer(): NonNullable<TenantContextHolder['customer']> {
+    const customer = this.currentCustomer();
+    if (!customer)
+      throw new InternalServerErrorException('Customer context is missing.', {
+        errorCode: 'INTERNAL_ERROR',
+      });
+    return customer;
+  }
+
   runWithContext<T>(callback: () => T): T {
     return tenantContextStorage.run({}, callback);
   }
@@ -37,5 +50,15 @@ export class TenantContextService {
       });
     }
     holder.store = store;
+  }
+
+  /** @internal Used only by CustomerAuthGuard after token and session validation. */
+  setCustomer(customer: NonNullable<TenantContextHolder['customer']>): void {
+    const holder = tenantContextStorage.getStore();
+    if (!holder)
+      throw new InternalServerErrorException('Tenant context is missing.', {
+        errorCode: 'INTERNAL_ERROR',
+      });
+    holder.customer = customer;
   }
 }

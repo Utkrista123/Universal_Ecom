@@ -2,7 +2,12 @@ import { Controller, Get } from '@nestjs/common';
 import { MetadataScanner, Reflector } from '@nestjs/core';
 import { describe, expect, it } from 'vitest';
 import { assertControllerRoutesHaveScopes, listControllerRoutes } from './route-inventory.check.js';
-import { GlobalRoute, RouteScope, StorefrontRoute } from './route-scope.decorators.js';
+import {
+  CustomerAuth,
+  GlobalRoute,
+  RouteScope,
+  StorefrontRoute,
+} from './route-scope.decorators.js';
 
 describe('route inventory check', () => {
   const scanner = new MetadataScanner();
@@ -38,5 +43,37 @@ describe('route inventory check', () => {
 
     expect(() => assertControllerRoutesHaveScopes(routes)).not.toThrow();
     expect(routes.map((route) => route.scope)).toEqual([RouteScope.GLOBAL, RouteScope.STOREFRONT]);
+  });
+
+  it('rejects @CustomerAuth() on a non-storefront route and names the route', () => {
+    @GlobalRoute()
+    @Controller('auth-inventory')
+    class InvalidCustomerAuthController {
+      @Get('me')
+      @CustomerAuth()
+      me(): void {}
+    }
+
+    expect(() =>
+      assertControllerRoutesHaveScopes(
+        listControllerRoutes([InvalidCustomerAuthController], scanner, reflector),
+      ),
+    ).toThrow(/InvalidCustomerAuthController\.me \(GET \/v1\/auth-inventory\/me\)/);
+  });
+
+  it('accepts @CustomerAuth() on a storefront route', () => {
+    @Controller('auth-inventory')
+    class CustomerAuthController {
+      @Get('me')
+      @StorefrontRoute()
+      @CustomerAuth()
+      me(): void {}
+    }
+
+    expect(() =>
+      assertControllerRoutesHaveScopes(
+        listControllerRoutes([CustomerAuthController], scanner, reflector),
+      ),
+    ).not.toThrow();
   });
 });

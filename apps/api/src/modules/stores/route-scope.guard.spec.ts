@@ -100,6 +100,20 @@ describe('RouteScopeGuard', () => {
     expect(resolver.resolveByKey).not.toHaveBeenCalled();
   });
 
+  it('rejects an invalid store key before a later customer guard runs', async () => {
+    const { guard } = createGuard(RouteScope.STOREFRONT, { kind: 'invalid' });
+    const customerGuard = { canActivate: vi.fn().mockResolvedValue(true) };
+    await expect(
+      guard.canActivate(
+        executionContext({
+          'x-store-key': 'invalid-key',
+          authorization: 'Bearer abcdefghij.klmnopqrst.uvwxyz1234',
+        }),
+      ),
+    ).rejects.toMatchObject({ errorCode: 'INVALID_STORE_KEY' });
+    expect(customerGuard.canActivate).not.toHaveBeenCalled();
+  });
+
   it('maps multiple store-key header values to INVALID_STORE_KEY', async () => {
     const { guard, resolver } = createGuard(RouteScope.STOREFRONT);
 

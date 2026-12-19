@@ -21,6 +21,7 @@ export function setupOpenApi(app: NestExpressApplication, settings: Environment)
     .addTag('health', 'API process health checks')
     .addTag('stores', 'Storefront store profile')
     .addApiKey({ type: 'apiKey', in: 'header', name: 'X-Store-Key' }, 'StoreKey')
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'CustomerBearer')
     .build();
   const document = SwaggerModule.createDocument(app, config);
 

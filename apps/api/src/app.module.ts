@@ -14,6 +14,9 @@ import { TenancyModule } from './common/tenancy/tenancy.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { StoresModule } from './modules/stores/stores.module.js';
 import { RouteScopeGuard } from './modules/stores/route-scope.guard.js';
+import { CustomerAuthGuard } from './common/auth/customer-auth.guard.js';
+import { CustomerAuthModule } from './modules/customer-auth/customer-auth.module.js';
+import { CustomerAccountModule } from './modules/customer-account/customer-account.module.js';
 
 @Module({
   imports: [
@@ -42,11 +45,14 @@ import { RouteScopeGuard } from './modules/stores/route-scope.guard.js';
     TenantDbModule,
     HealthModule,
     StoresModule,
+    CustomerAuthModule,
+    CustomerAccountModule,
   ],
   providers: [
     // Nest runs global guards in registration order: rate limiting must precede key resolution.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: RouteScopeGuard },
+    { provide: APP_GUARD, useClass: CustomerAuthGuard },
     ApiExceptionFilter,
     GracefulShutdownService,
   ],

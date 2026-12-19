@@ -3,13 +3,19 @@ import type { Type } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 import type { InstanceWrapper } from '@nestjs/core/injector/instance-wrapper';
-import { ROUTE_SCOPE_METADATA, type RouteScope } from './route-scope.decorators.js';
+import {
+  CUSTOMER_AUTH_METADATA,
+  ROUTE_SCOPE_METADATA,
+  RouteScope,
+  type RouteScope as RouteScopeType,
+} from './route-scope.decorators.js';
 
 export interface ControllerRoute {
   controller: string;
   method: string;
   path: string;
-  scope: RouteScope | undefined;
+  scope: RouteScopeType | undefined;
+  customerAuth: boolean;
 }
 
 type ControllerType = Type<unknown>;
@@ -54,6 +60,9 @@ export function listControllerRoutes(
             method: methodName,
             path: `${RequestMethod[requestMethod]} ${fullPath}`,
             scope,
+            customerAuth:
+              reflector.getAllAndOverride<boolean>(CUSTOMER_AUTH_METADATA, [handler, controller]) ??
+              false,
           });
         }
       }
@@ -64,6 +73,13 @@ export function listControllerRoutes(
 }
 
 export function assertControllerRoutesHaveScopes(routes: readonly ControllerRoute[]): void {
+  const invalidCustomerAuth = routes.filter(
+    (route) => route.customerAuth && route.scope !== RouteScope.STOREFRONT,
+  );
+  if (invalidCustomerAuth.length)
+    throw new Error(
+      `@CustomerAuth() requires @StorefrontRoute():\n${invalidCustomerAuth.map((route) => `${route.controller}.${route.method} (${route.path})`).join('\n')}`,
+    );
   const missing = routes.filter((route) => route.scope === undefined);
   if (missing.length === 0) return;
 

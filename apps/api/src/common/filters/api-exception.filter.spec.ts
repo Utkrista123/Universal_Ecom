@@ -1,4 +1,11 @@
-import { BadRequestException, HttpException, Logger, type ArgumentsHost } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Logger,
+  UnauthorizedException,
+  type ArgumentsHost,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppConfigService } from '../../config/config.service.js';
@@ -54,6 +61,26 @@ function createHost(response: Response, requestId = 'request-id-123') {
 }
 
 describe('ApiExceptionFilter', () => {
+  it.each([
+    ['AUTH_REQUIRED', 401, 'Authentication is required.'],
+    ['INVALID_ACCESS_TOKEN', 401, 'The access token is not valid.'],
+    ['ACCESS_TOKEN_EXPIRED', 401, 'The access token has expired.'],
+    ['INVALID_CREDENTIALS', 401, 'The email or password is not correct.'],
+    ['INVALID_REFRESH_TOKEN', 401, 'The refresh token is not valid.'],
+    ['EMAIL_ALREADY_REGISTERED', 409, 'An account with this email already exists.'],
+  ] as const)('maps %s to its shared error and status', (code, status, message) => {
+    const { filter } = createFilter();
+    const captured = createResponse();
+    const exception =
+      status === 401
+        ? new UnauthorizedException('ignored', { errorCode: code })
+        : new ConflictException('ignored', { errorCode: code });
+    filter.catch(exception, createHost(captured.response));
+    expect(captured.statusCode).toBe(status);
+    expect(captured.body).toEqual({ error: { code, message, requestId: 'request-id-123' } });
+    if (status === 401) expect(captured.headerValues.get('WWW-Authenticate')).toBe('Bearer');
+  });
+
   it.each([
     [400, 'VALIDATION_ERROR', 'Request validation failed.'],
     [401, 'UNAUTHORIZED', 'Authentication is required.'],

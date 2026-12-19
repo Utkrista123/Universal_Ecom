@@ -3,7 +3,6 @@ import type { Test } from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { PrismaService } from '../../src/infra/database/prisma.service.js';
-import { closeTestApp, createTestApp } from '../support/create-test-app.js';
 import { TestSupportModule } from '../support/test-support.module.js';
 import { routeIsolationCases, type RouteIsolationCase } from './route-isolation-cases.js';
 
@@ -88,28 +87,48 @@ const attacks: AttackCase[] = [
   },
 ];
 
-const getCases = Object.entries(routeIsolationCases).filter(([key]) => key.startsWith('GET '));
+const routeCases = Object.entries(routeIsolationCases);
 
 describe('storefront request confusion attacks', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
+  const oldEnvironment = new Map<string, string | undefined>();
   beforeAll(async () => {
+    for (const [key, value] of Object.entries({
+      LOGIN_MAX_FAILED_ATTEMPTS: '1000',
+      AUTH_RATE_LIMIT_MAX: '100000',
+      RATE_LIMIT_MAX: '100000',
+    })) {
+      oldEnvironment.set(key, process.env[key]);
+      process.env[key] = value;
+    }
+    const { createTestApp } = await import('../support/create-test-app.js');
     app = await createTestApp({ imports: [TestSupportModule] });
     prisma = app.get(PrismaService);
   });
-  afterAll(async () => closeTestApp(app));
+  afterAll(async () => {
+    const { closeTestApp } = await import('../support/create-test-app.js');
+    await closeTestApp(app);
+    for (const [key, value] of oldEnvironment) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
 
-  it.each(getCases.flatMap(([key]) => attacks.map((attack) => [key, attack] as const)))(
+  it.each(routeCases.flatMap(([key]) => attacks.map((attack) => [key, attack] as const)))(
     '%s ignores %s targeting another store',
     async (key, attack) => {
       const route = routeIsolationCases[key as keyof typeof routeIsolationCases];
       const setup = await route.setup(prisma);
       try {
-        const response = await attack.apply(
-          route.call(app, setup.storeA.key),
-          setup.storeA,
-          setup.storeB,
-        );
+        const beforeB = await prisma.storeSettings.findUnique({
+          where: { storeId: setup.storeB.id },
+          select: { contactEmail: true },
+        });
+        const writeEmail = `attack-${setup.storeA.slug}@marker.test`;
+        const baselineRequest = route.call(app, setup.storeA.key);
+        if (route.method === 'POST') baselineRequest.send({ contactEmail: writeEmail });
+        const response = await attack.apply(baselineRequest, setup.storeA, setup.storeB);
         const raw = response.text;
         for (const marker of route.markersNeverInOtherResponse(setup)) {
           expect(raw, `${key} leaked Store B marker ${marker} during ${attack.name}`).not.toContain(
@@ -126,8 +145,13 @@ describe('storefront request confusion attacks', () => {
             message: expect.any(String),
             requestId: expect.any(String),
           });
-        } else if (response.status === 200) {
-          if (key === 'GET /v1/store') {
+        } else if (response.status === route.baselineStatus) {
+          if (route.method === 'POST') {
+            expect(response.body).toMatchObject({ updated: 1 });
+            expect(
+              await prisma.storeSettings.findUnique({ where: { storeId: setup.storeA.id } }),
+            ).toMatchObject({ contactEmail: writeEmail });
+          } else if (key === 'GET /v1/store') {
             expect(response.body).toMatchObject({
               slug: setup.storeA.slug,
               name: `Marker A ${setup.storeA.slug}`,
@@ -148,6 +172,12 @@ describe('storefront request confusion attacks', () => {
             requestId: expect.any(String),
           });
         }
+        expect(
+          await prisma.storeSettings.findUnique({
+            where: { storeId: setup.storeB.id },
+            select: { contactEmail: true },
+          }),
+        ).toEqual(beforeB);
       } finally {
         const stores = [setup.storeA, setup.storeB];
         const storeIds = stores.map(({ id }) => id);
