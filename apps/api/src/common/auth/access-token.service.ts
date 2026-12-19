@@ -36,6 +36,7 @@ const staffClaimsSchema = z
     exp: z.number().int().positive(),
   })
   .strict()
+  // Platform tokens always omit role; non-platform store scope requires storeId and role together.
   .refine(
     (claims) =>
       claims.platform ? claims.role === null : (claims.storeId === null) === (claims.role === null),
