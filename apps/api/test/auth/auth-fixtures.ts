@@ -109,3 +109,30 @@ export function expectSharedError(
     error: { code, message, requestId: expect.any(String) },
   });
 }
+
+export function expectValidationError(
+  response: { status: number; body: unknown },
+  expected: { path: string; messageIncludes: string },
+): void {
+  expect(response.status).toBe(400);
+  expect(response.body).toMatchObject({
+    error: {
+      code: 'VALIDATION_ERROR',
+      message: 'Request validation failed.',
+      requestId: expect.any(String),
+      details: expect.any(Array),
+    },
+  });
+  const body = response.body as {
+    error: { requestId: string; details: Array<{ path: string; message: string }> };
+  };
+  expect(body.error.requestId.length).toBeGreaterThan(0);
+  expect(body.error.details).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        path: expected.path,
+        message: expect.stringContaining(expected.messageIncludes),
+      }),
+    ]),
+  );
+}

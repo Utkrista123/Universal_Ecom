@@ -70,6 +70,20 @@ export interface StaffSessionRecord {
   revokedAt: Date | null;
 }
 
+export interface StaffAuthProfile {
+  id: string;
+  email: string;
+  name: string;
+  isPlatformAdmin: boolean;
+}
+
+export interface StaffStoreSummary {
+  id: string;
+  slug: string;
+  name: string;
+  status: StoreStatus;
+}
+
 /** Narrow feature boundary for global staff identity and authorization records. */
 @Injectable()
 export class StaffIdentityRepository {
@@ -107,6 +121,70 @@ export class StaffIdentityRepository {
         store: { select: { id: true, slug: true, name: true, status: true } },
       },
       orderBy: { store: { slug: 'asc' } },
+    });
+  }
+
+  findAuthProfileById(userId: string): Promise<StaffAuthProfile | null> {
+    return this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, name: true, isPlatformAdmin: true },
+    });
+  }
+
+  findStoreSummaryById(storeId: string): Promise<StaffStoreSummary | null> {
+    return this.prisma.store.findUnique({
+      where: { id: storeId },
+      select: { id: true, slug: true, name: true, status: true },
+    });
+  }
+
+  findMembershipRole(userId: string, storeId: string): Promise<StoreRole | null> {
+    return this.prisma.membership
+      .findFirst({ where: { userId, storeId }, select: { role: true } })
+      .then((membership) => membership?.role ?? null);
+  }
+
+  async recordLoginFailure(
+    userId: string,
+    now: Date,
+    maxAttempts: number,
+    baseLockMinutes: number,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.updateMany({
+        where: {
+          id: userId,
+          status: 'ACTIVE',
+          OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }],
+        },
+        data: { failedLoginCount: { increment: 1 } },
+      });
+      if (updated.count !== 1) return;
+      const current = await tx.user.findUnique({
+        where: { id: userId },
+        select: { failedLoginCount: true },
+      });
+      if (!current) return;
+      const count = current.failedLoginCount;
+      if (count < maxAttempts || count % maxAttempts !== 0) return;
+      const level = Math.floor(count / maxAttempts) - 1;
+      const lockMinutes = Math.min(baseLockMinutes * 2 ** level, 15);
+      await tx.user.updateMany({
+        where: {
+          id: userId,
+          status: 'ACTIVE',
+          failedLoginCount: count,
+          OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }],
+        },
+        data: { lockedUntil: new Date(now.getTime() + lockMinutes * 60_000) },
+      });
+    });
+  }
+
+  async resetLoginFailures(userId: string): Promise<void> {
+    await this.prisma.user.updateMany({
+      where: { id: userId, status: 'ACTIVE' },
+      data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() },
     });
   }
 

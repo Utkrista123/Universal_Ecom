@@ -27,6 +27,10 @@ describe('environment auth-secret rules', () => {
       LOGIN_LOCK_MINUTES: 15,
       AUTH_RATE_LIMIT_MAX: 10,
       AUTH_RATE_LIMIT_TTL_SECONDS: 60,
+      STAFF_AUTH_RATE_LIMIT_MAX: 5,
+      STAFF_AUTH_RATE_LIMIT_TTL_SECONDS: 60,
+      STAFF_LOGIN_MAX_FAILED_ATTEMPTS: 5,
+      STAFF_LOGIN_LOCK_MINUTES: 1,
     });
   });
 
@@ -35,6 +39,10 @@ describe('environment auth-secret rules', () => {
     'LOGIN_LOCK_MINUTES',
     'AUTH_RATE_LIMIT_MAX',
     'AUTH_RATE_LIMIT_TTL_SECONDS',
+    'STAFF_AUTH_RATE_LIMIT_MAX',
+    'STAFF_AUTH_RATE_LIMIT_TTL_SECONDS',
+    'STAFF_LOGIN_MAX_FAILED_ATTEMPTS',
+    'STAFF_LOGIN_LOCK_MINUTES',
   ] as const)('rejects a non-positive %s', (name) => {
     expect(() => validateEnvironment({ ...environment('test', 16), [name]: '0' })).toThrow(name);
   });

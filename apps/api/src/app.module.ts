@@ -19,6 +19,12 @@ import { CustomerAuthModule } from './modules/customer-auth/customer-auth.module
 import { CustomerAccountModule } from './modules/customer-account/customer-account.module.js';
 import { StaffAuthGuard } from './common/auth/staff-auth.guard.js';
 import { PermissionGuard } from './common/auth/permission.guard.js';
+import { StaffAuthModule } from './modules/staff-auth/staff-auth.module.js';
+import {
+  appliesStaffThrottle,
+  staffLoginTracker,
+  staffRefreshTracker,
+} from './modules/staff-auth/staff-throttle.js';
 
 @Module({
   imports: [
@@ -37,8 +43,30 @@ import { PermissionGuard } from './common/auth/permission.guard.js';
       useFactory: (config: AppConfigService) => ({
         throttlers: [
           {
+            name: 'default',
             ttl: config.settings.RATE_LIMIT_TTL_SECONDS * 1000,
             limit: config.settings.RATE_LIMIT_MAX,
+          },
+          {
+            name: 'staffLogin',
+            ttl: () => config.settings.STAFF_AUTH_RATE_LIMIT_TTL_SECONDS * 1000,
+            limit: () => config.settings.STAFF_AUTH_RATE_LIMIT_MAX,
+            getTracker: (request) => staffLoginTracker(request),
+            skipIf: (context) => !appliesStaffThrottle(context, 'login'),
+          },
+          {
+            name: 'staffRefresh',
+            ttl: () => config.settings.STAFF_AUTH_RATE_LIMIT_TTL_SECONDS * 1000,
+            limit: () => config.settings.STAFF_AUTH_RATE_LIMIT_MAX,
+            getTracker: (request) => staffRefreshTracker(request),
+            skipIf: (context) => !appliesStaffThrottle(context, 'refresh'),
+          },
+          {
+            name: 'staffOther',
+            ttl: () => config.settings.STAFF_AUTH_RATE_LIMIT_TTL_SECONDS * 1000,
+            limit: () => config.settings.STAFF_AUTH_RATE_LIMIT_MAX,
+            getTracker: (request) => staffRefreshTracker(request),
+            skipIf: (context) => !appliesStaffThrottle(context, 'other'),
           },
         ],
       }),
@@ -49,6 +77,7 @@ import { PermissionGuard } from './common/auth/permission.guard.js';
     StoresModule,
     CustomerAuthModule,
     CustomerAccountModule,
+    StaffAuthModule,
   ],
   providers: [
     // Nest runs global guards in registration order: rate limiting must precede key resolution.

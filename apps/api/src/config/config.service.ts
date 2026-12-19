@@ -22,6 +22,17 @@ export class AppConfigService {
       AUTH_RATE_LIMIT_TTL_SECONDS: this.config.getOrThrow('AUTH_RATE_LIMIT_TTL_SECONDS', {
         infer: true,
       }),
+      STAFF_AUTH_RATE_LIMIT_MAX: this.config.getOrThrow('STAFF_AUTH_RATE_LIMIT_MAX', {
+        infer: true,
+      }),
+      STAFF_AUTH_RATE_LIMIT_TTL_SECONDS: this.config.getOrThrow(
+        'STAFF_AUTH_RATE_LIMIT_TTL_SECONDS',
+        { infer: true },
+      ),
+      STAFF_LOGIN_MAX_FAILED_ATTEMPTS: this.config.getOrThrow('STAFF_LOGIN_MAX_FAILED_ATTEMPTS', {
+        infer: true,
+      }),
+      STAFF_LOGIN_LOCK_MINUTES: this.config.getOrThrow('STAFF_LOGIN_LOCK_MINUTES', { infer: true }),
       STORE_CACHE_TTL_SECONDS: this.config.get('STORE_CACHE_TTL_SECONDS', { infer: true }),
       STORE_CACHE_MAX_ENTRIES: this.config.get('STORE_CACHE_MAX_ENTRIES', { infer: true }),
       API_PORT: this.config.getOrThrow('API_PORT', { infer: true }),
