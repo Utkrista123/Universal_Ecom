@@ -47,6 +47,7 @@ export default tseslint.config(
     files: ['apps/api/src/**/*.ts'],
     ignores: [
       'apps/api/src/infra/database/**',
+      'apps/api/src/infra/database/staff-identity.repository.ts',
       'apps/api/src/modules/stores/store.repository.ts',
       'apps/api/src/seed/**',
       'apps/api/src/generated/**',
@@ -69,7 +70,7 @@ export default tseslint.config(
               importNames: ['PrismaService'],
               allowTypeImports: true,
               message:
-                'Use TenantDbService (src/infra/database/tenant-db.service). The raw database client is only for infra, the store resolver, seed and tests.',
+                'Use TenantDbService (src/infra/database/tenant-db.service). Staff identity access must use StaffIdentityRepository; raw PrismaService is restricted to database infrastructure, the store resolver, seed and tests.',
             },
           ],
         },

@@ -45,7 +45,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 1. Every store-owned table has a required `store_id` with a foreign key and an index.
 2. Uniqueness is always per store (for example slug + `store_id`, SKU + `store_id`).
 3. Never trust a `store_id` from a request body, URL or query string. Derive it from the verified store key or the authenticated token.
-4. Feature code uses TenantDbService (ambient db for requests, forStore(id) for jobs and scripts). PrismaService and the generated client are only allowed in infra/database, the store resolver repository, the seed and tests (enforced by lint). Raw SQL on tenant tables is not allowed.
+4. Feature code uses TenantDbService (ambient db for requests, forStore(id) for jobs and scripts). Global staff identity and authorization access uses only the narrow StaffIdentityRepository in infra/database; do not inject a general PrismaService into feature modules. PrismaService and the generated client are only allowed in infra/database (including StaffIdentityRepository), the store resolver repository, the seed and tests (enforced by lint). Raw SQL on tenant tables is not allowed.
 5. Cache keys start with `store:{storeId}:`. Never cache cart totals, stock at checkout, payment status or anything personal without the customer in the key.
 6. Background jobs carry `storeId` in their payload and restore the tenant context before touching data.
 7. Storage paths start with `stores/{storeId}/`.

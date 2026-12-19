@@ -4,6 +4,8 @@ Feature code uses `TenantDbService.db` inside a request and `TenantDbService.for
 
 `PrismaService` remains available to the store resolver, seed, health probe, and database infrastructure. The resolver is the only feature-adjacent code allowed to read store-owned rows without a tenant context. Nested writes and store relation writes are rejected because their related rows cannot be independently scoped by this client. Relation includes also are not filtered; use same-tenant composite foreign keys when related store-owned tables are added. PostgreSQL row-level security remains the second lock planned for Phase 15.
 
+Staff feature code accesses global `User`, `Membership`, `StaffSession`, and the required `Store` status projection only through `StaffIdentityRepository`. Its methods select only operation-specific fields; only the login lookup may return `passwordHash`. Feature modules must not inject `PrismaService` or use the generated Prisma client directly.
+
 ## Adding a store-owned table
 
 1. Add a required `storeId` field, its foreign key and index, and per-store unique constraints.
