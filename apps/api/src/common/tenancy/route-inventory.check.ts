@@ -9,6 +9,8 @@ import {
   RouteScope,
   type RouteScope as RouteScopeType,
 } from './route-scope.decorators.js';
+import { REQUIRED_PERMISSION_METADATA } from '../auth/require-permission.decorator.js';
+import { STAFF_PERMISSION_OPTOUT_METADATA } from '../auth/permission.guard.js';
 
 export interface ControllerRoute {
   controller: string;
@@ -16,6 +18,7 @@ export interface ControllerRoute {
   path: string;
   scope: RouteScopeType | undefined;
   customerAuth: boolean;
+  staffPermissionProtected: boolean;
 }
 
 type ControllerType = Type<unknown>;
@@ -63,6 +66,15 @@ export function listControllerRoutes(
             customerAuth:
               reflector.getAllAndOverride<boolean>(CUSTOMER_AUTH_METADATA, [handler, controller]) ??
               false,
+            staffPermissionProtected:
+              reflector.getAllAndOverride<string>(REQUIRED_PERMISSION_METADATA, [
+                handler,
+                controller,
+              ]) !== undefined ||
+              reflector.getAllAndOverride<string>(STAFF_PERMISSION_OPTOUT_METADATA, [
+                handler,
+                controller,
+              ]) !== undefined,
           });
         }
       }
@@ -79,6 +91,13 @@ export function assertControllerRoutesHaveScopes(routes: readonly ControllerRout
   if (invalidCustomerAuth.length)
     throw new Error(
       `@CustomerAuth() requires @StorefrontRoute():\n${invalidCustomerAuth.map((route) => `${route.controller}.${route.method} (${route.path})`).join('\n')}`,
+    );
+  const unprotectedStaff = routes.filter(
+    (route) => route.scope === RouteScope.STAFF && !route.staffPermissionProtected,
+  );
+  if (unprotectedStaff.length)
+    throw new Error(
+      `Every STAFF route requires @RequirePermission or @StaffPermissionOptOut('staff_auth_route'):\n${unprotectedStaff.map((route) => `${route.controller}.${route.method} (${route.path})`).join('\n')}`,
     );
   const missing = routes.filter((route) => route.scope === undefined);
   if (missing.length === 0) return;

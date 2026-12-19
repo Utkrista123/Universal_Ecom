@@ -30,11 +30,25 @@ export interface StaffGuardSnapshot {
   user: {
     id: string;
     status: AccountStatus;
-    lockedUntil: Date | null;
     isPlatformAdmin: boolean;
     memberships: { role: StoreRole }[];
   };
-  store: { id: string; slug: string; name: string; status: StoreStatus } | null;
+  store: {
+    id: string;
+    slug: string;
+    name: string;
+    status: StoreStatus;
+    currency: string;
+    timezone: string;
+    defaultLocale: string;
+    settings: {
+      contactEmail: string | null;
+      contactPhone: string | null;
+      primaryColor: string | null;
+      logoUrl: string | null;
+      supportedLocales: string[];
+    } | null;
+  } | null;
 }
 
 export interface StaffSessionCreate {
@@ -115,16 +129,34 @@ export class StaffIdentityRepository {
             select: {
               id: true,
               status: true,
-              lockedUntil: true,
               isPlatformAdmin: true,
               memberships: {
-                where: { storeId: activeStoreId ?? '00000000-0000-7000-8000-000000000000' },
+                where: { userId, storeId: activeStoreId ?? '00000000-0000-7000-8000-000000000000' },
                 take: 1,
                 select: { role: true },
               },
             },
           },
-          activeStore: { select: { id: true, slug: true, name: true, status: true } },
+          activeStore: {
+            select: {
+              id: true,
+              slug: true,
+              name: true,
+              status: true,
+              currency: true,
+              timezone: true,
+              defaultLocale: true,
+              settings: {
+                select: {
+                  contactEmail: true,
+                  contactPhone: true,
+                  primaryColor: true,
+                  logoUrl: true,
+                  supportedLocales: true,
+                },
+              },
+            },
+          },
         },
       })
       .then((row) =>

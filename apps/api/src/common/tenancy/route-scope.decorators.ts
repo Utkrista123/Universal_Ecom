@@ -23,8 +23,15 @@ export const StorefrontRoute = (): ClassDecorator & MethodDecorator =>
   );
 
 // Staff access stays closed until staff authentication is implemented in Phase 5.
-export const StaffRoute = (): ClassDecorator & MethodDecorator =>
-  SetMetadata(ROUTE_SCOPE_METADATA, RouteScope.STAFF);
+export const STAFF_ROUTE_OPTIONS_METADATA = 'staff_route_options';
+export interface StaffRouteOptions {
+  allowNoActiveStore?: boolean;
+}
+export const StaffRoute = (options: StaffRouteOptions = {}): ClassDecorator & MethodDecorator =>
+  applyDecorators(
+    SetMetadata(ROUTE_SCOPE_METADATA, RouteScope.STAFF),
+    SetMetadata(STAFF_ROUTE_OPTIONS_METADATA, options),
+  );
 
 // Platform access stays closed until platform authentication is implemented in Phase 5.
 export const PlatformRoute = (): ClassDecorator & MethodDecorator =>

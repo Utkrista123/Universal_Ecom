@@ -17,6 +17,8 @@ import { RouteScopeGuard } from './modules/stores/route-scope.guard.js';
 import { CustomerAuthGuard } from './common/auth/customer-auth.guard.js';
 import { CustomerAuthModule } from './modules/customer-auth/customer-auth.module.js';
 import { CustomerAccountModule } from './modules/customer-account/customer-account.module.js';
+import { StaffAuthGuard } from './common/auth/staff-auth.guard.js';
+import { PermissionGuard } from './common/auth/permission.guard.js';
 
 @Module({
   imports: [
@@ -53,6 +55,8 @@ import { CustomerAccountModule } from './modules/customer-account/customer-accou
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: RouteScopeGuard },
     { provide: APP_GUARD, useClass: CustomerAuthGuard },
+    { provide: APP_GUARD, useClass: StaffAuthGuard },
+    { provide: APP_GUARD, useClass: PermissionGuard },
     ApiExceptionFilter,
     GracefulShutdownService,
   ],

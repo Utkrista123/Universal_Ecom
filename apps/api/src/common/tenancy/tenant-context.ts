@@ -5,6 +5,12 @@ import type { StoreProfile } from '../../modules/stores/store-profile.js';
 interface TenantContextHolder {
   store?: StoreProfile;
   customer?: { customerId: string; sessionId: string; familyId: string };
+  staff?: {
+    userId: string;
+    sessionId: string;
+    role: 'OWNER' | 'ADMIN' | 'STAFF' | null;
+    isPlatformAdmin: boolean;
+  };
 }
 
 const tenantContextStorage = new AsyncLocalStorage<TenantContextHolder>();
@@ -37,6 +43,18 @@ export class TenantContextService {
     return customer;
   }
 
+  currentStaff(): TenantContextHolder['staff'] {
+    return tenantContextStorage.getStore()?.staff;
+  }
+  requireStaff(): NonNullable<TenantContextHolder['staff']> {
+    const staff = this.currentStaff();
+    if (!staff)
+      throw new InternalServerErrorException('Staff context is missing.', {
+        errorCode: 'INTERNAL_ERROR',
+      });
+    return staff;
+  }
+
   runWithContext<T>(callback: () => T): T {
     return tenantContextStorage.run({}, callback);
   }
@@ -60,5 +78,15 @@ export class TenantContextService {
         errorCode: 'INTERNAL_ERROR',
       });
     holder.customer = customer;
+  }
+
+  /** @internal Used only by StaffAuthGuard after live identity/session validation. */
+  setStaff(staff: NonNullable<TenantContextHolder['staff']>): void {
+    const holder = tenantContextStorage.getStore();
+    if (!holder)
+      throw new InternalServerErrorException('Tenant context is missing.', {
+        errorCode: 'INTERNAL_ERROR',
+      });
+    holder.staff = staff;
   }
 }

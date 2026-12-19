@@ -42,13 +42,18 @@ describe('route scopes', () => {
 
   afterAll(async () => closeTestApp(app));
 
-  it('keeps reserved staff and platform routes unauthorized even with a valid store key', async () => {
+  it('passes staff scope to authentication and keeps platform scope closed', async () => {
     const stores: TestStoreFixture[] = [];
     try {
       stores.push(await createTestStoreFixture(prisma));
       const store = stores[0];
       if (!store) throw new Error('Expected a test store fixture.');
-      for (const path of ['staff-only', 'platform-only']) {
+      const staff = await request(app.getHttpServer())
+        .get('/v1/_test/staff-only')
+        .set('X-Store-Key', store.key)
+        .expect(401);
+      expect(staff.body.error.code).toBe('AUTH_REQUIRED');
+      for (const path of ['platform-only']) {
         const response = await request(app.getHttpServer())
           .get(`/v1/_test/${path}`)
           .set('X-Store-Key', store.key)

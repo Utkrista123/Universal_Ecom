@@ -263,6 +263,42 @@ describe('AccessTokenService', () => {
     expect(await rejectedReason(service.verifyCustomerAccessToken(tampered))).toBe('INVALID');
   });
 
+  it('rejects a staff token with an altered payload or wrong signing secret', async () => {
+    const service = new AccessTokenService(config());
+    const signed = await service.signStaffAccessToken({
+      userId: ids.user,
+      sessionId: ids.session,
+      storeId: ids.store,
+      role: 'OWNER',
+      platform: false,
+    });
+    const parts = signed.token.split('.');
+    const payload = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString()) as Record<
+      string,
+      unknown
+    >;
+    payload.sub = ids.customer;
+    const alteredPayload = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const altered = `${parts[0]}.${alteredPayload}.${parts[2]}`;
+    expect(await rejectedReason(service.verifyStaffAccessToken(altered))).toBe('INVALID');
+
+    const wrongSecretToken = await new SignJWT({
+      sub: ids.user,
+      sid: ids.session,
+      storeId: ids.store,
+      role: 'OWNER',
+      platform: false,
+    })
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setIssuer(accessTokenIssuer)
+      .setAudience(staffAudience)
+      .setIssuedAt()
+      .setExpirationTime('15m')
+      .setJti(ids.customer)
+      .sign(new TextEncoder().encode(customerSecret));
+    expect(await rejectedReason(service.verifyStaffAccessToken(wrongSecretToken))).toBe('INVALID');
+  });
+
   it('rejects missing or unknown claims after signature verification', async () => {
     const service = new AccessTokenService(config());
     const missing = await customToken({ sid: ids.session, storeId: ids.store, jti: ids.user });
