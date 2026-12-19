@@ -38,9 +38,7 @@ const staffClaimsSchema = z
   .strict()
   .refine(
     (claims) =>
-      claims.platform
-        ? claims.storeId === null && claims.role === null
-        : claims.storeId !== null && claims.role !== null,
+      claims.platform ? claims.role === null : (claims.storeId === null) === (claims.role === null),
     'Staff token scope claims are inconsistent.',
   );
 

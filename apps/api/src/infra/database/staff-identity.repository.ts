@@ -149,27 +149,15 @@ export class StaffIdentityRepository {
   }
 
   rotateSession(id: string, now: Date, input: StaffSessionCreate): Promise<number> {
-    return this.prisma
-      .$transaction(async (tx) => {
-        const updated = await tx.staffSession.updateMany({
-          where: { id, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
-          data: { usedAt: now },
-        });
-        if (updated.count !== 1) return 0;
-        await tx.staffSession.create({ data: input, select: { id: true } });
-        return 1;
-      })
-      .catch((error: unknown) => {
-        if (
-          typeof error === 'object' &&
-          error !== null &&
-          'code' in error &&
-          error.code === 'P2002'
-        ) {
-          return 0;
-        }
-        throw error;
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.staffSession.updateMany({
+        where: { id, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
       });
+      if (updated.count !== 1) return 0;
+      await tx.staffSession.create({ data: input, select: { id: true } });
+      return 1;
+    });
   }
 
   revokeFamily(familyId: string, now: Date): Promise<number> {

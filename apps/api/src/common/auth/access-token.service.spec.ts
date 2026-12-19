@@ -59,6 +59,78 @@ async function rejectedReason(promise: Promise<unknown>): Promise<string> {
 }
 
 describe('AccessTokenService', () => {
+  it.each([
+    {
+      name: 'non-platform with a store',
+      storeId: ids.store,
+      role: 'ADMIN' as const,
+      platform: false,
+    },
+    { name: 'non-platform without a store', storeId: null, role: null, platform: false },
+    { name: 'platform with a store', storeId: ids.store, role: null, platform: true },
+    { name: 'platform without a store', storeId: null, role: null, platform: true },
+  ])('round trips staff token: $name', async ({ storeId, role, platform }) => {
+    const service = new AccessTokenService(config());
+    const signed = await service.signStaffAccessToken({
+      userId: ids.user,
+      sessionId: ids.session,
+      storeId,
+      role,
+      platform,
+    });
+    const decoded = await service.verifyStaffAccessToken(signed.token);
+    expect(decoded).toMatchObject({
+      iss: accessTokenIssuer,
+      aud: staffAudience,
+      sub: ids.user,
+      sid: ids.session,
+      storeId,
+      role,
+      platform,
+    });
+    expect(Object.keys(decoded).sort()).toEqual(
+      ['aud', 'exp', 'iat', 'iss', 'jti', 'platform', 'role', 'sid', 'storeId', 'sub'].sort(),
+    );
+    expect(
+      JSON.parse(Buffer.from(signed.token.split('.')[1]!, 'base64url').toString()),
+    ).not.toHaveProperty('typ');
+  });
+
+  it.each([
+    { label: 'non-platform store without role', storeId: ids.store, role: null, platform: false },
+    {
+      label: 'non-platform role without store',
+      storeId: null,
+      role: 'ADMIN' as const,
+      platform: false,
+    },
+    { label: 'platform role without store', storeId: null, role: 'ADMIN' as const, platform: true },
+  ])(
+    'rejects invalid staff invariant on signing and verification: $label',
+    async ({ storeId, role, platform }) => {
+      const service = new AccessTokenService(config());
+      expect(() =>
+        service.signStaffAccessToken({
+          userId: ids.user,
+          sessionId: ids.session,
+          storeId,
+          role,
+          platform,
+        }),
+      ).toThrow(expect.objectContaining({ reason: 'INVALID' }));
+      const token = await staffTokenWithClaims({
+        sub: ids.user,
+        sid: ids.session,
+        storeId,
+        role,
+        platform,
+      });
+      await expect(rejectedReason(service.verifyStaffAccessToken(token))).resolves.toBe(
+        'MISSING_CLAIM',
+      );
+    },
+  );
+
   it('round trips customer and store-scoped staff claims', async () => {
     const service = new AccessTokenService(config());
     const beforeSigning = Date.now();
