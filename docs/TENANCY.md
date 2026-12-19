@@ -53,6 +53,13 @@ Customer access tokens carry a `storeId` claim that must match the store selecte
 - [ ] Add `METHOD /v1/path` to `apps/api/test/isolation/route-isolation-cases.ts`.
 - [ ] Run `pnpm openapi:export` and commit the generated SDK OpenAPI document when it changes.
 
+## Add an authenticated storefront route
+
+- [ ] Declare `@StorefrontRoute()` and `@CustomerAuth()` on the handler.
+- [ ] Register `METHOD /v1/path` with `auth: "customer"` in `apps/api/test/isolation/route-isolation-cases.ts`.
+- [ ] Run `pnpm test:isolation`.
+- [ ] Run `pnpm openapi:export`.
+
 ## Isolation coverage
 
 - `tenant-db-isolation.e2e-spec.ts`: store-owned model reads and writes.
@@ -63,6 +70,11 @@ Customer access tokens carry a `storeId` claim that must match the store selecte
 - `isolation-harness-mutants.e2e-spec.ts`: proves the harness catches four broken clients.
 - `route-registry.e2e-spec.ts`: storefront route coverage and stale registry entries.
 - `store-confusion.e2e-spec.ts`: host, header, query, cookie, authorization, body, cache, and write attacks.
+- `customer-route-confusion.e2e-spec.ts`: store confusion attacks against customer registration, session, password, and profile routes.
+- `customer-credential-crossing.e2e-spec.ts`: cross-store access-token, refresh-token, login, logout, and customer-id checks.
+- `customer-parallel-isolation.e2e-spec.ts`: parallel customer login, profile, and refresh isolation.
+- `customer-log-isolation.e2e-spec.ts`: customer and store identity alignment and secret redaction in request logs.
+- `customer-auth-mutants.e2e-spec.ts`: proves credential, revoked-session, session lookup, and customer-identity checks catch broken auth guards and session behavior.
 - `log-isolation.e2e-spec.ts`: tenant slug and key separation in request logs.
 
 ## Known limits

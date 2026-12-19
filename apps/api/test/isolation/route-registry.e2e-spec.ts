@@ -31,6 +31,7 @@ describe('storefront route isolation registry', () => {
     for (const [key, value] of Object.entries({
       LOGIN_MAX_FAILED_ATTEMPTS: '1000',
       AUTH_RATE_LIMIT_MAX: '100000',
+      RATE_LIMIT_MAX: '100000',
     })) {
       if (!oldEnvironment.has(key)) oldEnvironment.set(key, process.env[key]);
       process.env[key] = value;

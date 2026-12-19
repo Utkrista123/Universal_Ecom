@@ -1,6 +1,8 @@
 import type { InjectionToken, ModuleMetadata } from '@nestjs/common';
+import type { CanActivate } from '@nestjs/common';
+import { ApplicationConfig } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import type { DestinationStream } from 'pino';
 import { PARAMS_PROVIDER_TOKEN } from 'nestjs-pino';
 import { AppConfigService } from '../../src/config/config.service.js';
@@ -17,6 +19,7 @@ export interface CreateTestAppOptions {
   imports?: NonNullable<ModuleMetadata['imports']>;
   overrides?: ProviderOverride[];
   loggerDestination?: DestinationStream;
+  globalGuardsTransform?: (guards: CanActivate[], module: TestingModule) => CanActivate[];
 }
 
 export async function createTestApp(
@@ -43,6 +46,14 @@ export async function createTestApp(
   }
 
   const testingModule = await builder.compile();
+  if (options.globalGuardsTransform) {
+    const applicationConfig = testingModule.get(ApplicationConfig);
+    const guards = options.globalGuardsTransform(
+      applicationConfig.getGlobalGuards(),
+      testingModule,
+    );
+    (applicationConfig as unknown as { globalGuards: CanActivate[] }).globalGuards = guards;
+  }
   const app = testingModule.createNestApplication<NestExpressApplication>({
     bodyParser: false,
     bufferLogs: true,

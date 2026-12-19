@@ -97,6 +97,7 @@ Run lint, typecheck and relevant tests after every change and report the results
 - Required test types for new routes: happy path, validation failure, wrong role, and wrong store (Store B must not see or change Store A's data).
 - Use a separate `commerce_test` database. Never mock our own database layer.
 - A new storefront route must be added to `test/isolation/route-isolation-cases.ts` and a new store-owned table needs an isolation fixture; the isolation suite is a separate CI gate and must never be skipped.
+- A new @CustomerAuth route must be registered with auth "customer" in `test/isolation/route-isolation-cases.ts`.
 - When fixing a bug, first add a test that fails because of it.
 
 ## How I want you to work
@@ -121,6 +122,6 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: Phase 5 chunk 5b (customer authentication) in progress
+- Phase: Phase 5 chunk 5b complete (customer authentication). Next: chunk 5c (staff authentication)
 - Completed: Phase 3 chunk 1 (API scaffold and config)
 - Known issues or decisions pending: None

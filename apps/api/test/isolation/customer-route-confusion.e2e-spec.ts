@@ -127,6 +127,7 @@ describe('customer route store confusion attacks', () => {
     for (const [key, value] of Object.entries({
       LOGIN_MAX_FAILED_ATTEMPTS: '1000',
       AUTH_RATE_LIMIT_MAX: '100000',
+      RATE_LIMIT_MAX: '100000',
     })) {
       oldEnvironment.set(key, process.env[key]);
       process.env[key] = value;

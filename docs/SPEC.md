@@ -100,6 +100,8 @@ See the [tenant isolation developer guide](TENANCY.md) for the request flow, enf
 - Registration returns a distinct duplicate-email response within a store. This intentionally reveals whether that email already has an account in that store.
 - Customer authentication uses bearer headers only, with no cookies. Email verification and password reset are deferred until the email phase.
 - Protected requests perform a store-scoped session and customer lookup every time; session status is not cached so revocation takes effect immediately.
+- Customer isolation tests verify that access and refresh credentials cannot cross store keys, and that customer routes cannot read or modify another store's accounts or sessions.
+- Parallel request and log tests verify that each customer response and request log remains associated with its resolved store and authenticated customer, without exposing credentials or password hashes.
 
 ## 6. Data model (entities and relationships)
 
