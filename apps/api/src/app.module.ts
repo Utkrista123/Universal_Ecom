@@ -20,6 +20,7 @@ import { CustomerAccountModule } from './modules/customer-account/customer-accou
 import { StaffAuthGuard } from './common/auth/staff-auth.guard.js';
 import { PermissionGuard } from './common/auth/permission.guard.js';
 import { StaffAuthModule } from './modules/staff-auth/staff-auth.module.js';
+import { StaffModule } from './modules/staff/staff.module.js';
 import {
   appliesStaffThrottle,
   staffLoginTracker,
@@ -78,6 +79,7 @@ import {
     CustomerAuthModule,
     CustomerAccountModule,
     StaffAuthModule,
+    StaffModule,
   ],
   providers: [
     // Nest runs global guards in registration order: rate limiting must precede key resolution.
