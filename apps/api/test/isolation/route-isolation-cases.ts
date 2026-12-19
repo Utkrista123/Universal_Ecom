@@ -6,6 +6,11 @@ import {
   createTestStoreFixture,
   type TestStoreFixture,
 } from '../support/store-fixtures.js';
+import {
+  createCustomerRouteSetup,
+  snapshotStoreCustomers,
+  type CustomerRouteSetup,
+} from '../support/customer-route-fixtures.js';
 
 export interface RouteIsolationSetup {
   storeA: TestStoreFixture;
@@ -15,10 +20,33 @@ export interface RouteIsolationSetup {
 }
 
 export interface RouteIsolationCase {
+  method: 'GET' | 'POST' | 'PATCH';
+  path: string;
+  auth: 'none' | 'customer';
+  baselineStatus: number;
   description: string;
   setup(prisma: PrismaService): Promise<RouteIsolationSetup>;
   call(app: NestExpressApplication, key: string): Test;
   markersNeverInOtherResponse: (setup: RouteIsolationSetup) => string[];
+}
+
+export interface CustomerRouteIsolationCase {
+  method: 'GET' | 'POST' | 'PATCH';
+  path: string;
+  auth: 'none' | 'customer';
+  baselineStatus: number;
+  description: string;
+  setup(app: NestExpressApplication, prisma: PrismaService): Promise<CustomerRouteSetup>;
+  call(
+    app: NestExpressApplication,
+    setup: CustomerRouteSetup,
+    side: 'A' | 'B',
+    bodyOverride?: Record<string, unknown>,
+  ): Test;
+  markersNeverInOtherResponse(setup: CustomerRouteSetup): string[];
+  expectedBaselineMarker(setup: CustomerRouteSetup): string;
+  snapshotB(prisma: PrismaService, setup: CustomerRouteSetup): Promise<unknown>;
+  compareB(prisma: PrismaService, setup: CustomerRouteSetup, before: unknown): Promise<void>;
 }
 
 async function setupStores(prisma: PrismaService): Promise<RouteIsolationSetup> {
@@ -45,8 +73,8 @@ async function setupStores(prisma: PrismaService): Promise<RouteIsolationSetup> 
     return {
       storeA,
       storeB,
-      markersA: [nameA, emailA, storeA.id, storeA.slug, storeA.host],
-      markersB: [nameB, emailB, storeB.id, storeB.slug, storeB.host],
+      markersA: [nameA, emailA, storeA.id, storeA.slug, storeA.host, storeA.key],
+      markersB: [nameB, emailB, storeB.id, storeB.slug, storeB.host, storeB.key],
     };
   } catch (error) {
     await cleanupTestStoreFixtures(prisma, stores);
@@ -56,12 +84,20 @@ async function setupStores(prisma: PrismaService): Promise<RouteIsolationSetup> 
 
 export const routeIsolationCases = {
   'GET /v1/store': {
+    method: 'GET',
+    path: '/v1/store',
+    auth: 'none',
+    baselineStatus: 200,
     description: 'returns the storefront profile selected by the store key',
     setup: setupStores,
     call: (app, key) => request(app.getHttpServer()).get('/v1/store').set('X-Store-Key', key),
     markersNeverInOtherResponse: ({ markersB }) => markersB,
   },
   'GET /v1/_test/storefront-profile': {
+    method: 'GET',
+    path: '/v1/_test/storefront-profile',
+    auth: 'none',
+    baselineStatus: 200,
     description: 'reads the ambient tenant storefront profile',
     setup: setupStores,
     call: (app, key) =>
@@ -69,6 +105,10 @@ export const routeIsolationCases = {
     markersNeverInOtherResponse: ({ markersB }) => markersB,
   },
   'POST /v1/_test/storefront-write': {
+    method: 'POST',
+    path: '/v1/_test/storefront-write',
+    auth: 'none',
+    baselineStatus: 200,
     description: 'updates only the current store settings through the ambient client',
     setup: setupStores,
     call: (app, key) =>
@@ -76,5 +116,246 @@ export const routeIsolationCases = {
     markersNeverInOtherResponse: ({ markersB }) => markersB,
   },
 } satisfies Record<string, RouteIsolationCase>;
+
+function customerRequest(
+  app: NestExpressApplication,
+  setup: CustomerRouteSetup,
+  side: 'A' | 'B',
+  method: 'GET' | 'POST' | 'PATCH',
+  path: string,
+  auth: 'none' | 'customer',
+  body?: Record<string, unknown>,
+  bodyOverride?: Record<string, unknown>,
+): Test {
+  const store = side === 'A' ? setup.storeA : setup.storeB;
+  const client = request(app.getHttpServer());
+  const requestTest =
+    method === 'GET'
+      ? client.get(path)
+      : method === 'POST'
+        ? client.post(path)
+        : client.patch(path);
+  const test = requestTest.set('X-Store-Key', store.key);
+  if (auth === 'customer') test.set('Authorization', `Bearer ${store.accessToken}`);
+  if (body || bodyOverride) test.send({ ...body, ...bodyOverride });
+  return test;
+}
+
+const customerSetup = (app: NestExpressApplication, prisma: PrismaService) =>
+  createCustomerRouteSetup(app, prisma);
+type CustomerRouteCaseDefinition = Pick<
+  CustomerRouteIsolationCase,
+  | 'method'
+  | 'path'
+  | 'auth'
+  | 'baselineStatus'
+  | 'description'
+  | 'setup'
+  | 'call'
+  | 'markersNeverInOtherResponse'
+  | 'expectedBaselineMarker'
+>;
+function customerCase(entry: CustomerRouteCaseDefinition): CustomerRouteIsolationCase {
+  return {
+    ...entry,
+    snapshotB: (prisma, setup) => snapshotStoreCustomers(prisma, setup.storeB.id),
+    compareB: async (prisma, setup, before) => {
+      const after = await snapshotStoreCustomers(prisma, setup.storeB.id);
+      if (JSON.stringify(after) !== JSON.stringify(before)) {
+        throw new Error(`Store B customer snapshot changed for ${setup.storeB.slug}.`);
+      }
+    },
+  };
+}
+export const customerRouteIsolationCases = {
+  'POST /v1/customer/auth/register': customerCase({
+    method: 'POST',
+    path: '/v1/customer/auth/register',
+    auth: 'none',
+    baselineStatus: 201,
+    description: 'registers a new customer in the keyed store',
+    setup: customerSetup,
+    call: (app, setup, side, bodyOverride) =>
+      customerRequest(
+        app,
+        setup,
+        side,
+        'POST',
+        '/v1/customer/auth/register',
+        'none',
+        {
+          email: `new-${setup.storeA.slug}@marker.test`,
+          password: 'New-Customer-Password-927!',
+          name: `New-${setup.storeA.slug}`,
+        },
+        bodyOverride,
+      ),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+    expectedBaselineMarker: (setup) => `New-${setup.storeA.slug}`,
+  }),
+  'POST /v1/customer/auth/login': customerCase({
+    method: 'POST',
+    path: '/v1/customer/auth/login',
+    auth: 'none',
+    baselineStatus: 200,
+    description: 'logs in the customer belonging to the keyed store',
+    setup: customerSetup,
+    call: (app, setup, side, bodyOverride) => {
+      const store = side === 'A' ? setup.storeA : setup.storeB;
+      return customerRequest(
+        app,
+        setup,
+        side,
+        'POST',
+        '/v1/customer/auth/login',
+        'none',
+        { email: store.email, password: 'Isolation-Customer-Password-927!' },
+        bodyOverride,
+      );
+    },
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+    expectedBaselineMarker: (setup) => setup.storeA.customerId,
+  }),
+  'POST /v1/customer/auth/refresh': customerCase({
+    method: 'POST',
+    path: '/v1/customer/auth/refresh',
+    auth: 'none',
+    baselineStatus: 200,
+    description: 'rotates the keyed customer refresh session',
+    setup: customerSetup,
+    call: (app, setup, side, bodyOverride) =>
+      customerRequest(
+        app,
+        setup,
+        side,
+        'POST',
+        '/v1/customer/auth/refresh',
+        'none',
+        {
+          refreshToken: (side === 'A' ? setup.storeA : setup.storeB).refreshToken,
+        },
+        bodyOverride,
+      ),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+    expectedBaselineMarker: (setup) => setup.storeA.customerId,
+  }),
+  'POST /v1/customer/auth/logout': customerCase({
+    method: 'POST',
+    path: '/v1/customer/auth/logout',
+    auth: 'none',
+    baselineStatus: 204,
+    description: 'revokes only the keyed customer refresh family',
+    setup: customerSetup,
+    call: (app, setup, side, bodyOverride) =>
+      customerRequest(
+        app,
+        setup,
+        side,
+        'POST',
+        '/v1/customer/auth/logout',
+        'none',
+        {
+          refreshToken: (side === 'A' ? setup.storeA : setup.storeB).refreshToken,
+        },
+        bodyOverride,
+      ),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+    expectedBaselineMarker: () => '',
+  }),
+  'POST /v1/customer/auth/logout-all': customerCase({
+    method: 'POST',
+    path: '/v1/customer/auth/logout-all',
+    auth: 'customer',
+    baselineStatus: 204,
+    description: 'revokes only the authenticated customer sessions',
+    setup: customerSetup,
+    call: (app, setup, side, bodyOverride) =>
+      customerRequest(
+        app,
+        setup,
+        side,
+        'POST',
+        '/v1/customer/auth/logout-all',
+        'customer',
+        undefined,
+        bodyOverride,
+      ),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+    expectedBaselineMarker: () => '',
+  }),
+  'POST /v1/customer/auth/change-password': customerCase({
+    method: 'POST',
+    path: '/v1/customer/auth/change-password',
+    auth: 'customer',
+    baselineStatus: 204,
+    description: 'changes the authenticated customer password',
+    setup: customerSetup,
+    call: (app, setup, side, bodyOverride) =>
+      customerRequest(
+        app,
+        setup,
+        side,
+        'POST',
+        '/v1/customer/auth/change-password',
+        'customer',
+        {
+          currentPassword: 'Isolation-Customer-Password-927!',
+          newPassword: 'Changed-Customer-Password-928!',
+        },
+        bodyOverride,
+      ),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+    expectedBaselineMarker: () => '',
+  }),
+  'GET /v1/customer/me': customerCase({
+    method: 'GET',
+    path: '/v1/customer/me',
+    auth: 'customer',
+    baselineStatus: 200,
+    description: 'reads only the authenticated customer profile',
+    setup: customerSetup,
+    call: (app, setup, side, bodyOverride) =>
+      customerRequest(
+        app,
+        setup,
+        side,
+        'GET',
+        '/v1/customer/me',
+        'customer',
+        undefined,
+        bodyOverride,
+      ),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+    expectedBaselineMarker: (setup) => setup.storeA.customerId,
+  }),
+  'PATCH /v1/customer/me': customerCase({
+    method: 'PATCH',
+    path: '/v1/customer/me',
+    auth: 'customer',
+    baselineStatus: 200,
+    description: 'updates only the authenticated customer profile',
+    setup: customerSetup,
+    call: (app, setup, side, bodyOverride) =>
+      customerRequest(
+        app,
+        setup,
+        side,
+        'PATCH',
+        '/v1/customer/me',
+        'customer',
+        {
+          name: `Updated-${setup.storeA.slug}`,
+        },
+        bodyOverride,
+      ),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+    expectedBaselineMarker: (setup) => setup.storeA.customerId,
+  }),
+} satisfies Record<string, CustomerRouteIsolationCase>;
+
+export const allRouteIsolationCases = {
+  ...routeIsolationCases,
+  ...customerRouteIsolationCases,
+} as const;
 
 export type RouteIsolationKey = keyof typeof routeIsolationCases;

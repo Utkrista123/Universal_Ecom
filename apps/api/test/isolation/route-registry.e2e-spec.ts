@@ -5,9 +5,8 @@ import { describe, expect, it } from 'vitest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { RouteScope } from '../../src/common/tenancy/route-scope.decorators.js';
 import { listControllerRoutes } from '../../src/common/tenancy/route-inventory.check.js';
-import { closeTestApp, createTestApp } from '../support/create-test-app.js';
 import { TestSupportModule } from '../support/test-support.module.js';
-import { routeIsolationCases } from './route-isolation-cases.js';
+import { allRouteIsolationCases } from './route-isolation-cases.js';
 
 function normalizeRouteKey(route: string): string {
   const normalized = route.replace(/\/+$/, '');
@@ -26,10 +25,33 @@ function storefrontRoutes(app: NestExpressApplication): string[] {
 }
 
 describe('storefront route isolation registry', () => {
+  const oldEnvironment = new Map<string, string | undefined>();
+
+  async function openApp(withTestSupport = false): Promise<NestExpressApplication> {
+    for (const [key, value] of Object.entries({
+      LOGIN_MAX_FAILED_ATTEMPTS: '1000',
+      AUTH_RATE_LIMIT_MAX: '100000',
+    })) {
+      if (!oldEnvironment.has(key)) oldEnvironment.set(key, process.env[key]);
+      process.env[key] = value;
+    }
+    const { createTestApp } = await import('../support/create-test-app.js');
+    return createTestApp(withTestSupport ? { imports: [TestSupportModule] } : {});
+  }
+
+  async function closeApp(app: NestExpressApplication): Promise<void> {
+    const { closeTestApp } = await import('../support/create-test-app.js');
+    await closeTestApp(app);
+    for (const [key, value] of oldEnvironment) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+
   it('registers every real storefront route', async () => {
-    const app = await createTestApp();
+    const app = await openApp();
     try {
-      const registered = new Set(Object.keys(routeIsolationCases).map(normalizeRouteKey));
+      const registered = new Set(Object.keys(allRouteIsolationCases).map(normalizeRouteKey));
       const missing = storefrontRoutes(app).filter(
         (route) => !registered.has(normalizeRouteKey(route)),
       );
@@ -40,20 +62,46 @@ describe('storefront route isolation registry', () => {
           .join('\n'),
       ).toEqual([]);
     } finally {
-      await closeTestApp(app);
+      await closeApp(app);
     }
   });
 
   it('has no stale registry entries when test-only routes are loaded', async () => {
-    const app = await createTestApp({ imports: [TestSupportModule] });
+    const app = await openApp(true);
     try {
       const discovered = new Set(storefrontRoutes(app).map(normalizeRouteKey));
-      const stale = Object.keys(routeIsolationCases).filter(
+      const stale = Object.keys(allRouteIsolationCases).filter(
         (route) => !discovered.has(normalizeRouteKey(route)),
       );
       expect(stale, `Stale route isolation registry entries: ${stale.join(', ')}`).toEqual([]);
     } finally {
-      await closeTestApp(app);
+      await closeApp(app);
+    }
+  });
+
+  it('keeps customer authentication metadata and registry auth modes in sync', async () => {
+    const app = await openApp();
+    try {
+      const discovery = app.get(DiscoveryService);
+      const controllers = discovery
+        .getControllers()
+        .map((wrapper: InstanceWrapper) => wrapper.metatype)
+        .filter((controller): controller is Type<unknown> => typeof controller === 'function');
+      const routes = listControllerRoutes(
+        controllers,
+        app.get(MetadataScanner),
+        app.get(Reflector),
+      );
+      const discoveredCustomerRoutes = new Set(
+        routes.filter((route) => route.customerAuth).map((route) => normalizeRouteKey(route.path)),
+      );
+      const registeredCustomerRoutes = Object.entries(allRouteIsolationCases)
+        .filter(([, entry]) => 'auth' in entry && entry.auth === 'customer')
+        .map(([route]) => normalizeRouteKey(route));
+
+      expect([...discoveredCustomerRoutes].sort()).toEqual([...registeredCustomerRoutes].sort());
+    } finally {
+      await closeApp(app);
     }
   });
 });
