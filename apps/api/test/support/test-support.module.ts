@@ -4,8 +4,11 @@ import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { TenantContextService } from '../../src/common/tenancy/tenant-context.js';
 import { TenantDbService } from '../../src/infra/database/tenant-db.service.js';
+import { RequirePermission } from '../../src/common/auth/require-permission.decorator.js';
+import { StaffPermissionOptOut } from '../../src/common/auth/permission.guard.js';
 import {
   GlobalRoute,
+  CustomerAuth,
   PlatformRoute,
   StaffRoute,
   StorefrontRoute,
@@ -137,9 +140,50 @@ class TestSupportController {
   }
 
   @Get('staff-only')
-  @StaffRoute()
+  @StaffRoute({ allowNoActiveStore: true })
+  @StaffPermissionOptOut('staff_auth_route')
   staffOnly(): { ok: true } {
     return { ok: true };
+  }
+
+  @Get('staff-protected')
+  @StaffRoute()
+  @RequirePermission('catalog.manage')
+  staffProtected(): { userId: string; storeId: string; role: string | null } {
+    const staff = this.tenantContext.requireStaff();
+    return {
+      userId: staff.userId,
+      storeId: this.tenantContext.requireStore().id,
+      role: staff.role,
+    };
+  }
+
+  @Get('staff-catalog')
+  @StaffRoute()
+  @RequirePermission('catalog.manage')
+  staffCatalog(): unknown {
+    return this.tenantContext.requireStore();
+  }
+
+  @Get('staff-refund')
+  @StaffRoute()
+  @RequirePermission('orders.refund')
+  staffRefund(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Get('staff-no-store-ok')
+  @StaffRoute({ allowNoActiveStore: true })
+  @StaffPermissionOptOut('staff_auth_route')
+  staffNoStoreOk(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Get('customer-store-profile')
+  @StorefrontRoute()
+  @CustomerAuth()
+  customerStoreProfile(): unknown {
+    return this.tenantContext.requireStore();
   }
 
   @Get('platform-only')

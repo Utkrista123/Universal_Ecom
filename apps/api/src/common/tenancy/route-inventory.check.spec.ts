@@ -7,7 +7,10 @@ import {
   GlobalRoute,
   RouteScope,
   StorefrontRoute,
+  StaffRoute,
 } from './route-scope.decorators.js';
+import { RequirePermission } from '../auth/require-permission.decorator.js';
+import { StaffPermissionOptOut } from '../auth/permission.guard.js';
 
 describe('route inventory check', () => {
   const scanner = new MetadataScanner();
@@ -73,6 +76,40 @@ describe('route inventory check', () => {
     expect(() =>
       assertControllerRoutesHaveScopes(
         listControllerRoutes([CustomerAuthController], scanner, reflector),
+      ),
+    ).not.toThrow();
+  });
+
+  it('rejects a STAFF route without a permission or named opt-out', () => {
+    @Controller('staff-inventory')
+    class MissingStaffPermissionController {
+      @Get('unsafe')
+      @StaffRoute()
+      unsafe(): void {}
+    }
+    expect(() =>
+      assertControllerRoutesHaveScopes(
+        listControllerRoutes([MissingStaffPermissionController], scanner, reflector),
+      ),
+    ).toThrow(/MissingStaffPermissionController\.unsafe/);
+  });
+
+  it('accepts STAFF routes with a permission or the auth-route opt-out', () => {
+    @Controller('staff-inventory')
+    class ProtectedStaffController {
+      @Get('catalog')
+      @StaffRoute()
+      @RequirePermission('catalog.manage')
+      catalog(): void {}
+
+      @Get('login')
+      @StaffRoute({ allowNoActiveStore: true })
+      @StaffPermissionOptOut('staff_auth_route')
+      login(): void {}
+    }
+    expect(() =>
+      assertControllerRoutesHaveScopes(
+        listControllerRoutes([ProtectedStaffController], scanner, reflector),
       ),
     ).not.toThrow();
   });

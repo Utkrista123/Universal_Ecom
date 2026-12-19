@@ -141,17 +141,21 @@ describe('RouteScopeGuard', () => {
     ).rejects.toMatchObject({ errorCode: 'STORE_SUSPENDED' });
   });
 
-  it.each([RouteScope.STAFF, RouteScope.PLATFORM])(
-    'keeps reserved %s routes unauthorized',
-    async (scope) => {
-      const { guard, resolver } = createGuard(scope);
+  it('passes STAFF routes without reading X-Store-Key or resolving a store', async () => {
+    const { guard, resolver } = createGuard(RouteScope.STAFF);
+    await expect(
+      guard.canActivate(executionContext({ 'x-store-key': generateStoreKey().key })),
+    ).resolves.toBe(true);
+    expect(resolver.resolveByKey).not.toHaveBeenCalled();
+  });
 
-      await expect(
-        guard.canActivate(executionContext({ 'x-store-key': generateStoreKey().key })),
-      ).rejects.toMatchObject({ errorCode: 'UNAUTHORIZED' });
-      expect(resolver.resolveByKey).not.toHaveBeenCalled();
-    },
-  );
+  it('keeps PLATFORM routes unauthorized', async () => {
+    const { guard, resolver } = createGuard(RouteScope.PLATFORM);
+    await expect(
+      guard.canActivate(executionContext({ 'x-store-key': generateStoreKey().key })),
+    ).rejects.toMatchObject({ errorCode: 'UNAUTHORIZED' });
+    expect(resolver.resolveByKey).not.toHaveBeenCalled();
+  });
 
   it('denies non-HTTP contexts', async () => {
     const { guard, resolver } = createGuard(RouteScope.GLOBAL);

@@ -50,7 +50,8 @@ export class RouteScopeGuard implements CanActivate {
     }
 
     if (scope === RouteScope.GLOBAL) return true;
-    if (scope === RouteScope.STAFF || scope === RouteScope.PLATFORM) {
+    if (scope === RouteScope.STAFF) return true;
+    if (scope === RouteScope.PLATFORM) {
       throw new UnauthorizedException('Authentication is required.', { errorCode: 'UNAUTHORIZED' });
     }
 

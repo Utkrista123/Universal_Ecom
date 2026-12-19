@@ -27,6 +27,7 @@ type ErrorCode =
   | 'AUTH_REQUIRED'
   | 'INVALID_ACCESS_TOKEN'
   | 'ACCESS_TOKEN_EXPIRED'
+  | 'NO_ACTIVE_STORE'
   | 'INVALID_CREDENTIALS'
   | 'INVALID_REFRESH_TOKEN'
   | 'EMAIL_ALREADY_REGISTERED';
@@ -56,6 +57,7 @@ const errorMessageByCode: Record<ErrorCode, string> = {
   AUTH_REQUIRED: 'Authentication is required.',
   INVALID_ACCESS_TOKEN: 'The access token is not valid.',
   ACCESS_TOKEN_EXPIRED: 'The access token has expired.',
+  NO_ACTIVE_STORE: 'Select an active store before continuing.',
   INVALID_CREDENTIALS: 'The email or password is not correct.',
   INVALID_REFRESH_TOKEN: 'The refresh token is not valid.',
   EMAIL_ALREADY_REGISTERED: 'An account with this email already exists.',

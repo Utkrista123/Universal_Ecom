@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   Logger,
   UnauthorizedException,
@@ -61,6 +62,22 @@ function createHost(response: Response, requestId = 'request-id-123') {
 }
 
 describe('ApiExceptionFilter', () => {
+  it('preserves NO_ACTIVE_STORE on a 403 response', () => {
+    const { filter } = createFilter();
+    const captured = createResponse();
+    filter.catch(
+      new ForbiddenException('ignored', { errorCode: 'NO_ACTIVE_STORE' }),
+      createHost(captured.response),
+    );
+    expect(captured.statusCode).toBe(403);
+    expect(captured.body).toEqual({
+      error: {
+        code: 'NO_ACTIVE_STORE',
+        message: 'Select an active store before continuing.',
+        requestId: 'request-id-123',
+      },
+    });
+  });
   it.each([
     ['AUTH_REQUIRED', 401, 'Authentication is required.'],
     ['INVALID_ACCESS_TOKEN', 401, 'The access token is not valid.'],
