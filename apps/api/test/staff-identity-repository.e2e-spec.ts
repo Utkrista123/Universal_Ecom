@@ -159,7 +159,12 @@ describe('StaffIdentityRepository (test database)', () => {
     const wins = await Promise.all(
       targets.map(({ input }) => repository.rotateSession(session.id, new Date(), input)),
     );
-    expect(wins.sort()).toEqual([0, 1]);
+    expect([...wins].sort()).toEqual([0, 1]);
+    expect(
+      await testApp.prisma.staffSession.count({
+        where: { id: session.id, usedAt: { not: null } },
+      }),
+    ).toBe(1);
     const winner = targets[wins.findIndex((count) => count === 1)]!;
     const loser = targets[wins.findIndex((count) => count === 0)]!;
     expect(
