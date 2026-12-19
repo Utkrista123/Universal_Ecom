@@ -215,6 +215,30 @@ describe('staff auth routes (test database)', () => {
     expect(row?.lockedUntil?.getTime()).toBeGreaterThan(Date.now());
   });
 
+  it('atomically counts only the five failed logins before parallel excess attempts are locked', async () => {
+    const user = await newUser();
+    const responses = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        request(app.getHttpServer())
+          .post('/v1/staff/auth/login')
+          .send({ email: user.email, password: 'Wrong-Staff-Password-227!' }),
+      ),
+    );
+
+    expect(responses).toHaveLength(20);
+    for (const response of responses) {
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe('INVALID_CREDENTIALS');
+    }
+    const row = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { failedLoginCount: true, lockedUntil: true },
+    });
+    // Only the first threshold of failures can increment; later attempts observe the lock.
+    expect(row?.failedLoginCount).toBe(5);
+    expect(row?.lockedUntil?.getTime()).toBeGreaterThan(Date.now());
+  });
+
   it('escalates the lock duration to two minutes at the next failure threshold', async () => {
     const user = await newUser();
     const expiredLock = new Date('2000-01-01T00:00:00.000Z');
@@ -293,6 +317,28 @@ describe('staff auth routes (test database)', () => {
       .post('/v1/staff/auth/logout')
       .send({ refreshToken: refreshed.body.refreshToken })
       .expect(204);
+  });
+
+  it('rejects the same access token immediately after staff logout revokes its session family', async () => {
+    const store = await newStore();
+    const user = await newUser({ store });
+    const login = await request(app.getHttpServer())
+      .post('/v1/staff/auth/login')
+      .send({ email: user.email, password: STRONG_PASSWORD })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .get('/v1/staff/example')
+      .set('Authorization', `Bearer ${login.body.accessToken}`)
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/v1/staff/auth/logout')
+      .send({ refreshToken: login.body.refreshToken })
+      .expect(204);
+    await request(app.getHttpServer())
+      .get('/v1/staff/example')
+      .set('Authorization', `Bearer ${login.body.accessToken}`)
+      .expect(401);
   });
 
   it('returns the same invalid-refresh error for unknown, revoked and expired refresh tokens', async () => {
