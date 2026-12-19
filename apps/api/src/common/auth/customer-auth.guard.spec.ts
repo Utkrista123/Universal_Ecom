@@ -29,6 +29,7 @@ const claims = {
 function setup(
   options: {
     header?: unknown;
+    rawHeaders?: string[];
     protected?: boolean;
     verify?: () => Promise<typeof claims>;
     session?: object | null;
@@ -77,6 +78,7 @@ function setup(
             ? options.header
             : 'Bearer abcdefghij.klmnopqrst.uvwxyz1234',
         },
+        rawHeaders: options.rawHeaders,
         body: { accessToken: 'abcdefghij.klmnopqrst.uvwxyz1234' },
         query: { accessToken: 'abcdefghij.klmnopqrst.uvwxyz1234' },
         cookies: { accessToken: 'abcdefghij.klmnopqrst.uvwxyz1234' },
@@ -100,6 +102,24 @@ describe('CustomerAuthGuard', () => {
   ] as const)('rejects header %j with %s', async (header, code) => {
     const { guard, context, execution } = setup({ header });
     await expect(activate(guard, context, execution)).rejects.toMatchObject({ errorCode: code });
+  });
+
+  it('rejects duplicate raw Authorization fields when normalized headers contain one value', async () => {
+    const verify = vi.fn().mockResolvedValue(claims);
+    const { guard, context, execution } = setup({
+      verify,
+      header: 'Bearer abcdefghij.klmnopqrst.uvwxyz1234',
+      rawHeaders: [
+        'Authorization',
+        'Bearer abcdefghij.klmnopqrst.uvwxyz1234',
+        'authorization',
+        'Bearer abcdefghij.klmnopqrst.uvwxyz1234',
+      ],
+    });
+    await expect(activate(guard, context, execution)).rejects.toMatchObject({
+      errorCode: 'INVALID_ACCESS_TOKEN',
+    });
+    expect(verify).not.toHaveBeenCalled();
   });
 
   it('maps expired access token to its distinct customer error', async () => {

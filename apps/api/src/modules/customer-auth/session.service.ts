@@ -2,7 +2,11 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PinoLogger } from 'nestjs-pino';
 import { AppConfigService } from '../../config/config.service.js';
-import { createRefreshToken, hashRefreshToken } from '../../common/auth/refresh-token.js';
+import {
+  createRefreshToken,
+  hashRefreshToken,
+  isWellFormedRefreshToken,
+} from '../../common/auth/refresh-token.js';
 import {
   TenantDbService,
   type TenantDbTransactionClient,
@@ -74,6 +78,7 @@ export class SessionService {
   }
 
   async refresh(token: string): Promise<TokenPair> {
+    if (!isWellFormedRefreshToken(token)) throw this.invalidRefresh();
     const tokenHash = hashRefreshToken(token, this.config.settings.REFRESH_TOKEN_PEPPER);
     const session = await this.db.db.customerSession.findUnique({ where: { tokenHash } });
     if (!session) throw this.invalidRefresh();
@@ -109,6 +114,7 @@ export class SessionService {
   }
 
   async revokeFamilyByToken(token: string): Promise<void> {
+    if (!isWellFormedRefreshToken(token)) throw this.invalidRefresh();
     const tokenHash = hashRefreshToken(token, this.config.settings.REFRESH_TOKEN_PEPPER);
     const session = await this.db.db.customerSession.findUnique({ where: { tokenHash } });
     if (session)

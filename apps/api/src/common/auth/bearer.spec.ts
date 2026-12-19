@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBearerHeader } from './bearer.js';
+import { hasDuplicateAuthorizationHeader, parseBearerHeader } from './bearer.js';
 
 describe('parseBearerHeader', () => {
   it('accepts a well-formed bearer token', () => {
@@ -21,5 +21,21 @@ describe('parseBearerHeader', () => {
   it('accepts a lowercase bearer scheme and ignores tokens outside the header', () => {
     expect(parseBearerHeader('bearer abcdefghij.klmnopqrst.uvwxyz1234').kind).toBe('token');
     expect(parseBearerHeader(undefined)).toEqual({ kind: 'missing' });
+  });
+});
+
+describe('hasDuplicateAuthorizationHeader', () => {
+  it('detects duplicate names case-insensitively in the raw header list', () => {
+    expect(
+      hasDuplicateAuthorizationHeader([
+        'Authorization',
+        'Bearer one',
+        'authorization',
+        'Bearer two',
+      ]),
+    ).toBe(true);
+  });
+  it('accepts a single authorization header', () => {
+    expect(hasDuplicateAuthorizationHeader(['authorization', 'Bearer one'])).toBe(false);
   });
 });

@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { PinoLogger } from 'nestjs-pino';
 import { AccessTokenError, AccessTokenService } from './access-token.service.js';
-import { parseBearerHeader } from './bearer.js';
+import { hasDuplicateAuthorizationHeader, parseBearerHeader } from './bearer.js';
 import { TenantDbService } from '../../infra/database/tenant-db.service.js';
 import { CUSTOMER_AUTH_METADATA } from '../tenancy/route-scope.decorators.js';
 import { TenantContextService } from '../tenancy/tenant-context.js';
@@ -27,6 +27,8 @@ export class CustomerAuthGuard implements CanActivate {
     )
       return true;
     const request = execution.switchToHttp().getRequest<Request>();
+    // Node keeps only one duplicate Authorization value in headers; rawHeaders preserves each field.
+    if (hasDuplicateAuthorizationHeader(request.rawHeaders)) throw this.invalidToken();
     const parsed = parseBearerHeader(request.headers.authorization);
     if (parsed.kind === 'missing')
       throw new UnauthorizedException('Authentication is required.', {

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { assertPasswordAllowed, passwordSchema } from '../../common/auth/password-policy.js';
-import { isWellFormedRefreshToken } from '../../common/auth/refresh-token.js';
 
 export const emailSchema = z.string().trim().toLowerCase().max(254).email();
 export const nameSchema = z
@@ -20,7 +19,7 @@ export const phoneSchema = z
   .min(7)
   .max(20)
   .regex(/^[0-9+()\- ]+$/);
-export const refreshTokenSchema = z.string().refine(isWellFormedRefreshToken);
+export const refreshTokenSchema = z.string().min(1).max(512);
 
 export const registrationSchema = z
   .strictObject({
@@ -42,7 +41,7 @@ export const loginSchema = z.strictObject({
   password: z.string().min(1).max(128),
 });
 export const refreshSchema = z.strictObject({ refreshToken: refreshTokenSchema });
-export const logoutSchema = z.strictObject({ refreshToken: z.string() });
+export const logoutSchema = z.strictObject({ refreshToken: refreshTokenSchema });
 export const changePasswordSchema = z
   .strictObject({ currentPassword: z.string().min(1).max(128), newPassword: passwordSchema })
   .superRefine((value, context) => {

@@ -11,3 +11,14 @@ export function parseBearerHeader(value: unknown): BearerParseResult {
   if (!token || token.length < 20 || token.length > 2048) return { kind: 'malformed' };
   return { kind: 'token', token };
 }
+
+export function hasDuplicateAuthorizationHeader(
+  rawHeaders: readonly string[] | undefined,
+): boolean {
+  if (!rawHeaders) return false;
+  let count = 0;
+  for (let index = 0; index < rawHeaders.length; index += 2) {
+    if (rawHeaders[index]?.toLowerCase() === 'authorization') count++;
+  }
+  return count > 1;
+}

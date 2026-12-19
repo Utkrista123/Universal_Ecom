@@ -105,10 +105,29 @@ function createService() {
     tokens as never,
     logger as never,
   );
-  return { service, context, rows, logger };
+  return { service, context, rows, logger, findUnique };
 }
 
 describe('SessionService refresh rotation', () => {
+  it.each(['x', 'not-a-refresh-token'])(
+    'rejects malformed token %s before database access',
+    async (token) => {
+      const { service, findUnique } = createService();
+      await expect(service.refresh(token)).rejects.toMatchObject({
+        errorCode: 'INVALID_REFRESH_TOKEN',
+      });
+      expect(findUnique).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects malformed logout token before database access', async () => {
+    const { service, findUnique } = createService();
+    await expect(service.revokeFamilyByToken('not-a-refresh-token')).rejects.toMatchObject({
+      errorCode: 'INVALID_REFRESH_TOKEN',
+    });
+    expect(findUnique).not.toHaveBeenCalled();
+  });
+
   it('rotates a refresh token and permits exactly one parallel winner', async () => {
     const { service, context } = createService();
     await context.runWithContext(async () => {
