@@ -51,9 +51,10 @@ describe('staff auth routes (test database)', () => {
     }
     // ConfigModule.forRoot() reads and validates the environment while AppModule is imported.
     const appSupport = await import('../support/create-test-app.js');
+    const { TestSupportModule } = await import('../support/test-support.module.js');
     createTestAppForSuite = appSupport.createTestApp;
     closeTestAppForSuite = appSupport.closeTestApp;
-    app = await createTestAppForSuite();
+    app = await createTestAppForSuite({ imports: [TestSupportModule] });
     const throttlerOptions = app.get<ThrottlerModuleOptions>(getOptionsToken());
     const mainStaffLoginThrottle = Array.isArray(throttlerOptions)
       ? throttlerOptions.find(({ name }) => name === 'staffLogin')
@@ -247,7 +248,7 @@ describe('staff auth routes (test database)', () => {
       data: { failedLoginCount: 4, lockedUntil: expiredLock },
     });
 
-    let before = Date.now();
+    const before = Date.now();
     await request(app.getHttpServer())
       .post('/v1/staff/auth/login')
       .send({ email: user.email, password: 'Wrong-Staff-Password-227!' })
@@ -275,18 +276,19 @@ describe('staff auth routes (test database)', () => {
       expect(savedUser?.lockedUntil?.getTime()).toBe(expiredLock.getTime());
     }
 
-    before = Date.now();
+    const escalationStartedAt = Date.now();
     await request(app.getHttpServer())
       .post('/v1/staff/auth/login')
       .send({ email: user.email, password: 'Wrong-Staff-Password-227!' })
       .expect(401);
+    const escalationResponseAt = Date.now();
     savedUser = await prisma.user.findUnique({
       where: { id: user.id },
       select: { failedLoginCount: true, lockedUntil: true },
     });
     expect(savedUser?.failedLoginCount).toBe(10);
-    expect(savedUser?.lockedUntil?.getTime()).toBeGreaterThanOrEqual(before + 120_000);
-    expect(savedUser?.lockedUntil?.getTime()).toBeLessThanOrEqual(Date.now() + 120_000);
+    expect(savedUser?.lockedUntil?.getTime()).toBeGreaterThanOrEqual(escalationStartedAt + 120_000);
+    expect(savedUser?.lockedUntil?.getTime()).toBeLessThanOrEqual(escalationResponseAt + 120_000);
   });
 
   it('refreshes, logs out malformed and unknown refresh tokens with 204, and returns 204 for known logout', async () => {

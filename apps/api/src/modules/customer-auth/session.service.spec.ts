@@ -68,16 +68,35 @@ function createService() {
       return { count };
     },
   );
-  const tx = {
+  const transactionRuns: string[][] = [];
+  const txFor = (operations: string[]) => ({
+    lockCustomerSessionFamily: vi.fn(async () => {
+      operations.push('lock-family');
+    }),
     customerSession: {
-      create,
-      findUnique,
-      updateMany: vi.fn(async (args) => {
-        if ('familyId' in args.where) return revokeMany(args);
-        return updateMany(args);
+      create: vi.fn(async (args: { data: Record<string, unknown> }) => {
+        operations.push('session-create');
+        return create(args);
+      }),
+      findUnique: vi.fn(async (args: { where: Record<string, unknown> }) => {
+        operations.push('session-read');
+        return findUnique(args);
+      }),
+      updateMany: vi.fn(
+        async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+          operations.push('session-write');
+          if ('familyId' in args.where) return revokeMany(args);
+          return updateMany(args);
+        },
+      ),
+    },
+    customer: {
+      findUnique: vi.fn(async () => {
+        operations.push('customer-read');
+        return customer;
       }),
     },
-  };
+  });
   const context = new TenantContextService();
   const tenantDb = {
     get db() {
@@ -86,7 +105,11 @@ function createService() {
         customer: { findUnique: vi.fn().mockResolvedValue(customer) },
       };
     },
-    transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    transaction: (callback: (client: ReturnType<typeof txFor>) => Promise<unknown>) => {
+      const operations: string[] = [];
+      transactionRuns.push(operations);
+      return callback(txFor(operations));
+    },
   };
   const tokens = {
     signCustomerAccessToken: vi.fn(async ({ sessionId }: { sessionId: string }) => ({
@@ -105,7 +128,7 @@ function createService() {
     tokens as never,
     logger as never,
   );
-  return { service, context, rows, logger, findUnique };
+  return { service, context, rows, logger, findUnique, transactionRuns };
 }
 
 describe('SessionService refresh rotation', () => {
@@ -129,7 +152,7 @@ describe('SessionService refresh rotation', () => {
   });
 
   it('rotates a refresh token and permits exactly one parallel winner', async () => {
-    const { service, context } = createService();
+    const { service, context, transactionRuns } = createService();
     await context.runWithContext(async () => {
       context.setStore(store);
       const first = await service.create(customer);
@@ -139,6 +162,18 @@ describe('SessionService refresh rotation', () => {
       ]);
       expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
       expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+      const refreshTransactions = transactionRuns.filter((operations) =>
+        operations.includes('lock-family'),
+      );
+      expect(refreshTransactions).toHaveLength(2);
+      expect(refreshTransactions.every((operations) => operations[0] === 'lock-family')).toBe(true);
+      expect(
+        refreshTransactions.every(
+          (operations) =>
+            operations.indexOf('lock-family') <
+            Math.min(operations.indexOf('session-read'), operations.indexOf('customer-read')),
+        ),
+      ).toBe(true);
       const winner = results.find((result) => result.status === 'fulfilled');
       if (winner?.status !== 'fulfilled') throw new Error('Expected a refresh winner.');
       await expect(service.refresh(winner.value.refreshToken)).resolves.toMatchObject({

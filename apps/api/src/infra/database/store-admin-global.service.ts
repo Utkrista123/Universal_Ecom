@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, StoreStatus, AuditAction } from '../../generated/prisma/client.js';
 import { PrismaService } from './prisma.service.js';
+import { createStaffSessionFamilyLocker } from './session-family-lock.js';
 import { generateStoreKey } from '../../modules/stores/store-key.js';
 
 const storeSelect = {
@@ -372,14 +373,17 @@ export class StoreAdminGlobalService {
   async switchStoreWithAudit(
     sessionId: string,
     userId: string,
+    familyId: string,
     storeId: string,
     platformAccess: boolean,
     requestId: string | null,
   ) {
     return this.prisma.$transaction(async (tx) => {
+      const lockStaffSessionFamily = createStaffSessionFamilyLocker(tx);
+      await lockStaffSessionFamily(familyId);
       const store = await this.requireStore(tx, storeId);
       const changed = await tx.staffSession.updateMany({
-        where: { id: sessionId, userId, revokedAt: null, expiresAt: { gt: new Date() } },
+        where: { id: sessionId, userId, familyId, revokedAt: null, expiresAt: { gt: new Date() } },
         data: { activeStoreId: storeId, usedAt: new Date() },
       });
       if (changed.count !== 1)

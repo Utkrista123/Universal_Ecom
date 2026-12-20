@@ -21,7 +21,11 @@ export class DatabaseHealthIndicator {
     const database = result.database;
 
     if (database.status === 'down') {
-      this.logger.error(database.message, undefined, `requestId=${requestIdFromHeader(requestId)}`);
+      this.logger.error(
+        'Database health check failed.',
+        undefined,
+        `requestId=${requestIdFromHeader(requestId)}`,
+      );
       throw new ServiceUnavailableException('Service is not ready.', {
         errorCode: 'SERVICE_UNAVAILABLE',
       });

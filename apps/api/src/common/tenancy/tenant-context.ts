@@ -8,6 +8,7 @@ interface TenantContextHolder {
   staff?: {
     userId: string;
     sessionId: string;
+    familyId: string;
     activeStoreId: string | null;
     role: 'OWNER' | 'ADMIN' | 'STAFF' | null;
     isPlatformAdmin: boolean;

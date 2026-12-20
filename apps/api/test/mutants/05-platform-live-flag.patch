@@ -1,0 +1,9 @@
+diff --git a/apps/api/src/common/auth/platform-auth.guard.ts b/apps/api/src/common/auth/platform-auth.guard.ts
+index 1da139e..11ae969 100644
+--- a/apps/api/src/common/auth/platform-auth.guard.ts
++++ b/apps/api/src/common/auth/platform-auth.guard.ts
+@@ -28,3 +28,3 @@ export class PlatformAuthGuard implements CanActivate {
+     const { claims, snapshot } = await verifyLiveStaffRequest(request, this.tokens, this.identity);
+-    if (!snapshot.user.isPlatformAdmin)
++    if (!claims.platform)
+       throw new ForbiddenException('Platform administrator access is required.', {

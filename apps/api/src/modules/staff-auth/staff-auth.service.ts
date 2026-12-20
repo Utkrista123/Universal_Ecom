@@ -74,6 +74,7 @@ export class StaffAuthService {
       staff.userId,
       storeId,
       requestId,
+      staff.familyId,
     );
     return { ...token, activeStore };
   }

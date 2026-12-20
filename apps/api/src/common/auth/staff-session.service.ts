@@ -58,7 +58,13 @@ export class StaffSessionService {
     const tokenHash = hashRefreshToken(refreshToken, this.config.settings.REFRESH_TOKEN_PEPPER);
     const session = await this.identity.findSessionByTokenHash(tokenHash);
     const now = new Date();
-    if (!session || session.revokedAt || session.expiresAt <= now) throw this.invalidRefresh();
+    if (
+      !session ||
+      session.user.status !== 'ACTIVE' ||
+      session.revokedAt ||
+      session.expiresAt <= now
+    )
+      throw this.invalidRefresh();
     if (session.usedAt) return this.handleReuse(session);
 
     const scope = await this.resolveScope(session.userId, session.activeStoreId);
@@ -104,19 +110,28 @@ export class StaffSessionService {
     userId: string,
     storeId: string,
     requestId: string | null = null,
+    knownFamilyId?: string,
   ): Promise<{ accessToken: string; accessTokenExpiresAt: string }> {
+    const familyId = knownFamilyId ?? (await this.identity.findSessionFamilyId(sessionId, userId));
+    if (!familyId) throw this.invalidRefresh();
     const scope = await this.resolveScope(userId, storeId);
     if (!scope.storeId) throw this.invalidRefresh();
     if (this.storeAdmin) {
       await this.storeAdmin.switchStoreWithAudit(
         sessionId,
         userId,
+        familyId,
         storeId,
         scope.platform && !scope.hasMembership,
         requestId,
       );
     } else {
-      const changed = await this.identity.setSessionActiveStore(sessionId, userId, storeId);
+      const changed = await this.identity.setSessionActiveStore(
+        sessionId,
+        userId,
+        familyId,
+        storeId,
+      );
       if (changed !== 1) throw this.invalidRefresh();
     }
     const access = await this.accessTokens.signStaffAccessToken({

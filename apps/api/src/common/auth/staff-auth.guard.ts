@@ -131,6 +131,7 @@ export class StaffAuthGuard implements CanActivate {
     const staffContext = {
       userId: snapshot.user.id,
       sessionId: snapshot.id,
+      familyId: snapshot.familyId,
       activeStoreId: snapshot.activeStoreId,
       role,
       isPlatformAdmin: snapshot.user.isPlatformAdmin,

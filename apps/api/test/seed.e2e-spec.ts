@@ -65,7 +65,10 @@ describe('demo store seed', () => {
           where: { storeId: { in: storeIds } },
           orderBy: { host: 'asc' },
         }),
-        prisma.storeSettings.findMany({ where: { storeId: { in: storeIds } } }),
+        prisma.storeSettings.findMany({
+          where: { storeId: { in: storeIds } },
+          orderBy: { contactEmail: 'asc' },
+        }),
         prisma.storeApiKey.findMany({
           where: { storeId: { in: storeIds } },
           orderBy: { keyPrefix: 'asc' },

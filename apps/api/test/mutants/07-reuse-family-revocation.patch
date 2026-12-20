@@ -1,0 +1,18 @@
+diff --git a/apps/api/src/common/auth/staff-session.service.ts b/apps/api/src/common/auth/staff-session.service.ts
+index 0f83556..e854a07 100644
+--- a/apps/api/src/common/auth/staff-session.service.ts
++++ b/apps/api/src/common/auth/staff-session.service.ts
+@@ -205,3 +205,3 @@ export class StaffSessionService {
+       session.usedAt &&
+-      Date.now() - session.usedAt.getTime() >= REFRESH_REUSE_GRACE_SECONDS * 1000
++      Date.now() - session.usedAt.getTime() > Number.MAX_SAFE_INTEGER
+     ) {
+diff --git a/apps/api/src/modules/customer-auth/session.service.ts b/apps/api/src/modules/customer-auth/session.service.ts
+index 519786a..0cdfef2 100644
+--- a/apps/api/src/modules/customer-auth/session.service.ts
++++ b/apps/api/src/modules/customer-auth/session.service.ts
+@@ -188,3 +188,3 @@ export class SessionService {
+       session.usedAt &&
+-      Date.now() - session.usedAt.getTime() >= REFRESH_REUSE_GRACE_SECONDS * 1000
++      Date.now() - session.usedAt.getTime() > Number.MAX_SAFE_INTEGER
+     ) {

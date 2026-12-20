@@ -16,6 +16,7 @@ describe('StaffSessionService', () => {
     revokeFamily: ReturnType<typeof vi.fn>;
     revokeSession: ReturnType<typeof vi.fn>;
     findStoreAccess: ReturnType<typeof vi.fn>;
+    findSessionFamilyId: ReturnType<typeof vi.fn>;
     setSessionActiveStore: ReturnType<typeof vi.fn>;
     findGuardSnapshot: ReturnType<typeof vi.fn>;
   };
@@ -24,18 +25,17 @@ describe('StaffSessionService', () => {
 
   beforeEach(() => {
     repo = {
-      createSession: vi
-        .fn()
-        .mockResolvedValue({
-          id: uid,
-          expiresAt: new Date(Date.now() + 86400000),
-          activeStoreId: storeId,
-        }),
+      createSession: vi.fn().mockResolvedValue({
+        id: uid,
+        expiresAt: new Date(Date.now() + 86400000),
+        activeStoreId: storeId,
+      }),
       findSessionByTokenHash: vi.fn(),
       rotateSession: vi.fn(),
       revokeFamily: vi.fn(),
       revokeSession: vi.fn(),
       findStoreAccess: vi.fn(),
+      findSessionFamilyId: vi.fn().mockResolvedValue(uid),
       setSessionActiveStore: vi.fn(),
       findGuardSnapshot: vi.fn(),
     };
@@ -111,6 +111,7 @@ describe('StaffSessionService', () => {
     const record = {
       id: uid,
       userId: uid,
+      user: { status: 'ACTIVE' },
       familyId: uid,
       tokenHash: 'hash',
       activeStoreId: storeId,
@@ -137,11 +138,34 @@ describe('StaffSessionService', () => {
     expect(result.refreshToken).not.toBe(token);
   });
 
+  it('rejects a disabled user refresh without consuming or replacing the token', async () => {
+    const token = `rt_${'e'.repeat(32)}`;
+    repo.findSessionByTokenHash!.mockResolvedValue({
+      id: uid,
+      userId: uid,
+      user: { status: 'DISABLED' },
+      familyId: uid,
+      tokenHash: 'hash',
+      activeStoreId: storeId,
+      expiresAt: new Date(Date.now() + 60000),
+      usedAt: null,
+      revokedAt: null,
+    });
+
+    await expect(service.rotate(token)).rejects.toMatchObject({
+      response: { errorCode: 'INVALID_REFRESH_TOKEN' },
+    });
+    expect(repo.rotateSession).not.toHaveBeenCalled();
+    expect(repo.findStoreAccess).not.toHaveBeenCalled();
+    expect(tokens.signStaffAccessToken).not.toHaveBeenCalled();
+  });
+
   it('drops active store when membership was removed on refresh', async () => {
     const token = `rt_${'b'.repeat(32)}`;
     repo.findSessionByTokenHash!.mockResolvedValue({
       id: uid,
       userId: uid,
+      user: { status: 'ACTIVE' },
       familyId: uid,
       tokenHash: 'hash',
       activeStoreId: storeId,
@@ -167,6 +191,7 @@ describe('StaffSessionService', () => {
     repo.findSessionByTokenHash!.mockResolvedValue({
       id: uid,
       userId: uid,
+      user: { status: 'ACTIVE' },
       familyId: uid,
       tokenHash: 'hash',
       activeStoreId: null,
@@ -179,6 +204,7 @@ describe('StaffSessionService', () => {
     repo.findSessionByTokenHash!.mockResolvedValue({
       id: uid,
       userId: uid,
+      user: { status: 'ACTIVE' },
       familyId: uid,
       tokenHash: 'hash',
       activeStoreId: null,
@@ -206,7 +232,8 @@ describe('StaffSessionService', () => {
     });
     repo.setSessionActiveStore!.mockResolvedValue(1);
     await service.switchStore(uid, uid, storeId);
-    expect(repo.setSessionActiveStore!).toHaveBeenCalledWith(uid, uid, storeId);
+    expect(repo.findSessionFamilyId).toHaveBeenCalledWith(uid, uid);
+    expect(repo.setSessionActiveStore!).toHaveBeenCalledWith(uid, uid, uid, storeId);
     expect(tokens.signStaffAccessToken).toHaveBeenCalledWith(
       expect.objectContaining({ storeId, role: 'STAFF' }),
     );
@@ -223,6 +250,7 @@ describe('StaffSessionService', () => {
     const activeSession = {
       id: uid,
       userId: uid,
+      user: { status: 'ACTIVE' },
       familyId: uid,
       tokenHash: refreshHash,
       activeStoreId: storeId,

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { AccountStatus, StoreRole, StoreStatus } from '../../generated/prisma/client.js';
 import { PrismaService } from './prisma.service.js';
+import { createStaffSessionFamilyLocker } from './session-family-lock.js';
 
 export interface StaffLoginIdentity {
   id: string;
@@ -62,6 +63,7 @@ export interface StaffSessionCreate {
 export interface StaffSessionRecord {
   id: string;
   userId: string;
+  user: { status: AccountStatus };
   familyId: string;
   tokenHash: string;
   activeStoreId: string | null;
@@ -266,6 +268,7 @@ export class StaffIdentityRepository {
       select: {
         id: true,
         userId: true,
+        user: { select: { status: true } },
         familyId: true,
         tokenHash: true,
         activeStoreId: true,
@@ -312,17 +315,37 @@ export class StaffIdentityRepository {
       .then((user) => user?.isPlatformAdmin ?? false);
   }
 
+  findSessionFamilyId(sessionId: string, userId: string): Promise<string | null> {
+    return this.prisma.staffSession
+      .findFirst({
+        where: { id: sessionId, userId },
+        select: { familyId: true },
+      })
+      .then((session) => session?.familyId ?? null);
+  }
+
   setSessionActiveStore(
     sessionId: string,
     userId: string,
+    familyId: string,
     activeStoreId: string | null,
   ): Promise<number> {
-    return this.prisma.staffSession
-      .updateMany({
-        where: { id: sessionId, userId, revokedAt: null, expiresAt: { gt: new Date() } },
-        data: { activeStoreId },
-      })
-      .then((result) => result.count);
+    return this.prisma.$transaction(async (tx) => {
+      const lockStaffSessionFamily = createStaffSessionFamilyLocker(tx);
+      await lockStaffSessionFamily(familyId);
+      return tx.staffSession
+        .updateMany({
+          where: {
+            id: sessionId,
+            userId,
+            familyId,
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+          data: { activeStoreId },
+        })
+        .then((result) => result.count);
+    });
   }
 
   createSession(
@@ -336,6 +359,10 @@ export class StaffIdentityRepository {
 
   rotateSession(id: string, now: Date, input: StaffSessionCreate): Promise<number> {
     return this.prisma.$transaction(async (tx) => {
+      const lockStaffSessionFamily = createStaffSessionFamilyLocker(tx);
+      await lockStaffSessionFamily(input.familyId);
+      const current = await tx.staffSession.findUnique({ where: { id } });
+      if (!current || current.revokedAt || current.expiresAt <= now || current.usedAt) return 0;
       const updated = await tx.staffSession.updateMany({
         where: { id, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
         data: { usedAt: now },
@@ -347,9 +374,15 @@ export class StaffIdentityRepository {
   }
 
   revokeFamily(familyId: string, now: Date): Promise<number> {
-    return this.prisma.staffSession
-      .updateMany({ where: { familyId, revokedAt: null }, data: { revokedAt: now } })
-      .then((result) => result.count);
+    return this.prisma.$transaction(async (tx) => {
+      const lockStaffSessionFamily = createStaffSessionFamilyLocker(tx);
+      await lockStaffSessionFamily(familyId);
+      const result = await tx.staffSession.updateMany({
+        where: { familyId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      return result.count;
+    });
   }
 
   revokeSession(id: string, now: Date): Promise<number> {

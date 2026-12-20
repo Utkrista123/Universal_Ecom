@@ -1,0 +1,17 @@
+diff --git a/apps/api/src/common/logging/pino-http-options.ts b/apps/api/src/common/logging/pino-http-options.ts
+index 62d0330..d096b78 100644
+--- a/apps/api/src/common/logging/pino-http-options.ts
++++ b/apps/api/src/common/logging/pino-http-options.ts
+@@ -35,7 +35,11 @@ export function buildPinoHttpOptions(
+     serializers: {
+       req: (request) => {
+         const { query: _query, ...safeRequest } = stdSerializers.req(request);
+-        return { ...safeRequest, url: pathWithoutQuery(request.url) };
++        return {
++          ...safeRequest,
++          url: pathWithoutQuery(request.url),
++          body: (request as IncomingMessage & { raw?: { body?: unknown } }).raw?.body,
++        };
+       },
+     },
+     transport:

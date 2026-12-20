@@ -1,0 +1,9 @@
+diff --git a/apps/api/src/modules/stores/store.repository.ts b/apps/api/src/modules/stores/store.repository.ts
+index 75dfeb8..69cf3a1 100644
+--- a/apps/api/src/modules/stores/store.repository.ts
++++ b/apps/api/src/modules/stores/store.repository.ts
+@@ -17,3 +17,3 @@ export class StoreResolverRepository {
+     const apiKey = await this.prisma.storeApiKey.findFirst({
+-      where: { keyHash: hash, revokedAt: null },
++      where: { keyHash: hash },
+       select: {

@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Options as PinoHttpOptions } from 'pino-http';
 import { describe, expect, it, vi } from 'vitest';
-import { buildPinoHttpOptions } from './pino-http-options.js';
+import { buildPinoHttpOptions, pathWithoutQuery } from './pino-http-options.js';
 
 function getPinoHttpOptions(settings: {
   NODE_ENV: 'development' | 'test' | 'production';
@@ -66,6 +66,27 @@ describe('buildPinoHttpOptions', () => {
         '*.apiKey',
       ]),
     );
+  });
+
+  it.each([
+    ['/v1/store', '/v1/store'],
+    ['/v1/store?view=full', '/v1/store'],
+    ['/v1/store?token=a%3Fb%23c', '/v1/store'],
+    ['/v1/store#details?token=secret', '/v1/store'],
+  ])('serializes only the request path for %s', (url, expectedPath) => {
+    const serializer = getPinoHttpOptions({ NODE_ENV: 'test', LOG_LEVEL: 'info' }).serializers?.req;
+    if (typeof serializer !== 'function') throw new Error('Expected a request serializer.');
+
+    const serialized = serializer({
+      url,
+      query: { token: 'secret-query-value' },
+    } as unknown as IncomingMessage) as {
+      url: string;
+      query?: unknown;
+    };
+    expect(serialized.url).toBe(expectedPath);
+    expect(serialized).not.toHaveProperty('query');
+    expect(pathWithoutQuery(url)).toBe(expectedPath);
   });
 
   it('ignores health endpoints and keeps other paths', () => {

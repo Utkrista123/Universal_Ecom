@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Module, Post } from '@nestjs/common';
-import { ApiBody, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiOkResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { TenantContextService } from '../../src/common/tenancy/tenant-context.js';
@@ -196,7 +196,7 @@ class TestSupportController {
   @Get('boom')
   @ApiOkResponse({ schema: { type: 'object' } })
   boom(): never {
-    throw new Error('password=hunter2 at /srv/app/secret.ts');
+    throw new Error('password=hunter2 and password=secret at /srv/app/secret.ts');
   }
 
   constructor(
@@ -205,5 +205,28 @@ class TestSupportController {
   ) {}
 }
 
-@Module({ controllers: [TestSupportController] })
+const staffExampleResponseSchema = z.strictObject({
+  storeId: z.string().uuid(),
+  role: z.enum(['OWNER', 'ADMIN', 'STAFF']).nullable(),
+  isPlatformAdmin: z.boolean(),
+});
+
+@ApiTags('staff')
+@ApiSecurity('StaffBearer')
+@Controller('staff')
+class TestStaffExampleController {
+  constructor(private readonly tenantContext: TenantContextService) {}
+
+  @Get('example')
+  @StaffRoute()
+  @RequirePermission('catalog.manage')
+  @ApiOkResponse({ standardSchema: staffExampleResponseSchema })
+  example(): z.output<typeof staffExampleResponseSchema> {
+    const store = this.tenantContext.requireStore();
+    const staff = this.tenantContext.requireStaff();
+    return { storeId: store.id, role: staff.role, isPlatformAdmin: staff.isPlatformAdmin };
+  }
+}
+
+@Module({ controllers: [TestSupportController, TestStaffExampleController] })
 export class TestSupportModule {}

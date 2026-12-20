@@ -41,13 +41,17 @@ describe('platform administration', () => {
       process.env[name] = value;
     }
     const support = await import('./support/create-test-app.js');
+    const { TestSupportModule } = await import('./support/test-support.module.js');
     const logStream = new Writable({
       write(chunk, _encoding, callback) {
         logChunks.push(String(chunk));
         callback();
       },
     });
-    app = await support.createTestApp({ loggerDestination: logStream as never });
+    app = await support.createTestApp({
+      imports: [TestSupportModule],
+      loggerDestination: logStream as never,
+    });
     prisma = app.get((await import('../src/infra/database/prisma.service.js')).PrismaService);
     passwords = app.get((await import('../src/common/auth/password.service.js')).PasswordService);
     sessions = app.get(
@@ -651,7 +655,7 @@ describe('platform administration', () => {
       data: { storeId: store.id, host: `second-${marker()}.example.com` },
     });
     const user = await makeUser(true);
-    const pair = await sessions.create(user.id, null);
+    await sessions.create(user.id, null);
     const failName = `test_reject_audit_${marker()}`;
     await prisma.$executeRawUnsafe(
       `CREATE FUNCTION ${failName}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.actor_user_id = '${user.id}'::uuid THEN RAISE EXCEPTION 'forced audit failure'; END IF; RETURN NEW; END; $$`,
@@ -693,10 +697,9 @@ describe('platform administration', () => {
       ).toBeNull();
       await expect(
         admin.switchStoreWithAudit(
-          pair.accessToken
-            ? (await prisma.staffSession.findFirstOrThrow({ where: { userId: user.id } })).id
-            : '',
+          (await prisma.staffSession.findFirstOrThrow({ where: { userId: user.id } })).id,
           user.id,
+          (await prisma.staffSession.findFirstOrThrow({ where: { userId: user.id } })).familyId,
           store.id,
           true,
           null,

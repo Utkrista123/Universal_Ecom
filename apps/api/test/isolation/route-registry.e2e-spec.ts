@@ -8,6 +8,8 @@ import { listControllerRoutes } from '../../src/common/tenancy/route-inventory.c
 import { REQUIRED_PERMISSION_METADATA } from '../../src/common/auth/require-permission.decorator.js';
 import { TestSupportModule } from '../support/test-support.module.js';
 import { allRouteIsolationCases, platformRouteIsolationCases } from './route-isolation-cases.js';
+import { ROUTE_GROUPS } from './auth-expectations.js';
+import { discoverRoutes } from './discover-routes.js';
 
 function normalizeRouteKey(route: string): string {
   const normalized = route.replace(/\/+$/, '');
@@ -68,6 +70,45 @@ describe('storefront route isolation registry', () => {
     }
   });
 
+  it('matches auth expectation route groups and declared scopes to discovered routes', async () => {
+    const app = await openApp();
+    try {
+      const discovered = discoverRoutes(app);
+      const discoveredKeys = new Set(discovered.map((route) => route.path.replace(/\/+$/, '')));
+      const declaredKeys = new Set(
+        Object.entries(ROUTE_GROUPS)
+          .filter(([, group]) => !group.startsWith('test-'))
+          .map(([route]) => route.replace(/\/+$/, '')),
+      );
+      const missingDeclarations = [...discoveredKeys].filter((route) => !declaredKeys.has(route));
+      const missingRoutes = [...declaredKeys].filter((route) => !discoveredKeys.has(route));
+      expect(
+        { missingDeclarations, missingRoutes },
+        `Route group registry mismatch. Missing declarations: ${missingDeclarations.join(', ') || '(none)'}. Missing routes: ${missingRoutes.join(', ') || '(none)'}.`,
+      ).toEqual({ missingDeclarations: [], missingRoutes: [] });
+
+      const expectedScope = (group: string): RouteScope =>
+        group.startsWith('storefront-')
+          ? RouteScope.STOREFRONT
+          : group.startsWith('staff-')
+            ? RouteScope.STAFF
+            : group.startsWith('test-staff-')
+              ? RouteScope.STAFF
+              : group === 'platform'
+                ? RouteScope.PLATFORM
+                : RouteScope.GLOBAL;
+      const scopeMismatches = discovered.flatMap((route) => {
+        const group = ROUTE_GROUPS[route.path];
+        return group && route.scope !== expectedScope(group)
+          ? [`${route.path}: expected ${expectedScope(group)}, got ${route.scope ?? 'UNDECLARED'}`]
+          : [];
+      });
+      expect(scopeMismatches, `Route scope mismatches: ${scopeMismatches.join('; ')}`).toEqual([]);
+    } finally {
+      await closeApp(app);
+    }
+  });
+
   it('registers every PLATFORM route in the platform isolation inventory', async () => {
     const app = await openApp();
     try {
@@ -103,6 +144,17 @@ describe('storefront route isolation registry', () => {
     }
   });
 
+  it('keeps test routes and the staff example out of the production app', async () => {
+    const app = await openApp();
+    try {
+      const routes = discoverRoutes(app).map((route) => route.path);
+      expect(routes.filter((route) => route.startsWith('/v1/_test'))).toEqual([]);
+      expect(routes).not.toContain('GET /v1/staff/example');
+    } finally {
+      await closeApp(app);
+    }
+  });
+
   it('keeps customer authentication metadata and registry auth modes in sync', async () => {
     const app = await openApp();
     try {
@@ -130,7 +182,7 @@ describe('storefront route isolation registry', () => {
   });
 
   it('registers the staff example route with STAFF scope and catalog.manage metadata', async () => {
-    const app = await openApp();
+    const app = await openApp(true);
     try {
       const discovery = app.get(DiscoveryService);
       const controllers = discovery
@@ -144,7 +196,7 @@ describe('storefront route isolation registry', () => {
       );
       const route = routes.find((entry) => entry.path === 'GET /v1/staff/example');
       expect(route).toMatchObject({ scope: RouteScope.STAFF, staffPermissionProtected: true });
-      const controller = controllers.find((entry) => entry.name === 'StaffExampleController');
+      const controller = controllers.find((entry) => entry.name === 'TestStaffExampleController');
       expect(controller).toBeDefined();
       const handler = controller?.prototype.example;
       expect(app.get(Reflector).get(REQUIRED_PERMISSION_METADATA, handler)).toBe('catalog.manage');

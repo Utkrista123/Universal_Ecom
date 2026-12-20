@@ -20,7 +20,6 @@ import { CustomerAccountModule } from './modules/customer-account/customer-accou
 import { StaffAuthGuard } from './common/auth/staff-auth.guard.js';
 import { PermissionGuard } from './common/auth/permission.guard.js';
 import { StaffAuthModule } from './modules/staff-auth/staff-auth.module.js';
-import { StaffModule } from './modules/staff/staff.module.js';
 import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module.js';
 import { PlatformAuthGuard } from './common/auth/platform-auth.guard.js';
 import {
@@ -101,7 +100,6 @@ import {
     CustomerAuthModule,
     CustomerAccountModule,
     StaffAuthModule,
-    StaffModule,
     PlatformAdminModule,
   ],
   providers: [
