@@ -300,4 +300,34 @@ describe('route throttle inventory and auth expectation assertions', () => {
       error: { ...withMalformedAuth.body.error, requestId: '<ignored>' },
     }).toEqual({ ...baseline.body, error: { ...baseline.body.error, requestId: '<ignored>' } });
   });
+
+  it('returns the same customer login error for unknown email and wrong password', async () => {
+    const password = 'Known-Customer-Password-837!';
+    const email = `known-${randomBytes(5).toString('hex')}@example.test`;
+    const registered = await request(app.getHttpServer())
+      .post('/v1/customer/auth/register')
+      .set('X-Store-Key', store.key)
+      .send({ email, password, name: 'Known Customer' });
+    expect(registered.status).toBe(201);
+    const unknownEmail = await request(app.getHttpServer())
+      .post('/v1/customer/auth/login')
+      .set('X-Store-Key', store.key)
+      .send({ email: `unknown-${randomBytes(5).toString('hex')}@example.test`, password });
+    const wrongPassword = await request(app.getHttpServer())
+      .post('/v1/customer/auth/login')
+      .set('X-Store-Key', store.key)
+      .send({ email, password: 'Different-Customer-Password-284!' });
+    expect(unknownEmail.status).toBe(401);
+    expect(unknownEmail.body.error.code).toBe('INVALID_CREDENTIALS');
+    expect(wrongPassword.status).toBe(unknownEmail.status);
+    expect({
+      ...wrongPassword.body,
+      error: { ...wrongPassword.body.error, requestId: '<ignored>' },
+    }).toEqual({
+      ...unknownEmail.body,
+      error: { ...unknownEmail.body.error, requestId: '<ignored>' },
+    });
+    await prisma.customerSession.deleteMany({ where: { customerId: registered.body.customer.id } });
+    await prisma.customer.delete({ where: { id: registered.body.customer.id } });
+  });
 });
