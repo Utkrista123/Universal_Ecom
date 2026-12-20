@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { stdSerializers } from 'pino';
 import type { Options as PinoHttpOptions } from 'pino-http';
 import type { Environment } from '../../config/env.schema.js';
 import { isValidRequestId, requestIdFromHeader } from '../request-id.js';
@@ -15,12 +16,28 @@ export interface BuiltPinoHttpOptions {
   assignResponse: true;
 }
 
+export function pathWithoutQuery(url: string | undefined): string {
+  if (url === undefined) return '';
+  const queryIndex = url.indexOf('?');
+  const fragmentIndex = url.indexOf('#');
+  const end = [queryIndex, fragmentIndex]
+    .filter((index) => index >= 0)
+    .reduce((smallest, index) => Math.min(smallest, index), url.length);
+  return url.slice(0, end);
+}
+
 export function buildPinoHttpOptions(
   settings: PinoHttpSettings,
   { includeTransport = true }: BuildPinoHttpOptionsOverrides = {},
 ): BuiltPinoHttpOptions {
   const pinoHttp: PinoHttpOptions = {
     level: settings.LOG_LEVEL,
+    serializers: {
+      req: (request) => {
+        const { query: _query, ...safeRequest } = stdSerializers.req(request);
+        return { ...safeRequest, url: pathWithoutQuery(request.url) };
+      },
+    },
     transport:
       includeTransport && settings.NODE_ENV === 'development'
         ? { target: 'pino-pretty', options: { colorize: true } }
