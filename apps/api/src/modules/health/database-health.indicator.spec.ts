@@ -71,10 +71,11 @@ describe('DatabaseHealthIndicator', () => {
     });
     expect(JSON.stringify(error)).not.toContain('private host and credentials');
     expect(logger).toHaveBeenCalledWith(
-      'private host and credentials',
+      'Database health check failed.',
       undefined,
       'requestId=request-id-123',
     );
+    expect(JSON.stringify(logger.mock.calls)).not.toContain('private host and credentials');
   });
 
   it('turns a query that exceeds two seconds into a safe 503', async () => {
@@ -99,9 +100,11 @@ describe('DatabaseHealthIndicator', () => {
       },
     });
     expect(logger).toHaveBeenCalledWith(
-      'timeout of 2000ms exceeded',
+      'Database health check failed.',
       undefined,
       'requestId=request-id-456',
     );
+    expect(JSON.stringify(logger.mock.calls)).not.toContain('timeout of 2000ms exceeded');
+    expect(JSON.stringify(error)).not.toContain('timeout of 2000ms exceeded');
   });
 });

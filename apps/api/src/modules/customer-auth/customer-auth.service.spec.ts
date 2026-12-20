@@ -22,13 +22,22 @@ function setup(foundCustomer: CustomerFixture | null = customer, verifyResult = 
   const findFirst = vi.fn().mockResolvedValue(foundCustomer);
   const update = vi.fn().mockResolvedValue(customer);
   const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+  const sessionFindMany = vi.fn().mockResolvedValue([{ familyId: 'family-other' }]);
+  const sessionUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
   const create = vi.fn().mockResolvedValue(customer);
   const db = {
     get db() {
-      return { customer: { findFirst, update, updateMany } };
+      return {
+        customer: { findFirst, update, updateMany },
+        customerSession: { findMany: sessionFindMany },
+      };
     },
     transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) =>
-      callback({ customer: { findFirst, create, update }, customerSession: { updateMany } }),
+      callback({
+        lockCustomerSessionFamily: vi.fn().mockResolvedValue(undefined),
+        customer: { findFirst, create, update },
+        customerSession: { updateMany: sessionUpdateMany },
+      }),
     ),
   };
   const passwords = {
@@ -57,6 +66,8 @@ function setup(foundCustomer: CustomerFixture | null = customer, verifyResult = 
     sessions,
     update,
     updateMany,
+    sessionFindMany,
+    sessionUpdateMany,
   };
 }
 
@@ -158,6 +169,16 @@ describe('CustomerAuthService', () => {
       'Strong-New-Passphrase-87!',
     );
     expect(success.db.transaction).toHaveBeenCalledOnce();
+    expect(success.sessionFindMany).toHaveBeenCalledWith({
+      where: { customerId: customer.id, familyId: { not: 'family-current' }, revokedAt: null },
+      distinct: ['familyId'],
+      orderBy: { familyId: 'asc' },
+      select: { familyId: true },
+    });
+    expect(success.sessionUpdateMany).toHaveBeenCalledWith({
+      where: { customerId: customer.id, familyId: { not: 'family-current' }, revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
   });
 
   it('rejects a new password equal to the account email', async () => {
