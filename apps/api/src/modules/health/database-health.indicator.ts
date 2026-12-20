@@ -2,7 +2,6 @@ import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common'
 import { HealthIndicatorService } from '@nestjs/terminus';
 import { DatabaseProbeService } from '../../infra/database/database-probe.service.js';
 import { requestIdFromHeader } from '../../common/request-id.js';
-import { scrubCredentialText } from '../../common/logging/error-log-scrubber.js';
 
 @Injectable()
 export class DatabaseHealthIndicator {
@@ -23,7 +22,7 @@ export class DatabaseHealthIndicator {
 
     if (database.status === 'down') {
       this.logger.error(
-        scrubCredentialText(database.message),
+        'Database health check failed.',
         undefined,
         `requestId=${requestIdFromHeader(requestId)}`,
       );
