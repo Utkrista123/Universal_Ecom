@@ -8,6 +8,8 @@ import { listControllerRoutes } from '../../src/common/tenancy/route-inventory.c
 import { REQUIRED_PERMISSION_METADATA } from '../../src/common/auth/require-permission.decorator.js';
 import { TestSupportModule } from '../support/test-support.module.js';
 import { allRouteIsolationCases, platformRouteIsolationCases } from './route-isolation-cases.js';
+import { ROUTE_GROUPS } from './auth-expectations.js';
+import { discoverRoutes } from './discover-routes.js';
 
 function normalizeRouteKey(route: string): string {
   const normalized = route.replace(/\/+$/, '');
@@ -63,6 +65,41 @@ describe('storefront route isolation registry', () => {
           .map((route) => `Add route ${route} to test/isolation/route-isolation-cases.ts`)
           .join('\n'),
       ).toEqual([]);
+    } finally {
+      await closeApp(app);
+    }
+  });
+
+  it('matches auth expectation route groups and declared scopes to discovered routes', async () => {
+    const app = await openApp();
+    try {
+      const discovered = discoverRoutes(app);
+      const discoveredKeys = new Set(discovered.map((route) => route.path.replace(/\/+$/, '')));
+      const declaredKeys = new Set(
+        Object.keys(ROUTE_GROUPS).map((route) => route.replace(/\/+$/, '')),
+      );
+      const missingDeclarations = [...discoveredKeys].filter((route) => !declaredKeys.has(route));
+      const missingRoutes = [...declaredKeys].filter((route) => !discoveredKeys.has(route));
+      expect(
+        { missingDeclarations, missingRoutes },
+        `Route group registry mismatch. Missing declarations: ${missingDeclarations.join(', ') || '(none)'}. Missing routes: ${missingRoutes.join(', ') || '(none)'}.`,
+      ).toEqual({ missingDeclarations: [], missingRoutes: [] });
+
+      const expectedScope = (group: string): RouteScope =>
+        group.startsWith('storefront-')
+          ? RouteScope.STOREFRONT
+          : group.startsWith('staff-')
+            ? RouteScope.STAFF
+            : group === 'platform'
+              ? RouteScope.PLATFORM
+              : RouteScope.GLOBAL;
+      const scopeMismatches = discovered.flatMap((route) => {
+        const group = ROUTE_GROUPS[route.path];
+        return group && route.scope !== expectedScope(group)
+          ? [`${route.path}: expected ${expectedScope(group)}, got ${route.scope ?? 'UNDECLARED'}`]
+          : [];
+      });
+      expect(scopeMismatches, `Route scope mismatches: ${scopeMismatches.join('; ')}`).toEqual([]);
     } finally {
       await closeApp(app);
     }
