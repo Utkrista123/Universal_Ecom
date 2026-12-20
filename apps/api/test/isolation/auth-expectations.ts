@@ -3,25 +3,32 @@ export type TokenKind =
 export type KeyKind = 'none' | 'own' | 'other' | 'malformed' | 'revoked'; // own = store A key, other = store B key
 export type Cell = { ok: true } | { status: number; code: string } | { notApplicable: string };
 export type Group =
-  | 'global-open'
+  | 'global-open' // compatibility alias for the untracked Stage 2 matrix; no route uses this group
+  | 'global-health'
+  | 'global-staff-login'
+  | 'global-staff-refresh'
+  | 'global-staff-logout'
   | 'storefront-public'
-  | 'storefront-open'
+  | 'storefront-register'
+  | 'storefront-login'
+  | 'storefront-refresh'
+  | 'storefront-logout'
   | 'storefront-customer'
   | 'staff-any-store'
   | 'staff-store-required'
   | 'platform';
 
 export const ROUTE_GROUPS: Record<string, Group> = {
-  'GET /v1/health/live': 'global-open',
-  'GET /v1/health/ready': 'global-open',
-  'POST /v1/staff/auth/login': 'global-open',
-  'POST /v1/staff/auth/refresh': 'global-open',
-  'POST /v1/staff/auth/logout': 'global-open',
+  'GET /v1/health/live': 'global-health',
+  'GET /v1/health/ready': 'global-health',
+  'POST /v1/staff/auth/login': 'global-staff-login',
+  'POST /v1/staff/auth/refresh': 'global-staff-refresh',
+  'POST /v1/staff/auth/logout': 'global-staff-logout',
   'GET /v1/store': 'storefront-public',
-  'POST /v1/customer/auth/register': 'storefront-open',
-  'POST /v1/customer/auth/login': 'storefront-open',
-  'POST /v1/customer/auth/refresh': 'storefront-open',
-  'POST /v1/customer/auth/logout': 'storefront-open',
+  'POST /v1/customer/auth/register': 'storefront-register',
+  'POST /v1/customer/auth/login': 'storefront-login',
+  'POST /v1/customer/auth/refresh': 'storefront-refresh',
+  'POST /v1/customer/auth/logout': 'storefront-logout',
   'POST /v1/customer/auth/logout-all': 'storefront-customer',
   'POST /v1/customer/auth/change-password': 'storefront-customer',
   'GET /v1/customer/me': 'storefront-customer',
@@ -47,18 +54,25 @@ const OK: Cell = { ok: true }; // the route's baseline status; the handler princ
 // RouteScopeGuard resolves the key before any auth guard runs, on STOREFRONT routes only.
 const keyError = (key: KeyKind): Cell | null =>
   key === 'none'
-    ? { status: 401, code: 'STORE_KEY_REQUIRED' } // VERIFY status
+    ? { status: 401, code: 'STORE_KEY_REQUIRED' }
     : key === 'malformed' || key === 'revoked'
-      ? { status: 401, code: 'INVALID_STORE_KEY' } // VERIFY status
+      ? { status: 401, code: 'INVALID_STORE_KEY' }
       : null;
 
 export function expected(group: Group, token: TokenKind, key: KeyKind): Cell {
   const isCustomer = token === 'customerA' || token === 'customerB';
   switch (group) {
-    case 'global-open': // no guard acts: tokens and keys are ignored
-      return OK; // VERIFY malformed Authorization header is ignored here
+    case 'global-health': // no guard acts: tokens and keys are ignored
+    case 'global-open':
+    case 'global-staff-login':
+    case 'global-staff-refresh':
+    case 'global-staff-logout':
+      return OK;
     case 'storefront-public':
-    case 'storefront-open': // key required; Authorization header ignored
+    case 'storefront-register':
+    case 'storefront-login':
+    case 'storefront-refresh':
+    case 'storefront-logout': // key required; Authorization header ignored
       return keyError(key) ?? OK;
     case 'storefront-customer': {
       const e = keyError(key);
@@ -66,7 +80,7 @@ export function expected(group: Group, token: TokenKind, key: KeyKind): Cell {
       if (token === 'none') return { status: 401, code: 'AUTH_REQUIRED' };
       const keyStore = key === 'own' ? 'A' : 'B';
       const tokenStore = token === 'customerA' ? 'A' : token === 'customerB' ? 'B' : null;
-      return tokenStore === keyStore ? OK : { status: 401, code: 'INVALID_ACCESS_TOKEN' }; // VERIFY for staff tokens
+      return tokenStore === keyStore ? OK : { status: 401, code: 'INVALID_ACCESS_TOKEN' };
     }
     case 'staff-any-store':
     case 'staff-store-required': // X-Store-Key is ignored in every variant
