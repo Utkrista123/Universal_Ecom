@@ -15,7 +15,14 @@ interface MatrixStore {
 export interface MatrixFixtures {
   tokens: Record<TokenKind, string | null>;
   keys: Record<KeyKind, string | null>;
-  ids: { stores: string[]; customers: string[]; users: string[] };
+  ids: {
+    stores: string[];
+    customers: string[];
+    users: string[];
+    staffOwner: string;
+    platformNull: string;
+    platformStoreA: string;
+  };
   freshCustomerToken(store: 'A' | 'B'): Promise<string>;
   freshCustomerPrincipal(store: 'A' | 'B'): Promise<{ customerId: string; token: string }>;
   cleanup(): Promise<void>;
@@ -178,7 +185,7 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
         data: { userId: user.id, storeId: storeA.id, role: 'OWNER' },
       });
     const pair = await staffSessions.create(user.id, activeStoreId);
-    return pair.accessToken;
+    return { userId: user.id, accessToken: pair.accessToken };
   };
   const staffOwnerA = await createStaff(false, storeA.id, true);
   const platformNull = await createStaff(true, null, false);
@@ -189,9 +196,9 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
       none: null,
       customerA: customerA.token,
       customerB: customerB.token,
-      staffOwnerA,
-      platformNull,
-      platformStoreA,
+      staffOwnerA: staffOwnerA.accessToken,
+      platformNull: platformNull.accessToken,
+      platformStoreA: platformStoreA.accessToken,
     },
     keys: {
       none: null,
@@ -204,6 +211,9 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
       stores: stores.map(({ id }) => id),
       customers: [customerA.id, customerB.id],
       users: [...users],
+      staffOwner: staffOwnerA.userId,
+      platformNull: platformNull.userId,
+      platformStoreA: platformStoreA.userId,
     },
     freshCustomerToken,
     freshCustomerPrincipal,
