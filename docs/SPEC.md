@@ -126,6 +126,7 @@ See the [tenant isolation developer guide](TENANCY.md) for the request flow, enf
 ### Phase 5d decisions: platform administration and audit
 
 - Platform routes are under `/v1/platform`, use `@PlatformRoute()` and a live `PlatformAuthGuard`, require explicit platform permissions, ignore `X-Store-Key`, and do not establish a tenant context. Live staff session, token, active-store and user checks are shared with `StaffAuthGuard`; platform status is read from the live user row.
+- If a platform flag is removed from a store-scoped session without membership, a staff route rejects it with `401 INVALID_ACCESS_TOKEN`; a platform route returns `403 FORBIDDEN` because the session remains authentic but has lost platform privilege.
 - Platform permissions are separate from store roles: `platform.stores.read`, `platform.domains.manage`, `platform.keys.manage`, and `platform.audit.read`. Store roles receive none of them. `store.create_suspend` remains platform-route-only.
 - `StoreAdminGlobalService` is the only platform feature boundary for global and cross-tenant store/domain/key/audit operations. Each mutation writes exactly one audit row in the same transaction. Switch-store session update and platform access audit also commit in one transaction.
 - `AuditLog` is global, append-only, and has nullable `store_id` as an explicit registry exception. `actor_user_id` has no FK to retain historical audit entries. Database triggers reject updates and deletes. Metadata is typed and allowlisted per action; key audit records retain only the prefix.
