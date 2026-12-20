@@ -58,7 +58,13 @@ export class StaffSessionService {
     const tokenHash = hashRefreshToken(refreshToken, this.config.settings.REFRESH_TOKEN_PEPPER);
     const session = await this.identity.findSessionByTokenHash(tokenHash);
     const now = new Date();
-    if (!session || session.revokedAt || session.expiresAt <= now) throw this.invalidRefresh();
+    if (
+      !session ||
+      session.user.status !== 'ACTIVE' ||
+      session.revokedAt ||
+      session.expiresAt <= now
+    )
+      throw this.invalidRefresh();
     if (session.usedAt) return this.handleReuse(session);
 
     const scope = await this.resolveScope(session.userId, session.activeStoreId);

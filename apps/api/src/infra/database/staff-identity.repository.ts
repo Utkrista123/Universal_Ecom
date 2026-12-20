@@ -62,6 +62,7 @@ export interface StaffSessionCreate {
 export interface StaffSessionRecord {
   id: string;
   userId: string;
+  user: { status: AccountStatus };
   familyId: string;
   tokenHash: string;
   activeStoreId: string | null;
@@ -266,6 +267,7 @@ export class StaffIdentityRepository {
       select: {
         id: true,
         userId: true,
+        user: { select: { status: true } },
         familyId: true,
         tokenHash: true,
         activeStoreId: true,
