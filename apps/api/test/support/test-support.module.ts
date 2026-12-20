@@ -188,6 +188,7 @@ class TestSupportController {
 
   @Get('platform-only')
   @PlatformRoute()
+  @RequirePermission('platform.stores.read')
   platformOnly(): { ok: true } {
     return { ok: true };
   }

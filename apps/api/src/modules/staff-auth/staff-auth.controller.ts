@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import {
   ApiBody,
   ApiNoContentResponse,
@@ -9,6 +9,7 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
+import type { Request } from 'express';
 import { StaffPermissionOptOut } from '../../common/auth/permission.guard.js';
 import { GlobalRoute, StaffRoute } from '../../common/tenancy/route-scope.decorators.js';
 import {
@@ -167,8 +168,9 @@ export class StaffAuthController {
   @ApiResponse({ status: 429, standardSchema: sharedError })
   switchStore(
     @Body({ schema: staffSwitchStoreSchema }) body: z.output<typeof staffSwitchStoreSchema>,
+    @Req() request: Request,
   ) {
-    return this.auth.switchStore(body.storeId);
+    return this.auth.switchStore(body.storeId, (request as Request & { id?: string }).id ?? null);
   }
 
   @Get('me')

@@ -33,6 +33,6 @@ export const StaffRoute = (options: StaffRouteOptions = {}): ClassDecorator & Me
     SetMetadata(STAFF_ROUTE_OPTIONS_METADATA, options),
   );
 
-// Platform access stays closed until platform authentication is implemented in Phase 5.
+// Platform routes use live staff authentication and platform permissions.
 export const PlatformRoute = (): ClassDecorator & MethodDecorator =>
   SetMetadata(ROUTE_SCOPE_METADATA, RouteScope.PLATFORM);

@@ -11,8 +11,6 @@ export const unitTestEnvironment: Record<string, string> = {
   LOGIN_LOCK_MINUTES: '15',
   AUTH_RATE_LIMIT_MAX: '1000000',
   AUTH_RATE_LIMIT_TTL_SECONDS: '60',
-  STORE_CACHE_TTL_SECONDS: '60',
-  STORE_CACHE_MAX_ENTRIES: '1000',
   API_PORT: '4000',
   API_BASE_URL: 'http://127.0.0.1:4000',
   STOREFRONT_URL: 'http://127.0.0.1:3000',

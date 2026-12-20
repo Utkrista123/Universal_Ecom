@@ -46,6 +46,7 @@ describe('API database access lint rules', () => {
       'apps/api/src/seed/seed-helper.ts',
       'apps/api/src/infra/database/db-helper.ts',
       'apps/api/src/infra/database/staff-identity.repository.ts',
+      'apps/api/src/infra/database/store-admin-global.service.ts',
       'apps/api/src/modules/stores/store.repository.ts',
     ];
     const allowedResults = await Promise.all(

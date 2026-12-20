@@ -5,7 +5,11 @@ import { PinoLogger } from 'nestjs-pino';
 import { AccessTokenError, AccessTokenService } from './access-token.service.js';
 import { hasDuplicateAuthorizationHeader, parseBearerHeader } from './bearer.js';
 import { TenantDbService } from '../../infra/database/tenant-db.service.js';
-import { CUSTOMER_AUTH_METADATA } from '../tenancy/route-scope.decorators.js';
+import {
+  CUSTOMER_AUTH_METADATA,
+  ROUTE_SCOPE_METADATA,
+  RouteScope,
+} from '../tenancy/route-scope.decorators.js';
 import { TenantContextService } from '../tenancy/tenant-context.js';
 
 @Injectable()
@@ -19,6 +23,13 @@ export class CustomerAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(execution: ExecutionContext): Promise<boolean> {
+    if (
+      this.reflector.getAllAndOverride<RouteScope>(ROUTE_SCOPE_METADATA, [
+        execution.getHandler(),
+        execution.getClass(),
+      ]) === RouteScope.PLATFORM
+    )
+      return true;
     if (
       !this.reflector.getAllAndOverride<boolean>(CUSTOMER_AUTH_METADATA, [
         execution.getHandler(),

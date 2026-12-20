@@ -638,10 +638,17 @@ describe('staff auth routes (test database)', () => {
       .set('Authorization', `Bearer ${login.body.accessToken}`)
       .send({ storeId: store.id })
       .expect(200);
+    const retainedIndex = stores.findIndex((entry) => entry.id === store.id);
+    if (retainedIndex >= 0) stores.splice(retainedIndex, 1);
     expect(switched.body.activeStore.id).toBe(store.id);
     await expect(
       app.get(AccessTokenService).verifyStaffAccessToken(switched.body.accessToken),
     ).resolves.toMatchObject({ platform: true, role: null, storeId: store.id });
+    await expect(
+      prisma.auditLog.count({
+        where: { action: 'PLATFORM_ADMIN_STORE_ACCESS', actorUserId: user.id, storeId: store.id },
+      }),
+    ).resolves.toBe(1);
   });
 
   it('rejects unknown DTO properties on login', async () => {

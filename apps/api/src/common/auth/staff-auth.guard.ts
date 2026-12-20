@@ -18,6 +18,56 @@ import {
   type StaffRouteOptions,
 } from '../tenancy/route-scope.decorators.js';
 import { TenantContextService } from '../tenancy/tenant-context.js';
+import type { StaffGuardSnapshot } from '../../infra/database/staff-identity.repository.js';
+
+type VerifiedStaffClaims = {
+  sub: string;
+  sid: string;
+  storeId: string | null;
+  role: 'OWNER' | 'ADMIN' | 'STAFF' | null;
+  platform: boolean;
+};
+
+export async function verifyLiveStaffRequest(
+  request: Request,
+  tokens: AccessTokenService,
+  identity: StaffIdentityRepository,
+): Promise<{ claims: VerifiedStaffClaims; snapshot: StaffGuardSnapshot }> {
+  if (hasDuplicateAuthorizationHeader(request.rawHeaders)) throw invalidToken();
+  const parsed = parseBearerHeader(request.headers.authorization);
+  if (parsed.kind === 'missing')
+    throw new UnauthorizedException('Authentication is required.', { errorCode: 'AUTH_REQUIRED' });
+  if (parsed.kind !== 'token') throw invalidToken();
+  let claims: VerifiedStaffClaims;
+  try {
+    claims = await tokens.verifyStaffAccessToken(parsed.token);
+  } catch (error) {
+    if (error instanceof AccessTokenError && error.reason === 'EXPIRED')
+      throw new UnauthorizedException('The access token has expired.', {
+        errorCode: 'ACCESS_TOKEN_EXPIRED',
+      });
+    throw invalidToken();
+  }
+  const snapshot = await identity.findGuardSnapshot(claims.sid, claims.sub, claims.storeId);
+  if (
+    !snapshot ||
+    snapshot.userId !== claims.sub ||
+    snapshot.id !== claims.sid ||
+    snapshot.revokedAt !== null ||
+    snapshot.expiresAt <= new Date() ||
+    snapshot.user.id !== claims.sub ||
+    snapshot.user.status !== 'ACTIVE' ||
+    snapshot.activeStoreId !== claims.storeId
+  )
+    throw invalidToken();
+  return { claims, snapshot };
+}
+
+function invalidToken(): UnauthorizedException {
+  return new UnauthorizedException('The access token is not valid.', {
+    errorCode: 'INVALID_ACCESS_TOKEN',
+  });
+}
 
 @Injectable()
 export class StaffAuthGuard implements CanActivate {
@@ -36,36 +86,7 @@ export class StaffAuthGuard implements CanActivate {
     ]);
     if (scope !== RouteScope.STAFF) return true;
     const request = execution.switchToHttp().getRequest<Request>();
-    if (hasDuplicateAuthorizationHeader(request.rawHeaders)) throw this.invalidToken();
-    const parsed = parseBearerHeader(request.headers.authorization);
-    if (parsed.kind === 'missing')
-      throw new UnauthorizedException('Authentication is required.', {
-        errorCode: 'AUTH_REQUIRED',
-      });
-    if (parsed.kind !== 'token') throw this.invalidToken();
-    let claims;
-    try {
-      claims = await this.tokens.verifyStaffAccessToken(parsed.token);
-    } catch (error) {
-      if (error instanceof AccessTokenError && error.reason === 'EXPIRED')
-        throw new UnauthorizedException('The access token has expired.', {
-          errorCode: 'ACCESS_TOKEN_EXPIRED',
-        });
-      throw this.invalidToken();
-    }
-    const snapshot = await this.identity.findGuardSnapshot(claims.sid, claims.sub, claims.storeId);
-    const now = new Date();
-    if (
-      !snapshot ||
-      snapshot.userId !== claims.sub ||
-      snapshot.id !== claims.sid ||
-      snapshot.revokedAt !== null ||
-      snapshot.expiresAt <= now ||
-      snapshot.user.id !== claims.sub ||
-      snapshot.user.status !== 'ACTIVE' ||
-      snapshot.activeStoreId !== claims.storeId
-    )
-      throw this.invalidToken();
+    const { claims, snapshot } = await verifyLiveStaffRequest(request, this.tokens, this.identity);
     const options =
       this.reflector.getAllAndOverride<StaffRouteOptions>(STAFF_ROUTE_OPTIONS_METADATA, [
         execution.getHandler(),
@@ -77,7 +98,7 @@ export class StaffAuthGuard implements CanActivate {
       });
     let role: 'OWNER' | 'ADMIN' | 'STAFF' | null = null;
     if (claims.storeId !== null && !options.allowNoActiveStore) {
-      if (!snapshot.store) throw this.invalidToken();
+      if (!snapshot.store) throw invalidToken();
       if (snapshot.store.status !== 'ACTIVE')
         throw new ForbiddenException('This store is currently unavailable.', {
           errorCode: 'STORE_SUSPENDED',
@@ -91,10 +112,9 @@ export class StaffAuthGuard implements CanActivate {
           },
           'platform admin accessed a store',
         );
-        // TODO(Phase 5d): also write this access to AuditLog when that table exists.
       } else {
         role = snapshot.user.memberships[0]?.role ?? null;
-        if (!role) throw this.invalidToken();
+        if (!role) throw invalidToken();
       }
       this.context.setStore({
         ...snapshot.store,
@@ -119,11 +139,5 @@ export class StaffAuthGuard implements CanActivate {
     (request as Request & { staff?: typeof staffContext }).staff = staffContext;
     this.requestLogger.assign({ userId: snapshot.user.id });
     return true;
-  }
-
-  private invalidToken(): UnauthorizedException {
-    return new UnauthorizedException('The access token is not valid.', {
-      errorCode: 'INVALID_ACCESS_TOKEN',
-    });
   }
 }

@@ -42,7 +42,7 @@ describe('route scopes', () => {
 
   afterAll(async () => closeTestApp(app));
 
-  it('passes staff scope to authentication and keeps platform scope closed', async () => {
+  it('passes staff and platform scopes to their authentication guards', async () => {
     const stores: TestStoreFixture[] = [];
     try {
       stores.push(await createTestStoreFixture(prisma));
@@ -58,7 +58,7 @@ describe('route scopes', () => {
           .get(`/v1/_test/${path}`)
           .set('X-Store-Key', store.key)
           .expect(401);
-        expect(response.body.error.code).toBe('UNAUTHORIZED');
+        expect(response.body.error.code).toBe('AUTH_REQUIRED');
       }
     } finally {
       await cleanupTestStoreFixtures(prisma, stores);

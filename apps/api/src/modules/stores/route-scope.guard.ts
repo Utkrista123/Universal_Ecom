@@ -50,10 +50,7 @@ export class RouteScopeGuard implements CanActivate {
     }
 
     if (scope === RouteScope.GLOBAL) return true;
-    if (scope === RouteScope.STAFF) return true;
-    if (scope === RouteScope.PLATFORM) {
-      throw new UnauthorizedException('Authentication is required.', { errorCode: 'UNAUTHORIZED' });
-    }
+    if (scope === RouteScope.STAFF || scope === RouteScope.PLATFORM) return true;
 
     const request = context.switchToHttp().getRequest<Request>();
     const keyHeader = request.headers['x-store-key'];

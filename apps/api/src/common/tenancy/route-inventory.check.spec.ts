@@ -11,6 +11,8 @@ import {
 } from './route-scope.decorators.js';
 import { RequirePermission } from '../auth/require-permission.decorator.js';
 import { StaffPermissionOptOut } from '../auth/permission.guard.js';
+import { PlatformRoute } from './route-scope.decorators.js';
+import { PlatformAdminController } from '../../modules/platform-admin/platform-admin.controller.js';
 
 describe('route inventory check', () => {
   const scanner = new MetadataScanner();
@@ -112,5 +114,45 @@ describe('route inventory check', () => {
         listControllerRoutes([ProtectedStaffController], scanner, reflector),
       ),
     ).not.toThrow();
+  });
+
+  it('requires every PLATFORM route to declare a permission', () => {
+    @Controller('platform-inventory')
+    class PlatformInventoryController {
+      @Get('missing')
+      @PlatformRoute()
+      missing(): void {}
+    }
+    expect(() =>
+      assertControllerRoutesHaveScopes(
+        listControllerRoutes([PlatformInventoryController], scanner, reflector),
+      ),
+    ).toThrow(/Every PLATFORM route requires @RequirePermission/);
+  });
+
+  it('rejects a store-only permission on PLATFORM scope', () => {
+    @Controller('platform-inventory')
+    class IncorrectPlatformPermissionController {
+      @Get('wrong')
+      @PlatformRoute()
+      @RequirePermission('catalog.manage')
+      wrong(): void {}
+    }
+    expect(() =>
+      assertControllerRoutesHaveScopes(
+        listControllerRoutes([IncorrectPlatformPermissionController], scanner, reflector),
+      ),
+    ).toThrow(/store.create_suspend or a platform\.\* permission/);
+  });
+
+  it('scans every real platform controller route and requires PLATFORM scope plus permission metadata', () => {
+    const routes = listControllerRoutes([PlatformAdminController], scanner, reflector);
+    expect(routes.length).toBeGreaterThan(0);
+    expect(
+      routes.every(
+        (route) => route.scope === RouteScope.PLATFORM && route.platformPermissionProtected,
+      ),
+    ).toBe(true);
+    expect(() => assertControllerRoutesHaveScopes(routes)).not.toThrow();
   });
 });

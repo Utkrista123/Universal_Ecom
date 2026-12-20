@@ -65,11 +65,16 @@ export class StaffAuthService {
     return this.sessions.revokeFamily(refreshToken);
   }
 
-  async switchStore(storeId: string) {
+  async switchStore(storeId: string, requestId: string | null = null) {
     const staff = this.context.requireStaff();
-    const token = await this.sessions.switchStore(staff.sessionId, staff.userId, storeId);
     const activeStore = await this.identity.findStoreSummaryById(storeId);
     if (!activeStore || activeStore.status !== 'ACTIVE') throw this.invalidCredentials();
+    const token = await this.sessions.switchStore(
+      staff.sessionId,
+      staff.userId,
+      storeId,
+      requestId,
+    );
     return { ...token, activeStore };
   }
 

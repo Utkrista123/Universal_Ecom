@@ -19,6 +19,8 @@ export interface ControllerRoute {
   scope: RouteScopeType | undefined;
   customerAuth: boolean;
   staffPermissionProtected: boolean;
+  platformPermissionProtected: boolean;
+  requiredPermission?: string;
 }
 
 type ControllerType = Type<unknown>;
@@ -75,6 +77,15 @@ export function listControllerRoutes(
                 handler,
                 controller,
               ]) !== undefined,
+            platformPermissionProtected:
+              reflector.getAllAndOverride<string>(REQUIRED_PERMISSION_METADATA, [
+                handler,
+                controller,
+              ]) !== undefined,
+            requiredPermission: reflector.getAllAndOverride<string>(REQUIRED_PERMISSION_METADATA, [
+              handler,
+              controller,
+            ]),
           });
         }
       }
@@ -98,6 +109,18 @@ export function assertControllerRoutesHaveScopes(routes: readonly ControllerRout
   if (unprotectedStaff.length)
     throw new Error(
       `Every STAFF route requires @RequirePermission or @StaffPermissionOptOut('staff_auth_route'):\n${unprotectedStaff.map((route) => `${route.controller}.${route.method} (${route.path})`).join('\n')}`,
+    );
+  const unprotectedPlatform = routes.filter(
+    (route) =>
+      route.scope === RouteScope.PLATFORM &&
+      (!route.platformPermissionProtected ||
+        (route.requiredPermission !== 'store.create_suspend' &&
+          !route.requiredPermission?.startsWith('platform.'))),
+  );
+  if (unprotectedPlatform.length)
+    throw new Error(
+      `Every PLATFORM route requires @RequirePermission with store.create_suspend or a platform.* permission:
+${unprotectedPlatform.map((route) => `${route.controller}.${route.method} (${route.path})`).join('\n')}`,
     );
   const missing = routes.filter((route) => route.scope === undefined);
   if (missing.length === 0) return;

@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { generateStoreKey } from '../../src/modules/stores/store-key.js';
-import { StoreResolverService } from '../../src/modules/stores/store-resolver.service.js';
 import { PrismaService } from '../../src/infra/database/prisma.service.js';
 import { closeTestApp, createTestApp } from '../support/create-test-app.js';
 import { TestSupportModule } from '../support/test-support.module.js';
@@ -173,7 +172,7 @@ describe('store key resolution', () => {
     });
   });
 
-  it('keeps cached keys usable until invalidated, then rejects the revoked key', async () => {
+  it('rejects a revoked key on the next lookup', async () => {
     await withStores(1, async (stores) => {
       const store = stores[0];
       if (!store) throw new Error('Expected a test store fixture.');
@@ -183,8 +182,6 @@ describe('store key resolution', () => {
         data: { revokedAt: new Date() },
       });
 
-      await request(app.getHttpServer()).get('/v1/store').set('X-Store-Key', store.key).expect(200);
-      app.get(StoreResolverService).invalidateStore(store.id);
       const response = await request(app.getHttpServer())
         .get('/v1/store')
         .set('X-Store-Key', store.key)

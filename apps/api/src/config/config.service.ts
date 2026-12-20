@@ -29,12 +29,19 @@ export class AppConfigService {
         'STAFF_AUTH_RATE_LIMIT_TTL_SECONDS',
         { infer: true },
       ),
+      PLATFORM_READ_RATE_LIMIT_MAX: this.config.getOrThrow('PLATFORM_READ_RATE_LIMIT_MAX', {
+        infer: true,
+      }),
+      PLATFORM_WRITE_RATE_LIMIT_MAX: this.config.getOrThrow('PLATFORM_WRITE_RATE_LIMIT_MAX', {
+        infer: true,
+      }),
+      PLATFORM_RATE_LIMIT_TTL_SECONDS: this.config.getOrThrow('PLATFORM_RATE_LIMIT_TTL_SECONDS', {
+        infer: true,
+      }),
       STAFF_LOGIN_MAX_FAILED_ATTEMPTS: this.config.getOrThrow('STAFF_LOGIN_MAX_FAILED_ATTEMPTS', {
         infer: true,
       }),
       STAFF_LOGIN_LOCK_MINUTES: this.config.getOrThrow('STAFF_LOGIN_LOCK_MINUTES', { infer: true }),
-      STORE_CACHE_TTL_SECONDS: this.config.get('STORE_CACHE_TTL_SECONDS', { infer: true }),
-      STORE_CACHE_MAX_ENTRIES: this.config.get('STORE_CACHE_MAX_ENTRIES', { infer: true }),
       API_PORT: this.config.getOrThrow('API_PORT', { infer: true }),
       API_BASE_URL: this.config.getOrThrow('API_BASE_URL', { infer: true }),
       STOREFRONT_URL: this.config.getOrThrow('STOREFRONT_URL', { infer: true }),
