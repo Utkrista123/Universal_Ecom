@@ -103,6 +103,7 @@ See the [tenant isolation developer guide](TENANCY.md) for the request flow, enf
 - Customer authentication uses bearer headers only, with no cookies. Email verification and password reset are deferred until the email phase.
 - Protected requests perform a store-scoped session and customer lookup every time; session status is not cached so revocation takes effect immediately.
 - Customer password change revokes every other active refresh-token family for that customer and preserves the family used to authenticate the change. The current family remains usable.
+- Family refresh and revocation operations serialize with a PostgreSQL transaction-scoped advisory lock per customer or staff family, acquired before family writes. Logout-all locks the existing families it finds; a login that creates a new family concurrently with logout-all is outside this guarantee.
 - When customer account disabling is implemented, the disable operation must revoke all customer sessions in the same transaction. Re-enabling the account must not make old access or refresh tokens usable; add account disable/enable with session revocation to the backlog.
 - Customer refresh-token families have no absolute lifetime; each successful rotation renews expiry by `REFRESH_TOKEN_TTL_DAYS`. This is a known security and session-policy gap; add a backlog item to decide and implement an absolute family lifetime.
 - Customer isolation tests verify that access and refresh credentials cannot cross store keys, and that customer routes cannot read or modify another store's accounts or sessions.
