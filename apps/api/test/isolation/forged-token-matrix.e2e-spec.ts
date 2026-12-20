@@ -12,6 +12,7 @@ type InvalidVariant =
   | 'wrong signing secret'
   | 'wrong audience'
   | 'expired'
+  | 'expired + wrong signing secret'
   | 'tampered payload'
   | 'missing required claim'
   | 'unknown claim'
@@ -33,6 +34,7 @@ const TOKEN_CASES: Array<{ audience: Audience; variant: InvalidVariant; code: st
       ['wrong signing secret', 'INVALID_ACCESS_TOKEN'],
       ['wrong audience', 'INVALID_ACCESS_TOKEN'],
       ['expired', 'ACCESS_TOKEN_EXPIRED'],
+      ['expired + wrong signing secret', 'INVALID_ACCESS_TOKEN'],
       ['tampered payload', 'INVALID_ACCESS_TOKEN'],
       ['missing required claim', 'INVALID_ACCESS_TOKEN'],
       ['unknown claim', 'INVALID_ACCESS_TOKEN'],
@@ -359,6 +361,10 @@ describe('forged and malformed access tokens', () => {
         payload.iat = now - 120;
         payload.exp = now - 60;
         return signPayload(audience, payload);
+      case 'expired + wrong signing secret':
+        payload.iat = now - 120;
+        payload.exp = now - 60;
+        return signPayload(audience, payload, {}, `${secret}-wrong-${randomUUID()}`);
       case 'tampered payload': {
         const [header, encodedPayload, signature] = original.split('.');
         if (!header || !encodedPayload || !signature) throw new Error('Expected a three-part JWT.');
