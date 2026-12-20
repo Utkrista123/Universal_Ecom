@@ -13,11 +13,14 @@ Each patch starts with a one-line `Description:`. `run-mutations.sh` applies one
 - `09-request-body-logged.patch` — Request serializer logs the unredacted JSON body.
 - `10-authorization-redaction-disabled.patch` — Request logger stops redacting the Authorization header.
 - `11-combined-customer-store-isolation.patch` — Customer guard equality and CustomerSession read scoping are both removed.
+- `12-cross-store-three-layer-bypass.patch` — Customer guard equality and both scoped customer reads are removed.
 
-Expected failing tests:
+Mutation expectations:
 
 - Patch 02: `customer session tenant scope adds store ID to CustomerSession unique reads`.
-- Patch 11: `customer token confusion e2e rejects a store A token with store B key`.
+- Patch 11: expected to survive because the later `Customer.findUnique` remains store-scoped; test `customer token confusion e2e rejects a store A token with store B key` must pass. Any unexpected red result is a mismatch.
+- Patch 12: `customer token confusion e2e rejects a store A token with store B key`.
+- Patch 02’s store-ID injection is also covered across tenant-owned models, including unique reads, by `apps/api/test/isolation/isolation-harness-mutants.e2e-spec.ts` (`noReadFilter` fault).
 
 Additional candidates, outside the eight above:
 

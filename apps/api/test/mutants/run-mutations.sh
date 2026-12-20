@@ -71,7 +71,9 @@ record_result() {
   summary_expected+=("${expected//,/; }")
   summary_observed+=("${observed//$'\n'/; }")
   summary_result+=("$result")
-  if [[ "$result" != 'DETECTED' ]]; then mismatch_count=$((mismatch_count + 1)); fi
+  if [[ "$result" != 'DETECTED' && "$result" != 'EXPECTED_SURVIVE' ]]; then
+    mismatch_count=$((mismatch_count + 1))
+  fi
 }
 
 restore_and_test() {
@@ -83,8 +85,9 @@ restore_and_test() {
 
 run_mutant() {
   local id="$1" patch="$2" file="$3" pattern="$4" expected_list="$5"
+  local expectation="${6:-DETECTED}" reason="${7:-}"
   local patch_path="$patch_dir/$patch" result_file output_file report_file
-  local mutation_status expected observed report_kind runtime result started
+  local mutation_status expected observed passed report_kind runtime result started expected_label
   started=$SECONDS
   active_id="$id"
   active_file="$file"
@@ -125,27 +128,44 @@ run_mutant() {
   if [[ ! -s "$result_file" ]]; then
     report_kind='CRASH'
     observed='<no Vitest JSON report>'
+    passed=''
   elif ! node --input-type=module - "$result_file" >"$report_file" <<'NODE'
 import fs from 'node:fs';
 const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const failures = (report.testResults ?? []).flatMap((suite) =>
   (suite.assertionResults ?? []).filter((test) => test.status === 'failed').map((test) => test.fullName),
 );
+const passed = (report.testResults ?? []).flatMap((suite) =>
+  (suite.assertionResults ?? []).filter((test) => test.status === 'passed').map((test) => test.fullName),
+);
 const crash = report.numRuntimeErrorTestSuites > 0 || (report.testResults ?? []).some((suite) =>
   suite.status === 'failed' && !(suite.assertionResults ?? []).some((test) => test.status === 'failed'),
 );
-process.stdout.write(`${crash ? 'CRASH' : 'ASSERTIONS'}\n${failures.sort().join('\n')}`);
+process.stdout.write(JSON.stringify({ kind: crash ? 'CRASH' : 'ASSERTIONS', failures: failures.sort(), passed: passed.sort() }));
 NODE
   then
     report_kind='CRASH'
     observed='<invalid Vitest JSON report>'
+    passed=''
   else
-    report_kind="$(head -n 1 "$report_file")"
-    observed="$(tail -n +2 "$report_file")"
+    report_kind="$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).kind)' "$report_file")"
+    observed="$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).failures.join("\n"))' "$report_file")"
+    passed="$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).passed.join("\n"))' "$report_file")"
   fi
 
   expected="$(printf '%s' "$expected_list" | tr ',' '\n' | sed '/^$/d' | sort)"
-  if [[ "$report_kind" == 'CRASH' ]]; then
+  expected_label="${expected_list//,/; }"
+  if [[ "$expectation" == 'EXPECTED_SURVIVE' ]]; then
+    expected_label="expected to survive: $reason; target: $expected_label"
+    if [[ "$report_kind" == 'CRASH' ]]; then
+      result='CRASH'
+    elif [[ "$mutation_status" -eq 0 && -z "$observed" && "$passed" == "$expected" ]]; then
+      result='EXPECTED_SURVIVE'
+      observed='<no assertion failures; target passed>'
+    else
+      result='UNEXPECTED_CHANGE'
+    fi
+  elif [[ "$report_kind" == 'CRASH' ]]; then
     result='CRASH'
   elif [[ "$mutation_status" -ne 0 && "$observed" == "$expected" ]]; then
     result='DETECTED'
@@ -158,7 +178,7 @@ NODE
   if ! restore_and_test "$patch_path" "$file" "$pattern"; then result='RESTORE_FAIL'; fi
   runtime=$((SECONDS - started))
   printf '%s: %s (runtime %ss)\n' "$id" "$result" "$runtime"
-  record_result "$patch" "$expected_list" "${observed:-<none>}" "$result"
+  record_result "$patch" "$expected_label" "${observed:-<none>}" "$result"
   rm -f "$result_file" "$output_file" "$report_file"
   active_id=''
 }
@@ -179,7 +199,8 @@ run_mutant reuse-family-revocation 07-reuse-family-revocation.patch test/auth/re
 run_mutant family-lock-skipped 08-family-lock-skipped.patch test/auth/refresh-family-race.e2e-spec.ts 'cannot insert a live session after family logout|logout-all revokes a family|reuse detection revokes the family|password change revokes another family' 'refresh family revocation race customer refresh cannot insert a live session after family logout,refresh family revocation race staff refresh cannot insert a live session after family logout,refresh family revocation race logout-all revokes a family whose replacement refresh is in flight,refresh family revocation race reuse detection revokes the family while the newest token is rotating,refresh family revocation race password change revokes another family whose replacement refresh is in flight'
 run_mutant request-body-logged 09-request-body-logged.patch test/auth/auth-log-secrets-stage4.e2e-spec.ts 'captures logs, redacts request and response secrets' 'Stage 4 auth log secret redaction over HTTP captures logs, redacts request and response secrets, and records the actual path'
 run_mutant authorization-redaction-disabled 10-authorization-redaction-disabled.patch test/auth/auth-log-secrets-stage4.e2e-spec.ts 'captures logs, redacts request and response secrets' 'Stage 4 auth log secret redaction over HTTP captures logs, redacts request and response secrets, and records the actual path'
-run_mutant combined-customer-store-isolation 11-combined-customer-store-isolation.patch test/auth/customer-token-confusion.e2e-spec.ts 'rejects a store A token with store B key' 'customer token confusion e2e rejects a store A token with store B key'
+run_mutant combined-customer-store-isolation 11-combined-customer-store-isolation.patch test/auth/customer-token-confusion.e2e-spec.ts 'rejects a store A token with store B key' 'customer token confusion e2e rejects a store A token with store B key' EXPECTED_SURVIVE 'the guard and session-filter layers are removed, but customer.findUnique remains store-scoped'
+run_mutant all-three-customer-store-layers 12-cross-store-three-layer-bypass.patch test/auth/customer-token-confusion.e2e-spec.ts 'rejects a store A token with store B key' 'customer token confusion e2e rejects a store A token with store B key'
 
 echo
 echo '| Patch | Expected | Observed | Result |'
