@@ -84,6 +84,17 @@ function errorCode(result: HttpResult): unknown {
   return (result.body.error as { code?: unknown } | undefined)?.code;
 }
 
+function dumpRaceEvidence(label: string, rows: unknown, responses: HttpResult[]): void {
+  console.error('refresh concurrency invariant failed', {
+    label,
+    familyRows: rows,
+    responses: responses.map((response) => ({
+      status: response.status,
+      code: errorCode(response) ?? null,
+    })),
+  });
+}
+
 describe('Stage 3 refresh concurrency over real HTTP', () => {
   vi.setConfig({ testTimeout: 180_000 });
   let app: NestExpressApplication;
@@ -249,6 +260,13 @@ describe('Stage 3 refresh concurrency over real HTTP', () => {
       );
       peaks.push(peakInFlight);
       const winners = results.filter((result) => result.status === 200);
+      if (winners.length !== 1) {
+        const rows = await prisma.customerSession.findMany({
+          where: { customerId: principal.id },
+          select: { familyId: true, createdAt: true, usedAt: true, revokedAt: true },
+        });
+        dumpRaceEvidence('same token must have exactly one winner', rows, results);
+      }
       expect(winners).toHaveLength(1);
       for (const result of results.filter((item) => item.status !== 200))
         expectGenericInvalid(result);
@@ -289,6 +307,13 @@ describe('Stage 3 refresh concurrency over real HTTP', () => {
         ),
       );
       peaks.push(peakInFlight);
+      if (results.some((result) => result.status !== 200)) {
+        const rows = await prisma.customerSession.findMany({
+          where: { customerId: principal.id },
+          select: { familyId: true, createdAt: true, usedAt: true, revokedAt: true },
+        });
+        dumpRaceEvidence('different tokens must all rotate', rows, results);
+      }
       expect(results.map((result) => result.status)).toEqual(Array(N).fill(200));
       for (const result of results)
         expect(result.body.customer).toMatchObject({ id: principal.id });
@@ -330,9 +355,15 @@ describe('Stage 3 refresh concurrency over real HTTP', () => {
       for (const refresh of refreshes) if (refresh.status !== 200) expectGenericInvalid(refresh);
       const sessions = await prisma.customerSession.findMany({
         where: { customerId: principal.id },
-        select: { familyId: true, revokedAt: true },
+        select: { familyId: true, createdAt: true, usedAt: true, revokedAt: true },
       });
       const familyIds = [...new Set(sessions.map((session) => session.familyId))];
+      if (familyIds.length !== 1 || sessions.some((session) => session.revokedAt === null))
+        dumpRaceEvidence(
+          'logout and refresh must leave no active family session',
+          sessions,
+          results,
+        );
       expect(familyIds).toHaveLength(1);
       expect(sessions.every((session) => session.revokedAt !== null)).toBe(true);
       for (const refresh of refreshes.filter((result) => result.status === 200)) {
@@ -389,7 +420,7 @@ describe('Stage 3 refresh concurrency over real HTTP', () => {
       for (const result of refreshed) if (result.status !== 200) expectGenericInvalid(result);
       const sessions = await prisma.customerSession.findMany({
         where: { customerId: principal.id },
-        select: { familyId: true, revokedAt: true },
+        select: { familyId: true, createdAt: true, usedAt: true, revokedAt: true },
       });
       const currentSession = await prisma.customerSession.findUniqueOrThrow({
         where: {
@@ -398,6 +429,16 @@ describe('Stage 3 refresh concurrency over real HTTP', () => {
         select: { familyId: true },
       });
       const current = currentSession;
+      if (
+        sessions.some(
+          (session) => session.familyId !== current.familyId && session.revokedAt === null,
+        )
+      )
+        dumpRaceEvidence(
+          'password change and refresh must leave no active non-current family',
+          sessions,
+          results,
+        );
       expect(
         sessions.filter(
           (session) => session.familyId !== current.familyId && session.revokedAt === null,
