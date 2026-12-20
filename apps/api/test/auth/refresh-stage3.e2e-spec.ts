@@ -309,7 +309,7 @@ describe('Stage 3 refresh behavior over HTTP', () => {
     expectInvalidRefresh(await staffRefresh(principal.refreshToken));
   });
 
-  it('staff refresh rejects a deleted user token with the generic invalid response', async () => {
+  it('staff refresh rejects the token after sessions and user are deleted', async () => {
     const target = await store();
     const principal = await staffPrincipal(target);
     await prisma.staffSession.deleteMany({ where: { userId: principal.userId } });
