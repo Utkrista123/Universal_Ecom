@@ -2,13 +2,29 @@
 set -Eeuo pipefail
 
 skip_baseline=false
-for argument in "$@"; do
+only_mutant=''
+while (($# > 0)); do
+  argument="$1"
+  shift
   case "$argument" in
     --skip-baseline) skip_baseline=true ;;
-    -h|--help) echo 'Usage: test/mutants/run-mutations.sh [--skip-baseline]'; exit 0 ;;
+    --only)
+      if (($# == 0)); then echo 'Missing mutant number after --only.' >&2; exit 2; fi
+      only_mutant="$1"
+      shift
+      ;;
+    --only=*) only_mutant="${argument#--only=}" ;;
+    -h|--help) echo 'Usage: test/mutants/run-mutations.sh [--skip-baseline] [--only NUMBER]'; exit 0 ;;
     *) echo "Unknown argument: $argument" >&2; exit 2 ;;
   esac
 done
+if [[ -n "$only_mutant" ]]; then
+  if [[ ! "$only_mutant" =~ ^[0-9]{1,2}$ ]] || ((10#$only_mutant < 1 || 10#$only_mutant > 12)); then
+    echo 'Mutant number must be between 1 and 12.' >&2
+    exit 2
+  fi
+  printf -v only_mutant '%02d' "$((10#$only_mutant))"
+fi
 
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root/apps/api"
@@ -73,12 +89,16 @@ assert_green() {
 record_result() {
   local patch="$1" expected="$2" observed="$3" result="$4"
   summary_patch+=("$patch")
-  summary_expected+=("${expected//,/; }")
+  summary_expected+=("${expected//$'\n'/; }")
   summary_observed+=("${observed//$'\n'/; }")
   summary_result+=("$result")
   if [[ "$result" != 'DETECTED' && "$result" != 'EXPECTED_SURVIVE' ]]; then
     mismatch_count=$((mismatch_count + 1))
   fi
+}
+
+normalize_test_names() {
+  printf '%s\n' "$1" | sed -E "s/'//g; s/[[:space:]]+/ /g; s/^ //; s/ $//" | sed '/^$/d' | sort
 }
 
 restore_and_test() {
@@ -93,6 +113,7 @@ run_mutant() {
   local expectation="${6:-DETECTED}" reason="${7:-}"
   local patch_path="$patch_dir/$patch" result_file output_file report_file
   local mutation_status expected observed passed report_kind runtime result started expected_label
+  if [[ -n "$only_mutant" && "${patch:0:2}" != "$only_mutant" ]]; then return 0; fi
   started=$SECONDS
   active_id="$id"
   active_file="$file"
@@ -158,8 +179,10 @@ NODE
     passed="$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).passed.join("\n"))' "$report_file")"
   fi
 
-  expected="$(printf '%s' "$expected_list" | tr ',' '\n' | sed '/^$/d' | sort)"
-  expected_label="${expected_list//,/; }"
+  expected="$(normalize_test_names "$expected_list")"
+  observed="$(normalize_test_names "$observed")"
+  passed="$(normalize_test_names "$passed")"
+  expected_label="${expected_list//$'\n'/; }"
   if [[ "$expectation" == 'EXPECTED_SURVIVE' ]]; then
     expected_label="expected to survive: $reason; target: $expected_label"
     if [[ "$report_kind" == 'CRASH' ]]; then
@@ -199,9 +222,9 @@ run_mutant customer-session-read-filter 02-customer-session-read-filter.patch te
 run_mutant customer-session-revocation 03-customer-session-revocation.patch test/auth/live-state-stage3.e2e-spec.ts 'customer guard rejects a revoked session' 'Stage 3 live authentication state over HTTP customer guard rejects a revoked session after the token first works'
 run_mutant staff-live-role 04-staff-live-role.patch test/auth/live-state-stage3.e2e-spec.ts 'permission guard applies OWNER to STAFF downgrade' 'Stage 3 live authentication state over HTTP permission guard applies OWNER to STAFF downgrade on the next request'
 run_mutant platform-live-flag 05-platform-live-flag.patch test/auth/live-state-stage3.e2e-spec.ts 'platform guard returns forbidden after platform demotion' 'Stage 3 live authentication state over HTTP platform guard returns forbidden after platform demotion without membership'
-run_mutant wrong-audience 06-wrong-audience.patch test/isolation/forged-token-matrix.e2e-spec.ts 'wrong audience' 'forged and malformed access tokens customer | wrong audience | customer route,forged and malformed access tokens staff | wrong audience | staff route,forged and malformed access tokens staff | wrong audience | platform route'
-run_mutant reuse-family-revocation 07-reuse-family-revocation.patch test/auth/refresh-stage3.e2e-spec.ts 'reuse after grace revokes refresh and access in the family' 'Stage 3 refresh behavior over HTTP customer reuse after grace revokes refresh and access in the family,Stage 3 refresh behavior over HTTP staff reuse after grace revokes refresh and access in the family'
-run_mutant family-lock-skipped 08-family-lock-skipped.patch test/auth/refresh-family-race.e2e-spec.ts 'cannot insert a live session after family logout|logout-all revokes a family|reuse detection revokes the family|password change revokes another family' 'refresh family revocation race customer refresh cannot insert a live session after family logout,refresh family revocation race staff refresh cannot insert a live session after family logout,refresh family revocation race logout-all revokes a family whose replacement refresh is in flight,refresh family revocation race reuse detection revokes the family while the newest token is rotating,refresh family revocation race password change revokes another family whose replacement refresh is in flight'
+run_mutant wrong-audience 06-wrong-audience.patch test/isolation/forged-token-matrix.e2e-spec.ts 'wrong audience' $'forged and malformed access tokens customer | wrong audience | customer route\nforged and malformed access tokens staff | wrong audience | staff route\nforged and malformed access tokens staff | wrong audience | platform route'
+run_mutant reuse-family-revocation 07-reuse-family-revocation.patch test/auth/refresh-stage3.e2e-spec.ts 'reuse after grace revokes refresh and access in the family' $'Stage 3 refresh behavior over HTTP customer reuse after grace revokes refresh and access in the family\nStage 3 refresh behavior over HTTP staff reuse after grace revokes refresh and access in the family'
+run_mutant family-lock-skipped 08-family-lock-skipped.patch test/auth/refresh-family-race.e2e-spec.ts 'cannot insert a live session after family logout|logout-all revokes a family|reuse detection revokes the family|password change revokes another family' $'refresh family revocation race customer refresh cannot insert a live session after family logout\nrefresh family revocation race staff refresh cannot insert a live session after family logout\nrefresh family revocation race logout-all revokes a family whose replacement refresh is in flight\nrefresh family revocation race reuse detection revokes the family while the newest token is rotating\nrefresh family revocation race password change revokes another family whose replacement refresh is in flight'
 run_mutant request-body-logged 09-request-body-logged.patch test/auth/auth-log-secrets-stage4.e2e-spec.ts 'captures logs, redacts request and response secrets' 'Stage 4 auth log secret redaction over HTTP captures logs, redacts request and response secrets, and records the actual path'
 run_mutant authorization-redaction-disabled 10-authorization-redaction-disabled.patch test/auth/auth-log-secrets-stage4.e2e-spec.ts 'captures logs, redacts request and response secrets' 'Stage 4 auth log secret redaction over HTTP captures logs, redacts request and response secrets, and records the actual path'
 run_mutant combined-customer-store-isolation 11-combined-customer-store-isolation.patch test/auth/customer-token-confusion.e2e-spec.ts 'rejects a store A token with store B key' 'customer token confusion e2e rejects a store A token with store B key' EXPECTED_SURVIVE 'the guard and session-filter layers are removed, but customer.findUnique remains store-scoped'
