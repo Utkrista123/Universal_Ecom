@@ -10,8 +10,8 @@ export function scrubCredentialText(value: string): string {
 }
 
 export type ScrubbedLogError =
-  | { name: string; message: string; stack?: string }
-  | { name: string; prismaCode: string | null; model: string | null };
+  | { name: string; type: string; message: string; stack?: string }
+  | { name: string; type: string; prismaCode: string | null; model: string | null };
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
@@ -33,6 +33,7 @@ export function scrubErrorForLog(error: unknown): ScrubbedLogError {
     const model = meta?.modelName ?? meta?.model;
     return {
       name,
+      type: name,
       prismaCode: typeof errorRecord?.code === 'string' ? errorRecord.code : null,
       model: typeof model === 'string' ? model : null,
     };
@@ -41,12 +42,13 @@ export function scrubErrorForLog(error: unknown): ScrubbedLogError {
   if (error instanceof Error) {
     return {
       name: scrubCredentialText(error.name),
+      type: error.name,
       message: scrubCredentialText(error.message),
       ...(error.stack === undefined ? {} : { stack: scrubCredentialText(error.stack) }),
     };
   }
 
-  return { name: 'Error', message: scrubCredentialText(String(error)) };
+  return { name: 'Error', type: 'Error', message: scrubCredentialText(String(error)) };
 }
 
 export function formatErrorForLog(error: unknown): string {

@@ -225,6 +225,9 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
         .filter(Boolean)
         .map((line) => JSON.parse(line) as CapturedLog);
       const completedLogs = allLogs.filter((log) => log.msg === 'request completed');
+      const exceptionEndLog = allLogs.find(
+        (log) => log.msg === 'request errored' && requestId(log) === exceptionErrorId,
+      );
       const requiredIds = [
         registerId,
         loginId,
@@ -243,17 +246,23 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
         exceptionErrorId,
       ];
       const requestLogs = new Map(completedLogs.map((log) => [requestId(log), log] as const));
-      for (const id of requiredIds) expect(requestLogs.has(id)).toBe(true);
+      for (const id of requiredIds) {
+        const hasRequestEndLog =
+          requestLogs.has(id) || (id === exceptionErrorId && exceptionEndLog !== undefined);
+        expect(hasRequestEndLog, `no request-end log for ${id}`).toBe(true);
+      }
       expect(requestLogs.get(failedLoginId)?.res?.statusCode).toBe(401);
       expect(requestLogs.get(changePasswordErrorId)?.res?.statusCode).toBe(401);
       expect(requestLogs.get(staffFailedLoginId)?.res?.statusCode).toBe(401);
       expect(requestLogs.get(customerRefreshErrorId)?.res?.statusCode).toBe(401);
       expect(requestLogs.get(staffRefreshErrorId)?.res?.statusCode).toBe(401);
       expect(requestLogs.get(validationErrorId)?.res?.statusCode).toBe(400);
-      expect(requestLogs.get(exceptionErrorId)?.res?.statusCode).toBe(500);
+      const exceptionRequestEndLog = requestLogs.get(exceptionErrorId) ?? exceptionEndLog;
+      expect(exceptionRequestEndLog?.res?.statusCode).toBe(500);
       const exceptionLog = allLogs.find((log) => log.msg === 'Unhandled request error');
       expect(exceptionLog).toBeDefined();
       expect(JSON.stringify(exceptionLog)).toContain(exceptionErrorId);
+      expect((exceptionLog?.err as { type?: string } | undefined)?.type).toBe('Error');
 
       const loginLog = requestLogs.get(loginId);
       expect(loginLog?.req?.url).toBe('/v1/customer/auth/login');
