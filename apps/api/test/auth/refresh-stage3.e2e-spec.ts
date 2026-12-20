@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { PrismaService } from '../../src/infra/database/prisma.service.js';
 import { hashRefreshToken } from '../../src/common/auth/refresh-token.js';
 import { PasswordService } from '../../src/common/auth/password.service.js';
+import { StaffSessionService } from '../../src/common/auth/staff-session.service.js';
 import {
   cleanupAuthStores,
   createAuthStoreFixture,
@@ -26,33 +27,32 @@ describe('Stage 3 refresh behavior over HTTP', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
   let passwords: PasswordService;
+  let staffSessions: StaffSessionService;
   let close: (() => Promise<void>) | undefined;
-  let priorStaffThrottle: string | undefined;
   const stores: AuthStoreFixture[] = [];
   const users = new Set<string>();
 
-  beforeAll(async () => {
-    priorStaffThrottle = process.env.STAFF_AUTH_RATE_LIMIT_MAX;
-    process.env.STAFF_AUTH_RATE_LIMIT_MAX = '1000';
+  beforeEach(async () => {
     const started = await startAuthTestApplication();
     app = started.app;
     prisma = started.prisma;
     passwords = app.get(PasswordService);
+    staffSessions = app.get(StaffSessionService);
     close = started.close;
   });
   afterEach(async () => {
-    if (users.size) {
-      await prisma.staffSession.deleteMany({ where: { userId: { in: [...users] } } });
-      await prisma.membership.deleteMany({ where: { userId: { in: [...users] } } });
-      await prisma.user.deleteMany({ where: { id: { in: [...users] } } });
+    try {
+      if (users.size) {
+        await prisma.staffSession.deleteMany({ where: { userId: { in: [...users] } } });
+        await prisma.membership.deleteMany({ where: { userId: { in: [...users] } } });
+        await prisma.user.deleteMany({ where: { id: { in: [...users] } } });
+      }
+      users.clear();
+      await cleanupAuthStores(prisma, stores.splice(0));
+    } finally {
+      await close?.();
+      close = undefined;
     }
-    users.clear();
-    await cleanupAuthStores(prisma, stores.splice(0));
-  });
-  afterAll(async () => {
-    await close?.();
-    if (priorStaffThrottle === undefined) delete process.env.STAFF_AUTH_RATE_LIMIT_MAX;
-    else process.env.STAFF_AUTH_RATE_LIMIT_MAX = priorStaffThrottle;
   });
 
   async function store(): Promise<AuthStoreFixture> {
@@ -80,17 +80,10 @@ describe('Stage 3 refresh behavior over HTTP', () => {
       await prisma.membership.create({
         data: { userId: user.id, storeId: target.id, role: 'OWNER' },
       });
-    const response = await request(app.getHttpServer())
-      .post('/v1/staff/auth/login')
-      .send({ email, password: STRONG_PASSWORD })
-      .expect(200);
+    const pair = await staffSessions.create(user.id, target.id);
     return {
       userId: user.id,
-      ...(response.body as {
-        accessToken: string;
-        refreshToken: string;
-        activeStoreId: string | null;
-      }),
+      ...pair,
     };
   }
 
@@ -130,6 +123,8 @@ describe('Stage 3 refresh behavior over HTTP', () => {
     const target = await store();
     const original = await registerCustomer(app, target, { email: uniqueEmail() }).expect(201);
     const newest = await customerRefresh(target, original.body.refreshToken).expect(200);
+    const latest = await customerRefresh(target, newest.body.refreshToken).expect(200);
+    await meRequest(app, target, latest.body.accessToken).expect(200);
     const pepper = process.env.REFRESH_TOKEN_PEPPER;
     if (!pepper) throw new Error('Test refresh-token pepper was not configured.');
     await prisma.customerSession.update({
@@ -137,8 +132,8 @@ describe('Stage 3 refresh behavior over HTTP', () => {
       data: { usedAt: new Date(Date.now() - 11_000) },
     });
     expectInvalidRefresh(await customerRefresh(target, original.body.refreshToken));
-    expectInvalidRefresh(await customerRefresh(target, newest.body.refreshToken));
-    const access = await meRequest(app, target, newest.body.accessToken);
+    expectInvalidRefresh(await customerRefresh(target, latest.body.refreshToken));
+    const access = await meRequest(app, target, latest.body.accessToken);
     expect(access.status).toBe(401);
     expectSharedError(access.body, INVALID_ACCESS, 'The access token is not valid.');
   });
@@ -237,14 +232,26 @@ describe('Stage 3 refresh behavior over HTTP', () => {
     const target = await store();
     const original = await staffPrincipal(target);
     const newest = await staffRefresh(original.refreshToken).expect(200);
+    const latest = await staffRefresh(newest.body.refreshToken).expect(200);
+    const latestMe = await request(app.getHttpServer())
+      .get('/v1/staff/auth/me')
+      .set('Authorization', `Bearer ${latest.body.accessToken}`)
+      .expect(200);
+    expect(latestMe.body).toMatchObject({ user: { id: original.userId } });
     expectInvalidRefresh(await staffRefresh(original.refreshToken));
-    await staffRefresh(newest.body.refreshToken).expect(200);
+    await staffRefresh(latest.body.refreshToken).expect(200);
   });
 
   it('staff reuse after grace revokes refresh and access in the family', async () => {
     const target = await store();
     const original = await staffPrincipal(target);
     const newest = await staffRefresh(original.refreshToken).expect(200);
+    const latest = await staffRefresh(newest.body.refreshToken).expect(200);
+    const latestMe = await request(app.getHttpServer())
+      .get('/v1/staff/auth/me')
+      .set('Authorization', `Bearer ${latest.body.accessToken}`)
+      .expect(200);
+    expect(latestMe.body).toMatchObject({ user: { id: original.userId } });
     const pepper = process.env.REFRESH_TOKEN_PEPPER;
     if (!pepper) throw new Error('Test refresh-token pepper was not configured.');
     await prisma.staffSession.update({
@@ -252,10 +259,10 @@ describe('Stage 3 refresh behavior over HTTP', () => {
       data: { usedAt: new Date(Date.now() - 11_000) },
     });
     expectInvalidRefresh(await staffRefresh(original.refreshToken));
-    expectInvalidRefresh(await staffRefresh(newest.body.refreshToken));
+    expectInvalidRefresh(await staffRefresh(latest.body.refreshToken));
     const me = await request(app.getHttpServer())
       .get('/v1/staff/auth/me')
-      .set('Authorization', `Bearer ${newest.body.accessToken}`);
+      .set('Authorization', `Bearer ${latest.body.accessToken}`);
     expect(me.status).toBe(401);
     expectSharedError(me.body, INVALID_ACCESS, 'The access token is not valid.');
   });
@@ -294,6 +301,22 @@ describe('Stage 3 refresh behavior over HTTP', () => {
       expectInvalidRefresh(await staffRefresh(supplied));
     },
   );
+
+  it('staff refresh rejects a disabled user with the generic invalid response', async () => {
+    const target = await store();
+    const principal = await staffPrincipal(target);
+    await prisma.user.update({ where: { id: principal.userId }, data: { status: 'DISABLED' } });
+    expectInvalidRefresh(await staffRefresh(principal.refreshToken));
+  });
+
+  it('staff refresh rejects a deleted user token with the generic invalid response', async () => {
+    const target = await store();
+    const principal = await staffPrincipal(target);
+    await prisma.staffSession.deleteMany({ where: { userId: principal.userId } });
+    await prisma.membership.deleteMany({ where: { userId: principal.userId } });
+    await prisma.user.delete({ where: { id: principal.userId } });
+    expectInvalidRefresh(await staffRefresh(principal.refreshToken));
+  });
 
   it('staff refresh after membership removal gives an unscoped replacement and old access fails', async () => {
     const target = await store();
