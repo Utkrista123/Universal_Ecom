@@ -34,7 +34,6 @@ describe('error log credential scrubbing', () => {
     if (!('prismaCode' in safeError)) throw new Error('Expected a Prisma error summary.');
     expect(safeError).toEqual({
       name: 'PrismaClientKnownRequestError',
-      type: 'PrismaClientKnownRequestError',
       prismaCode: 'P2002',
       model: 'Customer',
     });

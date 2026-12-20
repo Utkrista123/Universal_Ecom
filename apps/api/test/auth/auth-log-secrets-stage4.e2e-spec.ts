@@ -262,7 +262,7 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
       const exceptionLog = allLogs.find((log) => log.msg === 'Unhandled request error');
       expect(exceptionLog).toBeDefined();
       expect(JSON.stringify(exceptionLog)).toContain(exceptionErrorId);
-      expect((exceptionLog?.err as { type?: string } | undefined)?.type).toBe('Error');
+      expect((exceptionLog?.err as { name?: string } | undefined)?.name).toBe('Error');
 
       const loginLog = requestLogs.get(loginId);
       expect(loginLog?.req?.url).toBe('/v1/customer/auth/login');
