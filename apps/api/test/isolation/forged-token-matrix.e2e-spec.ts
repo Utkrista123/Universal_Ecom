@@ -7,6 +7,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ROUTE_GROUPS, type Group } from './auth-expectations.js';
 
 type Audience = 'customer' | 'staff';
+type RouteTarget = 'customer' | 'staff' | 'platform';
 type InvalidVariant =
   | 'alg none'
   | 'wrong signing secret'
@@ -17,7 +18,7 @@ type InvalidVariant =
   | 'missing required claim'
   | 'unknown claim'
   | 'nonexistent session id'
-  | 'another customer session id'
+  | 'customer B session id'
   | 'wrong issuer'
   | 'future nbf'
   | 'HS512'
@@ -27,7 +28,12 @@ type InvalidVariant =
   | 'empty Bearer'
   | 'duplicate Authorization headers';
 
-const TOKEN_CASES: Array<{ audience: Audience; variant: InvalidVariant; code: string }> = [
+const TOKEN_CASES: Array<{
+  audience: Audience;
+  route: RouteTarget;
+  variant: InvalidVariant;
+  code: string;
+}> = [
   ...(
     [
       ['alg none', 'INVALID_ACCESS_TOKEN'],
@@ -39,7 +45,7 @@ const TOKEN_CASES: Array<{ audience: Audience; variant: InvalidVariant; code: st
       ['missing required claim', 'INVALID_ACCESS_TOKEN'],
       ['unknown claim', 'INVALID_ACCESS_TOKEN'],
       ['nonexistent session id', 'INVALID_ACCESS_TOKEN'],
-      ['another customer session id', 'INVALID_ACCESS_TOKEN'],
+      ['customer B session id', 'INVALID_ACCESS_TOKEN'],
       ['wrong issuer', 'INVALID_ACCESS_TOKEN'],
       ['future nbf', 'INVALID_ACCESS_TOKEN'],
       ['HS512', 'INVALID_ACCESS_TOKEN'],
@@ -50,8 +56,9 @@ const TOKEN_CASES: Array<{ audience: Audience; variant: InvalidVariant; code: st
       ['duplicate Authorization headers', 'INVALID_ACCESS_TOKEN'],
     ] as const
   ).flatMap(([variant, code]) => [
-    { audience: 'customer' as const, variant, code },
-    { audience: 'staff' as const, variant, code },
+    { audience: 'customer' as const, route: 'customer' as const, variant, code },
+    { audience: 'staff' as const, route: 'staff' as const, variant, code },
+    { audience: 'staff' as const, route: 'platform' as const, variant, code },
   ]),
 ];
 
@@ -127,16 +134,23 @@ describe('forged and malformed access tokens', () => {
   const staffRoute = routeFor('staff-any-store');
   const platformRoute = routeFor('platform');
 
-  it.each(TOKEN_CASES)('$audience | $variant', async ({ audience, variant, code }) => {
-    const token = await makeVariant(audience, variant);
-    const response =
-      variant === 'empty Bearer'
-        ? await sendAudienceRequestWithHeader(audience, 'Bearer')
-        : variant === 'duplicate Authorization headers'
-          ? await sendAudienceRequestWithHeader(audience, [`Bearer ${token}`, `Bearer ${token}`])
-          : await sendAudienceRequest(audience, token);
-    expectRejection(response, code);
-  });
+  it.each(TOKEN_CASES)(
+    '$audience | $variant | $route route',
+    async ({ audience, route, variant, code }) => {
+      const token = await makeVariant(audience, variant);
+      const response =
+        variant === 'empty Bearer'
+          ? await sendAudienceRequestWithHeader(audience, 'Bearer', route)
+          : variant === 'duplicate Authorization headers'
+            ? await sendAudienceRequestWithHeader(
+                audience,
+                [`Bearer ${token}`, `Bearer ${token}`],
+                route,
+              )
+            : await sendAudienceRequest(audience, token, 'Bearer', route);
+      expectRejection(response, code);
+    },
+  );
 
   it.each(['customer' as const, 'staff' as const])(
     '%s | future iat retains the live principal',
@@ -268,15 +282,26 @@ describe('forged and malformed access tokens', () => {
     expectRejection(response, 'INVALID_ACCESS_TOKEN');
   });
 
-  async function sendAudienceRequest(audience: Audience, token: string, scheme = 'Bearer') {
-    const path = audience === 'customer' ? customerRoute : staffRoute;
+  async function sendAudienceRequest(
+    audience: Audience,
+    token: string,
+    scheme = 'Bearer',
+    route: RouteTarget = audience,
+  ) {
+    const path =
+      route === 'customer' ? customerRoute : route === 'platform' ? platformRoute : staffRoute;
     const requestBuilder = request(app.getHttpServer()).get(path);
     if (audience === 'customer') requestBuilder.set('X-Store-Key', fixture.keys.own!);
     return requestBuilder.set('Authorization', `${scheme} ${token}`);
   }
 
-  async function sendAudienceRequestWithHeader(audience: Audience, header: string | string[]) {
-    const path = audience === 'customer' ? customerRoute : staffRoute;
+  async function sendAudienceRequestWithHeader(
+    audience: Audience,
+    header: string | string[],
+    route: RouteTarget = audience,
+  ) {
+    const path =
+      route === 'customer' ? customerRoute : route === 'platform' ? platformRoute : staffRoute;
     const requestBuilder = request(app.getHttpServer()).get(path);
     if (audience === 'customer') requestBuilder.set('X-Store-Key', fixture.keys.own!);
     if (Array.isArray(header))
@@ -380,7 +405,7 @@ describe('forged and malformed access tokens', () => {
       case 'nonexistent session id':
         payload.sid = randomUUID();
         return signPayload(audience, payload);
-      case 'another customer session id':
+      case 'customer B session id':
         payload.sid = decodeToken(fixture.tokens.customerB!).sid;
         return signPayload(audience, payload);
       case 'wrong issuer':
