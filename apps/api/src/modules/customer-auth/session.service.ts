@@ -97,6 +97,7 @@ export class SessionService {
       const now = new Date();
       const current = await tx.customerSession.findUnique({ where: { id: session.id } });
       const currentCustomer = await tx.customer.findUnique({ where: { id: session.customerId } });
+      // The initial read predates the family lock and may be stale after logout completes.
       if (
         !current ||
         !currentCustomer ||

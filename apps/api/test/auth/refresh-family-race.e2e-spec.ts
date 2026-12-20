@@ -5,6 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { PrismaService } from '../../src/infra/database/prisma.service.js';
 import { StaffSessionService } from '../../src/common/auth/staff-session.service.js';
 import { StaffIdentityRepository } from '../../src/infra/database/staff-identity.repository.js';
+import { TenantDbService } from '../../src/infra/database/tenant-db.service.js';
 import { hashRefreshToken } from '../../src/common/auth/refresh-token.js';
 import {
   cleanupAuthStores,
@@ -294,6 +295,80 @@ describe('refresh family revocation race', () => {
     expect(outcome.logoutResponse.status).toBe(204);
     expect(outcome.rows.every((row) => row.revokedAt !== null)).toBe(true);
     await expectAccessRejected('staff', outcome.refreshResponse.body.accessToken as string);
+  });
+
+  it('customer refresh rejects a session revoked after its initial read', async () => {
+    const principal = await registerCustomer(app, store, { email: uniqueEmail() }).expect(201);
+    const refreshToken = principal.body.refreshToken as string;
+    const tokenHash = hashRefreshToken(refreshToken, process.env.REFRESH_TOKEN_PEPPER!);
+    const session = await prisma.customerSession.findUniqueOrThrow({
+      where: { tokenHash },
+      select: { familyId: true },
+    });
+    const tenantDb = app.get(TenantDbService);
+    const originalTransaction = tenantDb.transaction.bind(tenantDb);
+    let held = false;
+    let signalReadComplete!: () => void;
+    let resumeRefresh!: () => void;
+    const refreshReachedTransaction = new Promise<void>((resolve) => {
+      signalReadComplete = resolve;
+    });
+    const resume = new Promise<void>((resolve) => {
+      resumeRefresh = resolve;
+    });
+    const transactionSpy = vi
+      .spyOn(tenantDb, 'transaction')
+      .mockImplementation(async (callback, options) => {
+        if (!held) {
+          held = true;
+          signalReadComplete();
+          await resume;
+        }
+        return originalTransaction(callback, options);
+      });
+    try {
+      const refreshing = Promise.resolve(
+        request(app.getHttpServer())
+          .post('/v1/customer/auth/refresh')
+          .set('X-Store-Key', store.key)
+          .send({ refreshToken }),
+      );
+      await refreshReachedTransaction;
+      const logout = await request(app.getHttpServer())
+        .post('/v1/customer/auth/logout')
+        .set('X-Store-Key', store.key)
+        .send({ refreshToken });
+      expect(logout.status).toBe(204);
+      resumeRefresh();
+      const response = await refreshing;
+      expect(response.status).toBe(401);
+      expect((response.body.error as { code?: string } | undefined)?.code).toBe(
+        'INVALID_REFRESH_TOKEN',
+      );
+      const rows = await prisma.customerSession.findMany({
+        where: { familyId: session.familyId },
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true, usedAt: true, revokedAt: true },
+      });
+      console.info('logout-before-refresh-write evidence', {
+        logout: logout.status,
+        refresh: response.status,
+        familyRows: rows,
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.revokedAt).not.toBeNull();
+      const access = await request(app.getHttpServer())
+        .get('/v1/customer/me')
+        .set('X-Store-Key', store.key)
+        .set('Authorization', `Bearer ${principal.body.accessToken as string}`);
+      expect(access.status).toBe(401);
+      expect((access.body.error as { code?: string } | undefined)?.code).toBe(
+        'INVALID_ACCESS_TOKEN',
+      );
+    } finally {
+      resumeRefresh();
+      transactionSpy.mockRestore();
+    }
   });
 
   it('logout-all revokes a family whose replacement refresh is in flight', async () => {
