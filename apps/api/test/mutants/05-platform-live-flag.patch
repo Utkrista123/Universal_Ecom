@@ -1,0 +1,12 @@
+Description: Platform guard trusts the token flag instead of the live platform flag.
+--- a/apps/api/src/common/auth/platform-auth.guard.ts
++++ b/apps/api/src/common/auth/platform-auth.guard.ts
+@@ -29,7 +29,7 @@ export class PlatformAuthGuard implements CanActivate {
+     if (scope !== RouteScope.PLATFORM) return true;
+     const request = execution.switchToHttp().getRequest<Request>();
+     const { claims, snapshot } = await verifyLiveStaffRequest(request, this.tokens, this.identity);
+-    if (!snapshot.user.isPlatformAdmin)
++    if (!claims.platform)
+       throw new ForbiddenException('Platform administrator access is required.', {
+         errorCode: 'FORBIDDEN',
+       });

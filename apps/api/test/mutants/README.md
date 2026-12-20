@@ -1,0 +1,19 @@
+# Stage 4 mutation patches
+
+Each patch has a one-line description in its filename comment. `run-mutations.sh` applies one patch at a time, verifies the expected assertion failures, reverses it, and reruns that mutant's target tests. Run only from a clean tree with the approved Stage 4 commits present.
+
+- `01-store-key-revocation.patch` — Store resolver accepts a revoked API key.
+- `02-customer-store-id-equality.patch` — Customer guard accepts a token from a different store.
+- `03-customer-session-revocation.patch` — Customer guard accepts a revoked session.
+- `04-staff-live-role.patch` — Staff guard trusts the token role instead of the live membership role.
+- `05-platform-live-flag.patch` — Platform guard trusts the token flag instead of the live platform flag.
+- `06-wrong-audience.patch` — Access-token verification accepts tokens with the wrong audience.
+- `07-reuse-family-revocation.patch` — Reuse after grace no longer revokes either audience's family.
+- `08-family-lock-skipped.patch` — Customer and staff family locks are skipped in refresh and revoke transactions.
+
+Additional candidates, outside the eight above:
+
+- Skip `usedAt` marking — `customer rotation makes the old refresh token unusable`; `staff rotation makes the old refresh token unusable`.
+- Ignore the grace window — `customer reuse within grace rejects the old token without revoking the family`; `staff reuse within grace rejects the old token without revoking the family`.
+- Remove the staff scope recheck — `staff refresh rechecks membership after the session read`.
+- Remove the post-lock revoked-session recheck — `customer refresh rejects a session revoked after its initial read`.

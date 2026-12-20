@@ -1,0 +1,12 @@
+Description: Customer guard accepts a token from a different store.
+--- a/apps/api/src/common/auth/customer-auth.guard.ts
++++ b/apps/api/src/common/auth/customer-auth.guard.ts
+@@ -68,7 +68,7 @@ export class CustomerAuthGuard implements CanActivate {
+     }
+
+     const store = this.context.requireStore();
+-    if (claims.storeId !== store.id) throw this.invalidToken();
++    if (claims.storeId !== store.id && false) throw this.invalidToken();
+     const session = await this.tenantDb.db.customerSession.findUnique({
+       where: { id: claims.sid },
+     });

@@ -1,0 +1,29 @@
+Description: Customer and staff family locks are skipped in refresh and revoke transactions.
+--- a/apps/api/src/infra/database/tenant-db.service.ts
++++ b/apps/api/src/infra/database/tenant-db.service.ts
+@@ -73,12 +73,7 @@ function createTransactionFacade(client: object): TenantDbTransactionClient {
+       get(_target, property) {
+         if (property === 'lockCustomerSessionFamily') {
+-          // Justification: PostgreSQL advisory transaction locks serialize session-family rotation and revocation.
+-          // This narrow operation avoids exposing raw SQL through the tenant database facade.
+-          return (familyId: string): Promise<void> =>
+-            transaction
+-              .$queryRaw(
+-                Prisma.sql`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${`customer:${familyId}`}, 0))) AS family_lock`,
+-              )
+-              .then(() => undefined);
++          return (_familyId: string): Promise<void> => Promise.resolve();
+         }
+--- a/apps/api/src/infra/database/session-family-lock.ts
++++ b/apps/api/src/infra/database/session-family-lock.ts
+@@ -5,9 +5,9 @@ export function createStaffSessionFamilyLocker(
+-  transaction: Prisma.TransactionClient,
++  _transaction: Prisma.TransactionClient,
+ ): (familyId: string) => Promise<void> {
+-  return async (familyId: string): Promise<void> => {
+-    await transaction.$queryRaw(
+-      Prisma.sql`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${`staff:${familyId}`}, 0))) AS family_lock`,
+-    );
+-  };
++  return (_familyId: string): Promise<void> => Promise.resolve();
+ }

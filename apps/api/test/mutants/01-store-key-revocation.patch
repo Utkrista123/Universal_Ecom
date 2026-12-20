@@ -1,0 +1,11 @@
+Description: Store resolver accepts a revoked API key.
+--- a/apps/api/src/modules/stores/store.repository.ts
++++ b/apps/api/src/modules/stores/store.repository.ts
+@@ -15,7 +15,7 @@ export class StoreResolverRepository {
+   async findByKeyHash(hash: string): Promise<ResolvedStoreKey | null> {
+     const apiKey = await this.prisma.storeApiKey.findFirst({
+-      where: { keyHash: hash, revokedAt: null },
++      where: { keyHash: hash },
+       select: {
+         id: true,
+         lastUsedAt: true,

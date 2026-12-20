@@ -1,0 +1,19 @@
+Description: Reuse after grace no longer revokes either audience's family.
+--- a/apps/api/src/modules/customer-auth/session.service.ts
++++ b/apps/api/src/modules/customer-auth/session.service.ts
+@@ -187,7 +187,7 @@ export class SessionService {
+     if (
+       session.usedAt &&
+-      Date.now() - session.usedAt.getTime() >= REFRESH_REUSE_GRACE_SECONDS * 1000
++      Date.now() - session.usedAt.getTime() > Number.MAX_SAFE_INTEGER
+     ) {
+       await this.db.transaction(async (tx) => {
+--- a/apps/api/src/common/auth/staff-session.service.ts
++++ b/apps/api/src/common/auth/staff-session.service.ts
+@@ -203,7 +203,7 @@ export class StaffSessionService {
+     if (
+       session.usedAt &&
+-      Date.now() - session.usedAt.getTime() >= REFRESH_REUSE_GRACE_SECONDS * 1000
++      Date.now() - session.usedAt.getTime() > Number.MAX_SAFE_INTEGER
+     ) {
+       await this.identity.revokeFamily(session.familyId, new Date());
