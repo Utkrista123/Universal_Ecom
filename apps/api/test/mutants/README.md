@@ -3,7 +3,7 @@
 Each patch starts with a one-line `Description:`. `run-mutations.sh` applies one patch at a time, verifies the expected assertion failures, reverses it, and reruns that mutant's target tests. Run only from a clean tree with the approved Stage 4 commits present.
 
 - `01-store-key-revocation.patch` — Store resolver accepts a revoked API key.
-- `02-customer-store-id-equality.patch` — Customer guard accepts a token from a different store.
+- `02-customer-session-read-filter.patch` — CustomerSession unique reads omit the active store filter.
 - `03-customer-session-revocation.patch` — Customer guard accepts a revoked session.
 - `04-staff-live-role.patch` — Staff guard trusts the token role instead of the live membership role.
 - `05-platform-live-flag.patch` — Platform guard trusts the token flag instead of the live platform flag.
@@ -12,6 +12,12 @@ Each patch starts with a one-line `Description:`. `run-mutations.sh` applies one
 - `08-family-lock-skipped.patch` — Customer and staff family locks are skipped in refresh and revoke transactions.
 - `09-request-body-logged.patch` — Request serializer logs the unredacted JSON body.
 - `10-authorization-redaction-disabled.patch` — Request logger stops redacting the Authorization header.
+- `11-combined-customer-store-isolation.patch` — Customer guard equality and CustomerSession read scoping are both removed.
+
+Expected failing tests:
+
+- Patch 02: `customer session tenant scope adds store ID to CustomerSession unique reads`.
+- Patch 11: `customer token confusion e2e rejects a store A token with store B key`.
 
 Additional candidates, outside the eight above:
 
