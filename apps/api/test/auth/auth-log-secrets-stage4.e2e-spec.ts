@@ -81,6 +81,15 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
       const changePasswordId = `stage4-change-password-${uniqueMarker()}`;
       const staffLoginId = `stage4-staff-login-${uniqueMarker()}`;
       const staffFailedLoginId = `stage4-staff-failed-login-${uniqueMarker()}`;
+      const customerRefreshId = `stage4-customer-refresh-${uniqueMarker()}`;
+      const customerRefreshErrorId = `stage4-customer-refresh-error-${uniqueMarker()}`;
+      const customerLogoutId = `stage4-customer-logout-${uniqueMarker()}`;
+      const validationErrorId = `stage4-validation-error-${uniqueMarker()}`;
+      const staffRefreshId = `stage4-staff-refresh-${uniqueMarker()}`;
+      const staffRefreshErrorId = `stage4-staff-refresh-error-${uniqueMarker()}`;
+      const staffLogoutId = `stage4-staff-logout-${uniqueMarker()}`;
+      const malformedRefreshToken = `stage4-malformed-refresh-${uniqueMarker()}`;
+      const validationSentinel = `stage4-validation-secret-${uniqueMarker()}`;
 
       const registered = await request(app.getHttpServer())
         .post('/v1/customer/auth/register')
@@ -152,11 +161,56 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
         .send({ email: staff.email, password: wrongPassword })
         .expect(401);
 
-      const completedLogs = lines
+      const customerRefresh = await request(app.getHttpServer())
+        .post('/v1/customer/auth/refresh')
+        .set('X-Store-Key', store.key)
+        .set('X-Request-Id', customerRefreshId)
+        .send({ refreshToken })
+        .expect(200);
+      const rotatedCustomerAccessToken = customerRefresh.body.accessToken as string;
+      const rotatedCustomerRefreshToken = customerRefresh.body.refreshToken as string;
+      await request(app.getHttpServer())
+        .post('/v1/customer/auth/refresh')
+        .set('X-Store-Key', store.key)
+        .set('X-Request-Id', customerRefreshErrorId)
+        .send({ refreshToken: malformedRefreshToken })
+        .expect(401);
+      await request(app.getHttpServer())
+        .post('/v1/customer/auth/logout')
+        .set('X-Store-Key', store.key)
+        .set('X-Request-Id', customerLogoutId)
+        .send({ refreshToken: rotatedCustomerRefreshToken })
+        .expect(204);
+      await request(app.getHttpServer())
+        .post('/v1/customer/auth/login')
+        .set('X-Store-Key', store.key)
+        .set('X-Request-Id', validationErrorId)
+        .send({ email, password: initialPassword, unexpectedSecret: validationSentinel })
+        .expect(400);
+
+      const staffRefresh = await request(app.getHttpServer())
+        .post('/v1/staff/auth/refresh')
+        .set('X-Request-Id', staffRefreshId)
+        .send({ refreshToken: staffRefreshToken })
+        .expect(200);
+      const rotatedStaffAccessToken = staffRefresh.body.accessToken as string;
+      const rotatedStaffRefreshToken = staffRefresh.body.refreshToken as string;
+      await request(app.getHttpServer())
+        .post('/v1/staff/auth/refresh')
+        .set('X-Request-Id', staffRefreshErrorId)
+        .send({ refreshToken: malformedRefreshToken })
+        .expect(401);
+      await request(app.getHttpServer())
+        .post('/v1/staff/auth/logout')
+        .set('X-Request-Id', staffLogoutId)
+        .send({ refreshToken: rotatedStaffRefreshToken })
+        .expect(204);
+
+      const allLogs = lines
         .flatMap((chunk) => chunk.split('\n'))
         .filter(Boolean)
-        .map((line) => JSON.parse(line) as CapturedLog)
-        .filter((log) => log.msg === 'request completed');
+        .map((line) => JSON.parse(line) as CapturedLog);
+      const completedLogs = allLogs.filter((log) => log.msg === 'request completed');
       const requiredIds = [
         registerId,
         loginId,
@@ -165,12 +219,22 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
         changePasswordId,
         staffLoginId,
         staffFailedLoginId,
+        customerRefreshId,
+        customerRefreshErrorId,
+        customerLogoutId,
+        validationErrorId,
+        staffRefreshId,
+        staffRefreshErrorId,
+        staffLogoutId,
       ];
       const requestLogs = new Map(completedLogs.map((log) => [requestId(log), log] as const));
       for (const id of requiredIds) expect(requestLogs.has(id)).toBe(true);
       expect(requestLogs.get(failedLoginId)?.res?.statusCode).toBe(401);
       expect(requestLogs.get(changePasswordErrorId)?.res?.statusCode).toBe(401);
       expect(requestLogs.get(staffFailedLoginId)?.res?.statusCode).toBe(401);
+      expect(requestLogs.get(customerRefreshErrorId)?.res?.statusCode).toBe(401);
+      expect(requestLogs.get(staffRefreshErrorId)?.res?.statusCode).toBe(401);
+      expect(requestLogs.get(validationErrorId)?.res?.statusCode).toBe(400);
 
       const loginLog = requestLogs.get(loginId);
       expect(loginLog?.req?.url).toBe('/v1/customer/auth/login');
@@ -204,18 +268,24 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
         wrongPassword,
         staffPassword,
         staff.passwordHash,
+        validationSentinel,
+        malformedRefreshToken,
         cookieSecret,
         'stage4-response-cookie-secret=never-log-this',
         accessToken,
         refreshToken,
         staffAccessToken,
         staffRefreshToken,
+        rotatedCustomerAccessToken,
+        rotatedCustomerRefreshToken,
+        rotatedStaffAccessToken,
+        rotatedStaffRefreshToken,
         authorization,
         databaseCustomer.passwordHash,
         ...sessionRows.map((row) => row.tokenHash),
         ...staffSessionRows.map((row) => row.tokenHash),
       ];
-      const serializedLogs = completedLogs.map((log) => JSON.stringify(log));
+      const serializedLogs = allLogs.map((log) => JSON.stringify(log));
       expect(
         serializedLogs.some((line) => secretValues.some((secret) => line.includes(secret))),
       ).toBe(false);
