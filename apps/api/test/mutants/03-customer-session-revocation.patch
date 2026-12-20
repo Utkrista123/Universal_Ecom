@@ -1,12 +1,9 @@
-Description: Customer guard accepts a revoked session.
+diff --git a/apps/api/src/common/auth/customer-auth.guard.ts b/apps/api/src/common/auth/customer-auth.guard.ts
+index dc81c7d..edada9b 100644
 --- a/apps/api/src/common/auth/customer-auth.guard.ts
 +++ b/apps/api/src/common/auth/customer-auth.guard.ts
-@@ -70,7 +70,7 @@ export class CustomerAuthGuard implements CanActivate {
-     if (claims.storeId !== store.id) throw this.invalidToken();
-     const session = await this.tenantDb.db.customerSession.findUnique({
-       where: { id: claims.sid },
+@@ -66,3 +66,3 @@ export class CustomerAuthGuard implements CanActivate {
      });
 -    if (!session || session.customerId !== claims.sub || session.revokedAt !== null)
 +    if (!session || session.customerId !== claims.sub)
        throw this.invalidToken();
-     const customer = await this.tenantDb.db.customer.findUnique({ where: { id: claims.sub } });

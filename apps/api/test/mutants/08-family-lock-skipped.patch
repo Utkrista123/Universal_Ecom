@@ -1,18 +1,18 @@
-Description: Customer and staff family locks are skipped in refresh and revoke transactions.
---- a/apps/api/src/infra/database/tenant-db.service.ts
-+++ b/apps/api/src/infra/database/tenant-db.service.ts
-@@ -80,7 +80,7 @@ function createTransactionFacade(client: object): TenantDbTransactionClient {
-               .$queryRaw(
--                Prisma.sql`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${`customer:${familyId}`}, 0))) AS family_lock`,
-+                Prisma.sql`SELECT 1`,
-               )
-               .then(() => undefined);
+diff --git a/apps/api/src/infra/database/session-family-lock.ts b/apps/api/src/infra/database/session-family-lock.ts
+index 4e23fb4..5215329 100644
 --- a/apps/api/src/infra/database/session-family-lock.ts
 +++ b/apps/api/src/infra/database/session-family-lock.ts
-@@ -9,7 +9,7 @@ export function createStaffSessionFamilyLocker(
-   return async (familyId: string): Promise<void> => {
+@@ -8,3 +8,3 @@ export function createStaffSessionFamilyLocker(
      await transaction.$queryRaw(
 -      Prisma.sql`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${`staff:${familyId}`}, 0))) AS family_lock`,
-+      Prisma.sql`SELECT 1`,
++      Prisma.sql`SELECT 1 FROM (SELECT 1) AS family_lock`,
      );
-   };
+diff --git a/apps/api/src/infra/database/tenant-db.service.ts b/apps/api/src/infra/database/tenant-db.service.ts
+index 1f5eff1..08e5004 100644
+--- a/apps/api/src/infra/database/tenant-db.service.ts
++++ b/apps/api/src/infra/database/tenant-db.service.ts
+@@ -79,3 +79,3 @@ function createTransactionFacade(client: object): TenantDbTransactionClient {
+               .$queryRaw(
+-                Prisma.sql`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${`customer:${familyId}`}, 0))) AS family_lock`,
++                Prisma.sql`SELECT 1 FROM (SELECT 1) AS family_lock`,
+               )

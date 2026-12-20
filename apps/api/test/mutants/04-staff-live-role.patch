@@ -1,10 +1,9 @@
-Description: Staff guard trusts the token role instead of the live membership role.
+diff --git a/apps/api/src/common/auth/staff-auth.guard.ts b/apps/api/src/common/auth/staff-auth.guard.ts
+index 53b4359..1e26ce2 100644
 --- a/apps/api/src/common/auth/staff-auth.guard.ts
 +++ b/apps/api/src/common/auth/staff-auth.guard.ts
-@@ -115,7 +115,7 @@ export class StaffAuthGuard implements CanActivate {
-         );
+@@ -115,3 +115,3 @@ export class StaffAuthGuard implements CanActivate {
        } else {
 -        role = snapshot.user.memberships[0]?.role ?? null;
 +        role = claims.role;
          if (!role) throw invalidToken();
-       }

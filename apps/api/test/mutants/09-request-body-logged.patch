@@ -1,12 +1,9 @@
-Description: Request serializer logs the unredacted JSON body.
+diff --git a/apps/api/src/common/logging/pino-http-options.ts b/apps/api/src/common/logging/pino-http-options.ts
+index 62d0330..7413acf 100644
 --- a/apps/api/src/common/logging/pino-http-options.ts
 +++ b/apps/api/src/common/logging/pino-http-options.ts
-@@ -30,7 +30,8 @@ export function buildPinoHttpOptions(
-       serializers: {
-         req: (request) => {
-           const { query: _query, ...safeRequest } = stdSerializers.req(request);
--          return { ...safeRequest, url: pathWithoutQuery(request.url) };
-+          return { ...safeRequest, url: pathWithoutQuery(request.url),
-+            body: JSON.stringify((request as IncomingMessage & { body?: unknown }).body) };
-         },
+@@ -37,3 +37,3 @@ export function buildPinoHttpOptions(
+         const { query: _query, ...safeRequest } = stdSerializers.req(request);
+-        return { ...safeRequest, url: pathWithoutQuery(request.url) };
++        return { ...safeRequest, url: pathWithoutQuery(request.url), body: JSON.stringify((request as IncomingMessage & { body?: unknown }).body) };
        },

@@ -1,9 +1,8 @@
-Description: Request logger stops redacting the Authorization header.
+diff --git a/apps/api/src/common/logging/request-redaction.ts b/apps/api/src/common/logging/request-redaction.ts
+index e392b6d..60db6ef 100644
 --- a/apps/api/src/common/logging/request-redaction.ts
 +++ b/apps/api/src/common/logging/request-redaction.ts
-@@ -4,7 +4,6 @@ export const requestLogRedaction = {
+@@ -4,3 +4,2 @@ export const requestLogRedaction = {
    paths: [
 -    'req.headers.authorization',
      'req.headers.cookie',
-     'req.headers["x-store-key"]',
-     'res.headers["set-cookie"]',

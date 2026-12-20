@@ -1,31 +1,23 @@
-Description: Access-token verification accepts tokens with the wrong audience.
+diff --git a/apps/api/src/common/auth/access-token.service.ts b/apps/api/src/common/auth/access-token.service.ts
+index 544c240..64539d0 100644
 --- a/apps/api/src/common/auth/access-token.service.ts
 +++ b/apps/api/src/common/auth/access-token.service.ts
-@@ -10,7 +10,7 @@ const roleSchema = z.enum(['OWNER', 'ADMIN', 'STAFF']);
- const customerClaimsSchema = z
-   .object({
+@@ -14,3 +14,3 @@ const customerClaimsSchema = z
      iss: z.literal(issuer),
 -    aud: z.literal(customerAudience),
 +    aud: z.string(),
      sub: z.string().uuid(),
-@@ -25,7 +25,7 @@ const staffClaimsSchema = z
- const staffClaimsSchema = z
-   .object({
+@@ -27,3 +27,3 @@ const staffClaimsSchema = z
      iss: z.literal(issuer),
 -    aud: z.literal(staffAudience),
 +    aud: z.string(),
      sub: z.string().uuid(),
-@@ -145,7 +145,7 @@ export class AccessTokenService {
-   private async verify(
+@@ -157,3 +157,3 @@ export class AccessTokenService {
      token: string,
 -    audience: string,
 +    _audience: string,
      secret: string,
-   ): Promise<Record<string, unknown>> {
-@@ -156,7 +156,6 @@ export class AccessTokenService {
-       const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), {
-         algorithms: ['HS256'],
+@@ -166,3 +166,2 @@ export class AccessTokenService {
          issuer,
 -        audience,
          clockTolerance: 5,
-         requiredClaims: ['iss', 'aud', 'sub', 'storeId', 'jti', 'iat', 'exp'],

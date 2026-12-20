@@ -16,6 +16,15 @@ if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
   exit 2
 fi
 
+for patch_file in "$patch_dir"/*.patch; do
+  patch_name="${patch_file##*/}"
+  if ! git -C "$repo_root" apply --check "$repo_root/apps/api/$patch_file"; then
+    echo "Refusing to run mutations: patch preflight failed for $patch_name." >&2
+    exit 2
+  fi
+  echo "patch preflight OK: $patch_name"
+done
+
 cleanup() {
   local status=$?
   trap - EXIT INT TERM
