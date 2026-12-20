@@ -2,6 +2,7 @@ import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common'
 import { HealthIndicatorService } from '@nestjs/terminus';
 import { DatabaseProbeService } from '../../infra/database/database-probe.service.js';
 import { requestIdFromHeader } from '../../common/request-id.js';
+import { scrubCredentialText } from '../../common/logging/error-log-scrubber.js';
 
 @Injectable()
 export class DatabaseHealthIndicator {
@@ -21,7 +22,11 @@ export class DatabaseHealthIndicator {
     const database = result.database;
 
     if (database.status === 'down') {
-      this.logger.error(database.message, undefined, `requestId=${requestIdFromHeader(requestId)}`);
+      this.logger.error(
+        scrubCredentialText(database.message),
+        undefined,
+        `requestId=${requestIdFromHeader(requestId)}`,
+      );
       throw new ServiceUnavailableException('Service is not ready.', {
         errorCode: 'SERVICE_UNAVAILABLE',
       });

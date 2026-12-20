@@ -11,6 +11,7 @@ import type { Request, Response } from 'express';
 import { AppConfigService } from '../../config/config.service.js';
 import { isValidRequestId, requestIdFromHeader } from '../request-id.js';
 import type { ValidationDetail } from '../validation/validation-details.js';
+import { scrubErrorForLog } from '../logging/error-log-scrubber.js';
 
 type ErrorCode =
   | 'VALIDATION_ERROR'
@@ -133,7 +134,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
 
     if (!(exception instanceof HttpException) || status >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      this.logger.error({ err: exception, requestId }, 'Unhandled request error');
+      this.logger.error({ err: scrubErrorForLog(exception), requestId }, 'Unhandled request error');
     }
 
     const error: {

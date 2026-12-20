@@ -13,6 +13,7 @@ import {
   uniqueMarker,
   type AuthStoreFixture,
 } from './auth-fixtures.js';
+import { TestSupportModule } from '../support/test-support.module.js';
 import { startAuthTestApplication, type AuthTestApplication } from './auth-e2e-setup.js';
 
 interface CapturedLog {
@@ -43,6 +44,7 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
       },
     }) as DestinationStream;
     running = await startAuthTestApplication({
+      imports: [TestSupportModule],
       loggerDestination: destination,
       beforeInit: (testApp) => {
         testApp.use((_request: Request, response: Response, next: NextFunction) => {
@@ -85,6 +87,7 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
       const customerRefreshErrorId = `stage4-customer-refresh-error-${uniqueMarker()}`;
       const customerLogoutId = `stage4-customer-logout-${uniqueMarker()}`;
       const validationErrorId = `stage4-validation-error-${uniqueMarker()}`;
+      const exceptionErrorId = `stage4-exception-error-${uniqueMarker()}`;
       const staffRefreshId = `stage4-staff-refresh-${uniqueMarker()}`;
       const staffRefreshErrorId = `stage4-staff-refresh-error-${uniqueMarker()}`;
       const staffLogoutId = `stage4-staff-logout-${uniqueMarker()}`;
@@ -205,6 +208,17 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
         .set('X-Request-Id', staffLogoutId)
         .send({ refreshToken: rotatedStaffRefreshToken })
         .expect(204);
+      await request(app.getHttpServer())
+        .get('/v1/_test/boom')
+        .set('X-Request-Id', exceptionErrorId)
+        .expect(500)
+        .expect({
+          error: {
+            code: 'INTERNAL_ERROR',
+            message: 'Something went wrong.',
+            requestId: exceptionErrorId,
+          },
+        });
 
       const allLogs = lines
         .flatMap((chunk) => chunk.split('\n'))
@@ -226,6 +240,7 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
         staffRefreshId,
         staffRefreshErrorId,
         staffLogoutId,
+        exceptionErrorId,
       ];
       const requestLogs = new Map(completedLogs.map((log) => [requestId(log), log] as const));
       for (const id of requiredIds) expect(requestLogs.has(id)).toBe(true);
@@ -235,6 +250,10 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
       expect(requestLogs.get(customerRefreshErrorId)?.res?.statusCode).toBe(401);
       expect(requestLogs.get(staffRefreshErrorId)?.res?.statusCode).toBe(401);
       expect(requestLogs.get(validationErrorId)?.res?.statusCode).toBe(400);
+      expect(requestLogs.get(exceptionErrorId)?.res?.statusCode).toBe(500);
+      const exceptionLog = allLogs.find((log) => log.msg === 'Unhandled request error');
+      expect(exceptionLog).toBeDefined();
+      expect(JSON.stringify(exceptionLog)).toContain(exceptionErrorId);
 
       const loginLog = requestLogs.get(loginId);
       expect(loginLog?.req?.url).toBe('/v1/customer/auth/login');
@@ -270,6 +289,8 @@ describe('Stage 4 auth log secret redaction over HTTP', () => {
         staff.passwordHash,
         validationSentinel,
         malformedRefreshToken,
+        'hunter2',
+        'password=secret',
         cookieSecret,
         'stage4-response-cookie-secret=never-log-this',
         accessToken,
