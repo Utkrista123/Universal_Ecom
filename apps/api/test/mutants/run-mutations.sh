@@ -146,5 +146,11 @@ run_mutant reuse-family-revocation 07-reuse-family-revocation.patch \
 run_mutant family-lock-skipped 08-family-lock-skipped.patch \
   test/auth/refresh-family-race.e2e-spec.ts 'cannot insert a live session after family logout|logout-all revokes a family|reuse detection revokes the family|password change revokes another family' \
   'refresh family revocation race customer refresh cannot insert a live session after family logout,refresh family revocation race staff refresh cannot insert a live session after family logout,refresh family revocation race logout-all revokes a family whose replacement refresh is in flight,refresh family revocation race reuse detection revokes the family while the newest token is rotating,refresh family revocation race password change revokes another family whose replacement refresh is in flight'
+run_mutant request-body-logged 09-request-body-logged.patch \
+  test/auth/auth-log-secrets-stage4.e2e-spec.ts 'captures logs, redacts request and response secrets' \
+  'Stage 4 auth log secret redaction over HTTP captures logs, redacts request and response secrets, and records the actual path'
+run_mutant authorization-redaction-disabled 10-authorization-redaction-disabled.patch \
+  test/auth/auth-log-secrets-stage4.e2e-spec.ts 'captures logs, redacts request and response secrets' \
+  'Stage 4 auth log secret redaction over HTTP captures logs, redacts request and response secrets, and records the actual path'
 
-echo 'All eight mutations were detected and their targeted tests passed again after restoration.'
+echo 'All eight primary and two additional log mutations were detected; targeted tests passed again after restoration.'
