@@ -1,18 +1,9 @@
-import {
-  THROTTLER_LIMIT,
-  THROTTLER_SKIP,
-  THROTTLER_TTL,
-} from '@nestjs/throttler/dist/throttler.constants.js';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import {
-  CUSTOMER_AUTH_METADATA,
-  RouteScope,
-} from '../../src/common/tenancy/route-scope.decorators.js';
-import { REQUIRED_PERMISSION_METADATA } from '../../src/common/auth/require-permission.decorator.js';
+import { RouteScope } from '../../src/common/tenancy/route-scope.decorators.js';
 import { discoverRoutes } from './discover-routes.js';
 
-describe('temporary route dump', () => {
+describe('route scope inventory', () => {
   let app: NestExpressApplication;
 
   beforeAll(async () => {
@@ -24,45 +15,14 @@ describe('temporary route dump', () => {
     await closeTestApp(app);
   });
 
-  it('prints discovered routes with scope, auth kind, and throttle metadata', () => {
-    for (const route of discoverRoutes(app)) {
-      const scope = route.scope ?? 'UNDECLARED';
-      const customer =
-        Reflect.getMetadata(CUSTOMER_AUTH_METADATA, route.handler) ??
-        Reflect.getMetadata(CUSTOMER_AUTH_METADATA, route.controller);
-      const permission =
-        Reflect.getMetadata(REQUIRED_PERMISSION_METADATA, route.handler) ??
-        Reflect.getMetadata(REQUIRED_PERMISSION_METADATA, route.controller);
-      const authKind = customer
-        ? 'customer'
-        : scope === RouteScope.STAFF
-          ? 'staff'
-          : scope === RouteScope.PLATFORM || permission
-            ? 'platform'
-            : 'none';
-      const names = [
-        'default',
-        'staffLogin',
-        'staffRefresh',
-        'staffOther',
-        'platformRead',
-        'platformWrite',
-      ];
-      const skipped = names.some(
-        (name) =>
-          Reflect.getMetadata(THROTTLER_SKIP + name, route.handler) ??
-          Reflect.getMetadata(THROTTLER_SKIP + name, route.controller),
-      );
-      const buckets = names.filter(
-        (name) =>
-          Reflect.getMetadata(THROTTLER_LIMIT + name, route.handler) !== undefined ||
-          Reflect.getMetadata(THROTTLER_TTL + name, route.handler) !== undefined ||
-          Reflect.getMetadata(THROTTLER_LIMIT + name, route.controller) !== undefined ||
-          Reflect.getMetadata(THROTTLER_TTL + name, route.controller) !== undefined,
-      );
-      console.log(
-        `${route.path} | ${scope} | ${authKind} | ${skipped ? 'SkipThrottle' : buckets.length ? buckets.join(', ') : 'global default only'}`,
-      );
-    }
+  it('discovers only routes with an explicit route scope', () => {
+    const routes = discoverRoutes(app);
+    const undeclared = routes
+      .filter((route) => route.scope === undefined)
+      .map((route) => route.path);
+
+    expect(routes.length).toBeGreaterThan(0);
+    expect(undeclared, `Routes without a declared scope: ${undeclared.join(', ')}`).toEqual([]);
+    expect(routes.some((route) => route.scope === RouteScope.PLATFORM)).toBe(true);
   });
 });
