@@ -7,7 +7,7 @@ import { RouteScope } from '../../src/common/tenancy/route-scope.decorators.js';
 import { listControllerRoutes } from '../../src/common/tenancy/route-inventory.check.js';
 import { REQUIRED_PERMISSION_METADATA } from '../../src/common/auth/require-permission.decorator.js';
 import { TestSupportModule } from '../support/test-support.module.js';
-import { allRouteIsolationCases } from './route-isolation-cases.js';
+import { allRouteIsolationCases, platformRouteIsolationCases } from './route-isolation-cases.js';
 
 function normalizeRouteKey(route: string): string {
   const normalized = route.replace(/\/+$/, '');
@@ -63,6 +63,28 @@ describe('storefront route isolation registry', () => {
           .map((route) => `Add route ${route} to test/isolation/route-isolation-cases.ts`)
           .join('\n'),
       ).toEqual([]);
+    } finally {
+      await closeApp(app);
+    }
+  });
+
+  it('registers every PLATFORM route in the platform isolation inventory', async () => {
+    const app = await openApp();
+    try {
+      const discovery = app.get(DiscoveryService);
+      const controllers = discovery
+        .getControllers()
+        .map((wrapper: InstanceWrapper) => wrapper.metatype)
+        .filter((controller): controller is Type<unknown> => typeof controller === 'function');
+      const platformRoutes = listControllerRoutes(
+        controllers,
+        app.get(MetadataScanner),
+        app.get(Reflector),
+      )
+        .filter((route) => route.scope === RouteScope.PLATFORM)
+        .map((route) => route.path)
+        .sort();
+      expect(platformRoutes).toEqual([...platformRouteIsolationCases].sort());
     } finally {
       await closeApp(app);
     }

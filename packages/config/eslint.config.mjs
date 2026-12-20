@@ -70,7 +70,7 @@ export default tseslint.config(
               importNames: ['PrismaService'],
               allowTypeImports: true,
               message:
-                'Use TenantDbService (src/infra/database/tenant-db.service). Staff identity access must use StaffIdentityRepository; raw PrismaService is restricted to database infrastructure, the store resolver, seed and tests.',
+                'Use TenantDbService (src/infra/database/tenant-db.service). Global platform administration uses StoreAdminGlobalService; staff identity access uses StaffIdentityRepository. Raw PrismaService stays in database infrastructure, the store resolver, seed and tests.',
             },
           ],
         },

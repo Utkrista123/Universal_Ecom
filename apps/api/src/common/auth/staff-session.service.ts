@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PinoLogger } from 'nestjs-pino';
 import { AppConfigService } from '../../config/config.service.js';
@@ -9,6 +9,7 @@ import {
 import { AccessTokenService } from './access-token.service.js';
 import { createRefreshToken, hashRefreshToken, isWellFormedRefreshToken } from './refresh-token.js';
 import { REFRESH_REUSE_GRACE_SECONDS } from '../../modules/customer-auth/session.service.js';
+import { StoreAdminGlobalService } from '../../infra/database/store-admin-global.service.js';
 
 type StaffRole = 'OWNER' | 'ADMIN' | 'STAFF';
 
@@ -27,6 +28,7 @@ export class StaffSessionService {
     private readonly config: AppConfigService,
     private readonly accessTokens: AccessTokenService,
     private readonly requestLogger: PinoLogger,
+    @Optional() private readonly storeAdmin?: StoreAdminGlobalService,
   ) {}
 
   async create(userId: string, activeStoreId: string | null): Promise<StaffTokenPair> {
@@ -101,11 +103,22 @@ export class StaffSessionService {
     sessionId: string,
     userId: string,
     storeId: string,
+    requestId: string | null = null,
   ): Promise<{ accessToken: string; accessTokenExpiresAt: string }> {
     const scope = await this.resolveScope(userId, storeId);
     if (!scope.storeId) throw this.invalidRefresh();
-    const changed = await this.identity.setSessionActiveStore(sessionId, userId, storeId);
-    if (changed !== 1) throw this.invalidRefresh();
+    if (this.storeAdmin) {
+      await this.storeAdmin.switchStoreWithAudit(
+        sessionId,
+        userId,
+        storeId,
+        scope.platform && !scope.hasMembership,
+        requestId,
+      );
+    } else {
+      const changed = await this.identity.setSessionActiveStore(sessionId, userId, storeId);
+      if (changed !== 1) throw this.invalidRefresh();
+    }
     const access = await this.accessTokens.signStaffAccessToken({
       userId,
       sessionId,
@@ -119,19 +132,32 @@ export class StaffSessionService {
   private async resolveScope(
     userId: string,
     storeId: string | null,
-  ): Promise<{ storeId: string | null; role: StaffRole | null; platform: boolean }> {
+  ): Promise<{
+    storeId: string | null;
+    role: StaffRole | null;
+    platform: boolean;
+    hasMembership: boolean;
+  }> {
     if (storeId === null)
       return {
         storeId: null,
         role: null,
         platform: await this.identity.findPlatformAdminStatus(userId),
+        hasMembership: false,
       };
     const access = await this.identity.findStoreAccess(userId, storeId);
     if (!access || access.storeStatus !== 'ACTIVE')
-      return { storeId: null, role: null, platform: access?.isPlatformAdmin ?? false };
-    if (access.isPlatformAdmin) return { storeId, role: null, platform: true };
-    if (!access.membershipRole) return { storeId: null, role: null, platform: false };
-    return { storeId, role: access.membershipRole, platform: false };
+      return {
+        storeId: null,
+        role: null,
+        platform: access?.isPlatformAdmin ?? false,
+        hasMembership: Boolean(access?.membershipRole),
+      };
+    if (access.isPlatformAdmin)
+      return { storeId, role: null, platform: true, hasMembership: Boolean(access.membershipRole) };
+    if (!access.membershipRole)
+      return { storeId: null, role: null, platform: false, hasMembership: false };
+    return { storeId, role: access.membershipRole, platform: false, hasMembership: true };
   }
 
   private async tokenPair(

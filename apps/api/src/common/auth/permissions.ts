@@ -7,6 +7,14 @@ export const PERMISSIONS = [
   'orders.refund',
 ] as const;
 
+export const PLATFORM_PERMISSIONS = [
+  'platform.stores.read',
+  'platform.domains.manage',
+  'platform.keys.manage',
+  'platform.audit.read',
+] as const;
+export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
+
 export type Permission = (typeof PERMISSIONS)[number];
 export type StaffRole = 'OWNER' | 'ADMIN' | 'STAFF';
 

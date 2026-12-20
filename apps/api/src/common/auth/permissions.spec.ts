@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { getEffectivePermissions, PERMISSIONS, ROLE_PERMISSIONS } from './permissions.js';
+import {
+  getEffectivePermissions,
+  PERMISSIONS,
+  PLATFORM_PERMISSIONS,
+  ROLE_PERMISSIONS,
+} from './permissions.js';
 
 describe('staff role permissions', () => {
   const cases = [
@@ -51,5 +56,19 @@ describe('staff role permissions', () => {
 
   it('uses the database role permissions for ordinary users', () => {
     expect(getEffectivePermissions('STAFF', false)).toEqual(ROLE_PERMISSIONS.STAFF);
+  });
+
+  it('keeps platform permissions out of every store role and store-scoped platform admin', () => {
+    for (const role of ['OWNER', 'ADMIN', 'STAFF'] as const) {
+      expect(ROLE_PERMISSIONS[role].some((permission) => permission.startsWith('platform.'))).toBe(
+        false,
+      );
+    }
+    const storePermissions = getEffectivePermissions('STAFF', true);
+    expect(storePermissions.some((permission) => permission.startsWith('platform.'))).toBe(false);
+    expect(storePermissions).not.toContain('store.create_suspend');
+    expect(PLATFORM_PERMISSIONS.every((permission) => permission.startsWith('platform.'))).toBe(
+      true,
+    );
   });
 });

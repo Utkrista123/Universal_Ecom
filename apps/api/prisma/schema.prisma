@@ -30,6 +30,19 @@ enum StoreRole {
   @@map("store_role")
 }
 
+enum AuditAction {
+  PLATFORM_STORE_CREATED
+  PLATFORM_STORE_STATUS_CHANGED
+  PLATFORM_DOMAIN_ADDED
+  PLATFORM_DOMAIN_REMOVED
+  PLATFORM_DOMAIN_PRIMARY_CHANGED
+  PLATFORM_API_KEY_CREATED
+  PLATFORM_API_KEY_REVOKED
+  PLATFORM_ADMIN_STORE_ACCESS
+
+  @@map("audit_action")
+}
+
 // AppMeta is a GLOBAL table that intentionally has no store_id (like Store, User, Membership); every store-owned table added later MUST have store_id (see AGENTS.md).
 model AppMeta {
   id        Int      @id @default(autoincrement())
@@ -161,8 +174,30 @@ model Store {
   customers     Customer[]
   customerSessions CustomerSession[]
   staffSessions StaffSession[]
+  auditLogs     AuditLog[]
 
   @@map("stores")
+}
+
+// AuditLog is GLOBAL append-only audit data. store_id is an explicit nullable scope exception.
+// actor_user_id deliberately has no FK so historical audit records survive user removal.
+model AuditLog {
+  id          String      @id @default(uuid(7)) @db.Uuid @map("id")
+  createdAt   DateTime    @default(now()) @db.Timestamp(3) @map("created_at")
+  actorUserId String?     @db.Uuid @map("actor_user_id")
+  storeId     String?     @db.Uuid @map("store_id")
+  action      AuditAction @map("action")
+  targetType  String      @map("target_type")
+  targetId    String?     @map("target_id")
+  metadata    Json        @default("{}") @map("metadata")
+  requestId   String?     @map("request_id")
+  store       Store?      @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "audit_logs_created_at_id_idx")
+  @@index([storeId, createdAt(sort: Desc), id(sort: Desc)], map: "audit_logs_store_id_created_at_id_idx")
+  @@index([action, createdAt(sort: Desc), id(sort: Desc)], map: "audit_logs_action_created_at_id_idx")
+  @@index([actorUserId, createdAt(sort: Desc), id(sort: Desc)], map: "audit_logs_actor_user_id_created_at_id_idx")
+  @@map("audit_logs")
 }
 
 // Store-owned tables have store_id. host is globally unique so the resolver can find a store before it has a store context.

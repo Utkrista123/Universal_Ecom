@@ -21,11 +21,18 @@ import { StaffAuthGuard } from './common/auth/staff-auth.guard.js';
 import { PermissionGuard } from './common/auth/permission.guard.js';
 import { StaffAuthModule } from './modules/staff-auth/staff-auth.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
+import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module.js';
+import { PlatformAuthGuard } from './common/auth/platform-auth.guard.js';
 import {
   appliesStaffThrottle,
   staffLoginTracker,
   staffRefreshTracker,
 } from './modules/staff-auth/staff-throttle.js';
+import {
+  appliesPlatformThrottle,
+  isPlatformThrottleRoute,
+  platformIpTracker,
+} from './modules/platform-admin/platform-throttle.js';
 
 @Module({
   imports: [
@@ -47,6 +54,7 @@ import {
             name: 'default',
             ttl: config.settings.RATE_LIMIT_TTL_SECONDS * 1000,
             limit: config.settings.RATE_LIMIT_MAX,
+            skipIf: (context) => isPlatformThrottleRoute(context),
           },
           {
             name: 'staffLogin',
@@ -69,6 +77,20 @@ import {
             getTracker: (request) => staffRefreshTracker(request),
             skipIf: (context) => !appliesStaffThrottle(context, 'other'),
           },
+          {
+            name: 'platformRead',
+            ttl: () => config.settings.PLATFORM_RATE_LIMIT_TTL_SECONDS * 1000,
+            limit: () => config.settings.PLATFORM_READ_RATE_LIMIT_MAX,
+            getTracker: (request) => platformIpTracker(request),
+            skipIf: (context) => !appliesPlatformThrottle(context, 'read'),
+          },
+          {
+            name: 'platformWrite',
+            ttl: () => config.settings.PLATFORM_RATE_LIMIT_TTL_SECONDS * 1000,
+            limit: () => config.settings.PLATFORM_WRITE_RATE_LIMIT_MAX,
+            getTracker: (request) => platformIpTracker(request),
+            skipIf: (context) => !appliesPlatformThrottle(context, 'write'),
+          },
         ],
       }),
     }),
@@ -80,6 +102,7 @@ import {
     CustomerAccountModule,
     StaffAuthModule,
     StaffModule,
+    PlatformAdminModule,
   ],
   providers: [
     // Nest runs global guards in registration order: rate limiting must precede key resolution.
@@ -87,6 +110,7 @@ import {
     { provide: APP_GUARD, useClass: RouteScopeGuard },
     { provide: APP_GUARD, useClass: CustomerAuthGuard },
     { provide: APP_GUARD, useClass: StaffAuthGuard },
+    { provide: APP_GUARD, useClass: PlatformAuthGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },
     ApiExceptionFilter,
     GracefulShutdownService,

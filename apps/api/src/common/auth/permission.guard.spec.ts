@@ -5,14 +5,11 @@ import { RouteScope } from '../tenancy/route-scope.decorators.js';
 function setup(
   permission?: string,
   staff?: { role: 'OWNER' | 'ADMIN' | 'STAFF' | null; isPlatformAdmin: boolean },
+  scope: RouteScope = RouteScope.STAFF,
 ) {
   const reflector = {
     getAllAndOverride: vi.fn((key: string) =>
-      key === 'route_scope'
-        ? RouteScope.STAFF
-        : key === 'required_permission'
-          ? permission
-          : undefined,
+      key === 'route_scope' ? scope : key === 'required_permission' ? permission : undefined,
     ),
   };
   const guard = new PermissionGuard(reflector as never);
@@ -44,5 +41,26 @@ describe('PermissionGuard', () => {
     expect(() => createStore.guard.canActivate(createStore.context as never)).toThrowError();
     const demoted = setup('orders.refund', { role: 'STAFF', isPlatformAdmin: false });
     expect(() => demoted.guard.canActivate(demoted.context as never)).toThrowError();
+  });
+
+  it('grants platform permissions only on PLATFORM routes and denies them on STAFF routes', () => {
+    const platform = setup(
+      'platform.stores.read',
+      { role: null, isPlatformAdmin: true },
+      RouteScope.PLATFORM,
+    );
+    expect(platform.guard.canActivate(platform.context as never)).toBe(true);
+    const storeAdmin = setup(
+      'store.create_suspend',
+      { role: null, isPlatformAdmin: true },
+      RouteScope.PLATFORM,
+    );
+    expect(storeAdmin.guard.canActivate(storeAdmin.context as never)).toBe(true);
+    const staffRoute = setup(
+      'platform.stores.read',
+      { role: null, isPlatformAdmin: true },
+      RouteScope.STAFF,
+    );
+    expect(() => staffRoute.guard.canActivate(staffRoute.context as never)).toThrowError();
   });
 });

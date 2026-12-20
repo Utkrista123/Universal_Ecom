@@ -1,10 +1,17 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 
-export const GLOBAL_MODELS = ['Store', 'AppMeta', 'User', 'Membership', 'StaffSession'] as const;
+export const GLOBAL_MODELS = [
+  'Store',
+  'AppMeta',
+  'User',
+  'Membership',
+  'StaffSession',
+  'AuditLog',
+] as const;
 
 // Membership has a store_id for authorization scope but remains global identity data.
-export const GLOBAL_MODELS_WITH_STORE_ID = ['Membership'] as const;
+export const GLOBAL_MODELS_WITH_STORE_ID = ['Membership', 'AuditLog'] as const;
 
 type GeneratedModelName = Prisma.ModelName;
 export type StoreOwnedModelName = Exclude<GeneratedModelName, (typeof GLOBAL_MODELS)[number]>;

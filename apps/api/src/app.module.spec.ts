@@ -6,6 +6,7 @@ import { AppModule } from './app.module.js';
 import { RouteScopeGuard } from './modules/stores/route-scope.guard.js';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { StaffAuthGuard } from './common/auth/staff-auth.guard.js';
+import { PlatformAuthGuard } from './common/auth/platform-auth.guard.js';
 import { PermissionGuard } from './common/auth/permission.guard.js';
 
 describe('global guard registration order', () => {
@@ -22,6 +23,7 @@ describe('global guard registration order', () => {
       RouteScopeGuard,
       CustomerAuthGuard,
       StaffAuthGuard,
+      PlatformAuthGuard,
       PermissionGuard,
     ]);
   });

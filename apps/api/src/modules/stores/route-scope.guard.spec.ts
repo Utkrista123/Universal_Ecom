@@ -149,11 +149,11 @@ describe('RouteScopeGuard', () => {
     expect(resolver.resolveByKey).not.toHaveBeenCalled();
   });
 
-  it('keeps PLATFORM routes unauthorized', async () => {
+  it('passes PLATFORM routes without reading X-Store-Key or resolving a store', async () => {
     const { guard, resolver } = createGuard(RouteScope.PLATFORM);
     await expect(
       guard.canActivate(executionContext({ 'x-store-key': generateStoreKey().key })),
-    ).rejects.toMatchObject({ errorCode: 'UNAUTHORIZED' });
+    ).resolves.toBe(true);
     expect(resolver.resolveByKey).not.toHaveBeenCalled();
   });
 

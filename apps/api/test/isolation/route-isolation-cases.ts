@@ -358,4 +358,19 @@ export const allRouteIsolationCases = {
   ...customerRouteIsolationCases,
 } as const;
 
+// Platform routes are global administration endpoints and are isolated by the live platform guard.
+export const platformRouteIsolationCases = [
+  'GET /v1/platform/stores',
+  'GET /v1/platform/stores/:storeId',
+  'POST /v1/platform/stores',
+  'PATCH /v1/platform/stores/:storeId/status',
+  'POST /v1/platform/stores/:storeId/domains',
+  'DELETE /v1/platform/stores/:storeId/domains/:domainId',
+  'PATCH /v1/platform/stores/:storeId/domains/:domainId/primary',
+  'GET /v1/platform/stores/:storeId/api-keys',
+  'POST /v1/platform/stores/:storeId/api-keys',
+  'DELETE /v1/platform/stores/:storeId/api-keys/:keyId',
+  'GET /v1/platform/audit-logs',
+] as const;
+
 export type RouteIsolationKey = keyof typeof routeIsolationCases;

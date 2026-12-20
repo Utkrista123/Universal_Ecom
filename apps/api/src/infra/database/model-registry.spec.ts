@@ -11,8 +11,15 @@ import {
 
 describe('model registry', () => {
   it('classifies global and store-owned models from generated scalar field enums', () => {
-    expect(GLOBAL_MODELS).toEqual(['Store', 'AppMeta', 'User', 'Membership', 'StaffSession']);
-    expect(GLOBAL_MODELS_WITH_STORE_ID).toEqual(['Membership']);
+    expect(GLOBAL_MODELS).toEqual([
+      'Store',
+      'AppMeta',
+      'User',
+      'Membership',
+      'StaffSession',
+      'AuditLog',
+    ]);
+    expect(GLOBAL_MODELS_WITH_STORE_ID).toEqual(['Membership', 'AuditLog']);
     for (const model of GLOBAL_MODELS) {
       expect(isGlobalModel(model)).toBe(true);
       expect(isStoreOwnedModel(model)).toBe(false);
