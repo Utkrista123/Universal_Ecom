@@ -109,7 +109,9 @@ See the [tenant isolation developer guide](TENANCY.md) for the request flow, enf
 - When customer account disabling is implemented, the disable operation must revoke all customer sessions in the same transaction. Re-enabling the account must not make old access or refresh tokens usable; add account disable/enable with session revocation to the backlog.
 - Customer refresh-token families have no absolute lifetime; each successful rotation renews expiry by `REFRESH_TOKEN_TTL_DAYS`. This is a known security and session-policy gap; add a backlog item to decide and implement an absolute family lifetime.
 - Customer isolation tests verify that access and refresh credentials cannot cross store keys, and that customer routes cannot read or modify another store's accounts or sessions.
+- Customer cross-store protection has three independent checks: the customer guard compares token `storeId` with the resolved store, the tenant client scopes `CustomerSession` reads by `storeId`, and the tenant client scopes `Customer` reads by `storeId`.
 - Parallel request and log tests verify that each customer response and request log remains associated with its resolved store and authenticated customer, without exposing credentials or password hashes.
+- Error-log credential scrubbing is best effort and masks credential-shaped text and database URL passwords. Prisma error messages and stacks are never logged raw; Prisma errors are logged by class, Prisma code, and model, using `unknown` when Prisma supplies no code or model.
 
 ### Phase 5c decisions: staff authentication and permissions
 
