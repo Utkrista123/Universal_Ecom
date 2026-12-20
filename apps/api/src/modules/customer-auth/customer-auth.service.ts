@@ -110,7 +110,14 @@ export class CustomerAuthService {
       );
     }
     const passwordHash = await this.passwords.hash(newPassword);
+    const families = await this.db.db.customerSession.findMany({
+      where: { customerId: customer.id, familyId: { not: familyId }, revokedAt: null },
+      distinct: ['familyId'],
+      orderBy: { familyId: 'asc' },
+      select: { familyId: true },
+    });
     await this.db.transaction(async (tx) => {
+      for (const family of families) await tx.lockCustomerSessionFamily(family.familyId);
       await tx.customer.update({
         where: { id: customer.id },
         data: { passwordHash, failedLoginCount: 0, lockedUntil: null },

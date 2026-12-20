@@ -110,19 +110,28 @@ export class StaffSessionService {
     userId: string,
     storeId: string,
     requestId: string | null = null,
+    knownFamilyId?: string,
   ): Promise<{ accessToken: string; accessTokenExpiresAt: string }> {
+    const familyId = knownFamilyId ?? (await this.identity.findSessionFamilyId(sessionId, userId));
+    if (!familyId) throw this.invalidRefresh();
     const scope = await this.resolveScope(userId, storeId);
     if (!scope.storeId) throw this.invalidRefresh();
     if (this.storeAdmin) {
       await this.storeAdmin.switchStoreWithAudit(
         sessionId,
         userId,
+        familyId,
         storeId,
         scope.platform && !scope.hasMembership,
         requestId,
       );
     } else {
-      const changed = await this.identity.setSessionActiveStore(sessionId, userId, storeId);
+      const changed = await this.identity.setSessionActiveStore(
+        sessionId,
+        userId,
+        familyId,
+        storeId,
+      );
       if (changed !== 1) throw this.invalidRefresh();
     }
     const access = await this.accessTokens.signStaffAccessToken({

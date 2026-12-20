@@ -33,6 +33,7 @@ export class PlatformAuthGuard implements CanActivate {
     const staff = {
       userId: snapshot.user.id,
       sessionId: snapshot.id,
+      familyId: snapshot.familyId,
       activeStoreId: snapshot.activeStoreId,
       role: null,
       isPlatformAdmin: true,

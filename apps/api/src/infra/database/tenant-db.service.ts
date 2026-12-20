@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { TenantContextService } from '../../common/tenancy/tenant-context.js';
 import { GLOBAL_MODELS, getStoreOwnedModels, isGlobalModel } from './model-registry.js';
 import {
@@ -24,7 +24,9 @@ const blockedRawMethods = new Set([
 const blockedLifecycleMethods = new Set(['$connect', '$disconnect', '$on', '$extends', '$use']);
 
 type StoreDelegateName = Extract<Uncapitalize<StoreModelName>, keyof ScopedPrismaClient>;
-export type TenantDbTransactionClient = Pick<ScopedPrismaClient, StoreDelegateName>;
+export type TenantDbTransactionClient = Pick<ScopedPrismaClient, StoreDelegateName> & {
+  lockCustomerSessionFamily(familyId: string): Promise<void>;
+};
 export type TenantDbClient = TenantDbTransactionClient & {
   $transaction<R>(
     callback: (transaction: TenantDbTransactionClient) => Promise<R>,
@@ -64,10 +66,21 @@ function propertyError(property: string): Error {
 }
 
 function createTransactionFacade(client: object): TenantDbTransactionClient {
+  const transaction = client as Prisma.TransactionClient;
   return new Proxy(
     {},
     {
       get(_target, property) {
+        if (property === 'lockCustomerSessionFamily') {
+          // Justification: PostgreSQL advisory transaction locks serialize session-family rotation and revocation.
+          // This narrow operation avoids exposing raw SQL through the tenant database facade.
+          return (familyId: string): Promise<void> =>
+            transaction
+              .$queryRaw(
+                Prisma.sql`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${`customer:${familyId}`}, 0))) AS family_lock`,
+              )
+              .then(() => undefined);
+        }
         if (typeof property !== 'string' || !storeDelegateNameSet.has(property)) {
           throw propertyError(String(property));
         }

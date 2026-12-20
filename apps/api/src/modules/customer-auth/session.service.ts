@@ -92,25 +92,53 @@ export class SessionService {
       throw this.invalidRefresh();
     if (session.usedAt) return this.handleReuse(session, customer.id);
 
-    return this.db.transaction(async (tx) => {
+    const result = await this.db.transaction(async (tx) => {
+      await tx.lockCustomerSessionFamily(session.familyId);
       const now = new Date();
+      const current = await tx.customerSession.findUnique({ where: { id: session.id } });
+      const currentCustomer = await tx.customer.findUnique({ where: { id: session.customerId } });
+      if (
+        !current ||
+        !currentCustomer ||
+        currentCustomer.status !== 'ACTIVE' ||
+        current.revokedAt ||
+        current.expiresAt <= now
+      )
+        return { pair: null, reuse: null };
+      if (current.usedAt) {
+        if (now.getTime() - current.usedAt.getTime() < REFRESH_REUSE_GRACE_SECONDS * 1000)
+          return { pair: null, reuse: null };
+        await tx.customerSession.updateMany({
+          where: { familyId: current.familyId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        return {
+          pair: null,
+          reuse: { customerId: currentCustomer.id, familyId: current.familyId },
+        };
+      }
       const updated = await tx.customerSession.updateMany({
-        where: { id: session.id, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
+        where: { id: current.id, usedAt: null, revokedAt: null, expiresAt: { gt: now } },
         data: { usedAt: now },
       });
-      if (updated.count === 1) return this.createInTransaction(tx, customer, session.familyId);
-      const latest = await tx.customerSession.findUnique({ where: { id: session.id } });
-      if (!latest || latest.revokedAt || latest.expiresAt <= now || latest.usedAt === null)
-        throw this.invalidRefresh();
-      if (now.getTime() - latest.usedAt.getTime() < REFRESH_REUSE_GRACE_SECONDS * 1000)
-        throw this.invalidRefresh();
-      await tx.customerSession.updateMany({
-        where: { familyId: latest.familyId, revokedAt: null },
-        data: { revokedAt: now },
-      });
-      this.logReuse(customer.id, latest.familyId);
-      throw this.invalidRefresh();
+      if (updated.count === 1)
+        return {
+          pair: await this.createInTransaction(
+            tx,
+            {
+              id: currentCustomer.id,
+              email: currentCustomer.email,
+              name: currentCustomer.name,
+            },
+            session.familyId,
+          ),
+          reuse: null,
+        };
+      return { pair: null, reuse: null };
     });
+    if (result.reuse) this.logReuse(result.reuse.customerId, result.reuse.familyId);
+    if (!result.pair) throw this.invalidRefresh();
+    return result.pair;
   }
 
   async revokeFamilyByToken(token: string): Promise<void> {
@@ -118,20 +146,36 @@ export class SessionService {
     const tokenHash = hashRefreshToken(token, this.config.settings.REFRESH_TOKEN_PEPPER);
     const session = await this.db.db.customerSession.findUnique({ where: { tokenHash } });
     if (session)
-      await this.db.db.customerSession.updateMany({
-        where: { familyId: session.familyId, revokedAt: null },
-        data: { revokedAt: new Date() },
+      await this.db.transaction(async (tx) => {
+        await tx.lockCustomerSessionFamily(session.familyId);
+        await tx.customerSession.updateMany({
+          where: { familyId: session.familyId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
       });
   }
 
   async revokeCustomerSessions(customerId: string, exceptFamilyId?: string): Promise<void> {
-    await this.db.db.customerSession.updateMany({
+    const families = await this.db.db.customerSession.findMany({
       where: {
         customerId,
         revokedAt: null,
         ...(exceptFamilyId ? { familyId: { not: exceptFamilyId } } : {}),
       },
-      data: { revokedAt: new Date() },
+      distinct: ['familyId'],
+      orderBy: { familyId: 'asc' },
+      select: { familyId: true },
+    });
+    await this.db.transaction(async (tx) => {
+      for (const { familyId } of families) await tx.lockCustomerSessionFamily(familyId);
+      await tx.customerSession.updateMany({
+        where: {
+          customerId,
+          revokedAt: null,
+          ...(exceptFamilyId ? { familyId: { not: exceptFamilyId } } : {}),
+        },
+        data: { revokedAt: new Date() },
+      });
     });
   }
 
@@ -143,9 +187,12 @@ export class SessionService {
       session.usedAt &&
       Date.now() - session.usedAt.getTime() >= REFRESH_REUSE_GRACE_SECONDS * 1000
     ) {
-      await this.db.db.customerSession.updateMany({
-        where: { familyId: session.familyId, revokedAt: null },
-        data: { revokedAt: new Date() },
+      await this.db.transaction(async (tx) => {
+        await tx.lockCustomerSessionFamily(session.familyId);
+        await tx.customerSession.updateMany({
+          where: { familyId: session.familyId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
       });
       this.logReuse(customerId, session.familyId);
     }
