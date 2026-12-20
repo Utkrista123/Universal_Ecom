@@ -25,6 +25,11 @@ if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
   exit 2
 fi
 
+if ! pnpm typecheck; then
+  echo 'baseline typecheck failed' >&2
+  exit 1
+fi
+
 for patch_file in "$patch_dir"/*.patch; do
   patch_name="${patch_file##*/}"
   if ! git -C "$repo_root" apply --check "$repo_root/apps/api/$patch_file"; then

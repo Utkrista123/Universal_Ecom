@@ -20,6 +20,7 @@ interface CapturedLog {
   msg?: string;
   req?: { id?: string; url?: string; headers?: Record<string, unknown> };
   res?: { headers?: Record<string, unknown>; statusCode?: number };
+  err?: { name?: string; message?: string; stack?: string };
 }
 
 function requestId(log: CapturedLog): string | undefined {
