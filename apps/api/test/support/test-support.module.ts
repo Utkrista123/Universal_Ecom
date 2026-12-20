@@ -196,7 +196,7 @@ class TestSupportController {
   @Get('boom')
   @ApiOkResponse({ schema: { type: 'object' } })
   boom(): never {
-    throw new Error('password=hunter2 at /srv/app/secret.ts');
+    throw new Error('password=hunter2 and password=secret at /srv/app/secret.ts');
   }
 
   constructor(

@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import type { NextFunction, Request, Response } from 'express';
 import type { Environment } from '../../config/env.schema.js';
 import { requestIdFromHeader } from '../request-id.js';
+import { formatErrorForLog } from '../logging/error-log-scrubber.js';
 
 export function areDocsEnabled(nodeEnv: Environment['NODE_ENV'], docsEnabled: boolean): boolean {
   return nodeEnv !== 'production' || docsEnabled;
@@ -73,7 +74,7 @@ export function setupOpenApi(app: NestExpressApplication, settings: Environment)
       })
       .catch((error: unknown) => {
         new Logger('OpenApiRateLimit').error(
-          error instanceof Error ? error.stack : String(error),
+          formatErrorForLog(error),
           `requestId=${requestIdFromHeader(request.headers['x-request-id'])}`,
         );
         next(error);
