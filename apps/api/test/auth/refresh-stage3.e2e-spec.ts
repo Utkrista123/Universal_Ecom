@@ -17,6 +17,7 @@ import {
   type AuthStoreFixture,
 } from './auth-fixtures.js';
 import { startAuthTestApplication } from './auth-e2e-setup.js';
+import { TestSupportModule } from '../support/test-support.module.js';
 
 const INVALID_REFRESH = 'INVALID_REFRESH_TOKEN';
 const INVALID_ACCESS = 'INVALID_ACCESS_TOKEN';
@@ -33,7 +34,7 @@ describe('Stage 3 refresh behavior over HTTP', () => {
   const users = new Set<string>();
 
   beforeEach(async () => {
-    const started = await startAuthTestApplication();
+    const started = await startAuthTestApplication({ imports: [TestSupportModule] });
     app = started.app;
     prisma = started.prisma;
     passwords = app.get(PasswordService);

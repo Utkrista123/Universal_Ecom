@@ -71,13 +71,17 @@ describe('query and cookie credentials are ignored outside their declared channe
     }
     const support = await import('../support/create-test-app.js');
     closeTestApp = support.closeTestApp;
+    const { TestSupportModule } = await import('../support/test-support.module.js');
     const destination = new Writable({
       write(chunk, _encoding, callback) {
         logChunks.push(String(chunk));
         callback();
       },
     });
-    app = await support.createTestApp({ loggerDestination: destination as never });
+    app = await support.createTestApp({
+      imports: [TestSupportModule],
+      loggerDestination: destination as never,
+    });
     const { buildMatrixFixtures } = await import('./matrix-fixtures.js');
     fixture = await buildMatrixFixtures(app);
   });
@@ -110,7 +114,7 @@ describe('query and cookie credentials are ignored outside their declared channe
     staffLogin: pathFor('POST', '/v1/staff/auth/login', 'global-staff-login'),
     staffRefresh: pathFor('POST', '/v1/staff/auth/refresh', 'global-staff-refresh'),
     staffLogout: pathFor('POST', '/v1/staff/auth/logout', 'global-staff-logout'),
-    staffExample: pathFor('GET', '/v1/staff/example', 'staff-store-required'),
+    staffExample: pathFor('GET', '/v1/staff/example', 'test-staff-store-required'),
     staffMe: pathFor('GET', '/v1/staff/auth/me', 'staff-any-store'),
     platformStores: pathFor('GET', '/v1/platform/stores', 'platform'),
     platformStore: pathFor('GET', '/v1/platform/stores/:storeId', 'platform'),

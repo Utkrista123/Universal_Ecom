@@ -138,7 +138,11 @@ describe('route throttle inventory and auth expectation assertions', () => {
       },
     }) as DestinationStream;
     const appSupport = await import('../support/create-test-app.js');
-    app = await appSupport.createTestApp({ loggerDestination: destination });
+    const { TestSupportModule } = await import('../support/test-support.module.js');
+    app = await appSupport.createTestApp({
+      imports: [TestSupportModule],
+      loggerDestination: destination,
+    });
     prisma = app.get(PrismaService);
     store = await createTestStoreFixture(prisma);
     const revoked = generateStoreKey();
@@ -164,7 +168,9 @@ describe('route throttle inventory and auth expectation assertions', () => {
   });
 
   it('requires every discovered route to have its intended throttle bucket or explicit health exemption', async () => {
-    const routes = discoverRoutes(app);
+    const routes = discoverRoutes(app).filter(
+      (route) => !route.path.split(' ', 2)[1]?.startsWith('/v1/_test/'),
+    );
     const byPath = new Map(routes.map((route) => [route.path, route]));
     for (const exempt of HEALTH_EXEMPT) {
       expect(byPath.has(exempt), `Declared health exemption no longer exists: ${exempt}`).toBe(

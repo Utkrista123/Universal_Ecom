@@ -76,7 +76,9 @@ describe('storefront route isolation registry', () => {
       const discovered = discoverRoutes(app);
       const discoveredKeys = new Set(discovered.map((route) => route.path.replace(/\/+$/, '')));
       const declaredKeys = new Set(
-        Object.keys(ROUTE_GROUPS).map((route) => route.replace(/\/+$/, '')),
+        Object.entries(ROUTE_GROUPS)
+          .filter(([, group]) => !group.startsWith('test-'))
+          .map(([route]) => route.replace(/\/+$/, '')),
       );
       const missingDeclarations = [...discoveredKeys].filter((route) => !declaredKeys.has(route));
       const missingRoutes = [...declaredKeys].filter((route) => !discoveredKeys.has(route));
@@ -90,9 +92,11 @@ describe('storefront route isolation registry', () => {
           ? RouteScope.STOREFRONT
           : group.startsWith('staff-')
             ? RouteScope.STAFF
-            : group === 'platform'
-              ? RouteScope.PLATFORM
-              : RouteScope.GLOBAL;
+            : group.startsWith('test-staff-')
+              ? RouteScope.STAFF
+              : group === 'platform'
+                ? RouteScope.PLATFORM
+                : RouteScope.GLOBAL;
       const scopeMismatches = discovered.flatMap((route) => {
         const group = ROUTE_GROUPS[route.path];
         return group && route.scope !== expectedScope(group)
@@ -140,6 +144,17 @@ describe('storefront route isolation registry', () => {
     }
   });
 
+  it('keeps test routes and the staff example out of the production app', async () => {
+    const app = await openApp();
+    try {
+      const routes = discoverRoutes(app).map((route) => route.path);
+      expect(routes.filter((route) => route.startsWith('/v1/_test'))).toEqual([]);
+      expect(routes).not.toContain('GET /v1/staff/example');
+    } finally {
+      await closeApp(app);
+    }
+  });
+
   it('keeps customer authentication metadata and registry auth modes in sync', async () => {
     const app = await openApp();
     try {
@@ -167,7 +182,7 @@ describe('storefront route isolation registry', () => {
   });
 
   it('registers the staff example route with STAFF scope and catalog.manage metadata', async () => {
-    const app = await openApp();
+    const app = await openApp(true);
     try {
       const discovery = app.get(DiscoveryService);
       const controllers = discovery
@@ -181,7 +196,7 @@ describe('storefront route isolation registry', () => {
       );
       const route = routes.find((entry) => entry.path === 'GET /v1/staff/example');
       expect(route).toMatchObject({ scope: RouteScope.STAFF, staffPermissionProtected: true });
-      const controller = controllers.find((entry) => entry.name === 'StaffExampleController');
+      const controller = controllers.find((entry) => entry.name === 'TestStaffExampleController');
       expect(controller).toBeDefined();
       const handler = controller?.prototype.example;
       expect(app.get(Reflector).get(REQUIRED_PERMISSION_METADATA, handler)).toBe('catalog.manage');

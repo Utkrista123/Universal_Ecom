@@ -76,7 +76,8 @@ describe('auth matrix', () => {
     }
     const appSupport = await import('../support/create-test-app.js');
     closeTestApp = appSupport.closeTestApp;
-    app = await appSupport.createTestApp();
+    const { TestSupportModule } = await import('../support/test-support.module.js');
+    app = await appSupport.createTestApp({ imports: [TestSupportModule] });
     const { AppConfigService } = await import('../../src/config/config.service.js');
     const { buildMatrixFixtures } = await import('./matrix-fixtures.js');
     const effectiveStaffLimit = app.get(AppConfigService).settings.STAFF_AUTH_RATE_LIMIT_MAX;

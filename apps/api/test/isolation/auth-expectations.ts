@@ -16,6 +16,7 @@ export type Group =
   | 'storefront-customer'
   | 'staff-any-store'
   | 'staff-store-required'
+  | 'test-staff-store-required'
   | 'platform';
 
 export const ROUTE_GROUPS: Record<string, Group> = {
@@ -35,7 +36,7 @@ export const ROUTE_GROUPS: Record<string, Group> = {
   'PATCH /v1/customer/me': 'storefront-customer',
   'POST /v1/staff/auth/switch-store': 'staff-any-store',
   'GET /v1/staff/auth/me': 'staff-any-store',
-  'GET /v1/staff/example': 'staff-store-required',
+  'GET /v1/staff/example': 'test-staff-store-required',
   'GET /v1/platform/stores': 'platform',
   'GET /v1/platform/stores/:storeId': 'platform',
   'POST /v1/platform/stores': 'platform',
@@ -83,10 +84,11 @@ export function expected(group: Group, token: TokenKind, key: KeyKind): Cell {
       return tokenStore === keyStore ? OK : { status: 401, code: 'INVALID_ACCESS_TOKEN' };
     }
     case 'staff-any-store':
-    case 'staff-store-required': // X-Store-Key is ignored in every variant
+    case 'staff-store-required':
+    case 'test-staff-store-required': // X-Store-Key is ignored in every variant
       if (token === 'none') return { status: 401, code: 'AUTH_REQUIRED' };
       if (isCustomer) return { status: 401, code: 'INVALID_ACCESS_TOKEN' };
-      if (token === 'platformNull' && group === 'staff-store-required')
+      if (token === 'platformNull' && group !== 'staff-any-store')
         return { status: 403, code: 'NO_ACTIVE_STORE' };
       return OK;
     case 'platform': // X-Store-Key is ignored in every variant

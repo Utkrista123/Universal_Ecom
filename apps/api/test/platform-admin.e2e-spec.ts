@@ -41,13 +41,17 @@ describe('platform administration', () => {
       process.env[name] = value;
     }
     const support = await import('./support/create-test-app.js');
+    const { TestSupportModule } = await import('./support/test-support.module.js');
     const logStream = new Writable({
       write(chunk, _encoding, callback) {
         logChunks.push(String(chunk));
         callback();
       },
     });
-    app = await support.createTestApp({ loggerDestination: logStream as never });
+    app = await support.createTestApp({
+      imports: [TestSupportModule],
+      loggerDestination: logStream as never,
+    });
     prisma = app.get((await import('../src/infra/database/prisma.service.js')).PrismaService);
     passwords = app.get((await import('../src/common/auth/password.service.js')).PasswordService);
     sessions = app.get(

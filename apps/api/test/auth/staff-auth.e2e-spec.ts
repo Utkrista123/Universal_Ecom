@@ -51,9 +51,10 @@ describe('staff auth routes (test database)', () => {
     }
     // ConfigModule.forRoot() reads and validates the environment while AppModule is imported.
     const appSupport = await import('../support/create-test-app.js');
+    const { TestSupportModule } = await import('../support/test-support.module.js');
     createTestAppForSuite = appSupport.createTestApp;
     closeTestAppForSuite = appSupport.closeTestApp;
-    app = await createTestAppForSuite();
+    app = await createTestAppForSuite({ imports: [TestSupportModule] });
     const throttlerOptions = app.get<ThrottlerModuleOptions>(getOptionsToken());
     const mainStaffLoginThrottle = Array.isArray(throttlerOptions)
       ? throttlerOptions.find(({ name }) => name === 'staffLogin')

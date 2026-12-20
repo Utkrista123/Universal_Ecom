@@ -20,6 +20,7 @@ export interface CreateTestAppOptions {
   overrides?: ProviderOverride[];
   loggerDestination?: DestinationStream;
   globalGuardsTransform?: (guards: CanActivate[], module: TestingModule) => CanActivate[];
+  beforeInit?: (app: NestExpressApplication) => void;
 }
 
 export async function createTestApp(
@@ -61,6 +62,7 @@ export async function createTestApp(
   });
 
   configureApp(app);
+  options.beforeInit?.(app);
   await app.init();
   return app;
 }
