@@ -73,7 +73,7 @@ function catalogFixture(
     try {
       await prepare?.(client, storeId, marker);
       const result = await catalogDelegate(client, delegateName).create({
-        data: createData(storeId, marker),
+        data: { ...createData(storeId, marker), storeId },
         select: { id: true },
       });
       return result as { id: string };
@@ -135,13 +135,17 @@ function catalogFixture(
           return delegate.delete({ where: { id: requestData.id ?? '' } });
         case 'deleteMany':
           return delegate.deleteMany({ where });
-        case 'upsert':
-          await prepare?.(client, requestData.storeId, requestData.marker);
+        case 'upsert': {
+          // The harness runs this create branch through the other store's client.
+          // Build any parents in that same tenant; the facade stamps storeId here.
+          const upsertStoreId = requestData.otherStoreId ?? requestData.storeId;
+          await prepare?.(client, upsertStoreId, requestData.marker);
           return delegate.upsert({
             where: { id: requestData.id ?? '' },
-            create: createData(requestData.storeId, requestData.marker),
+            create: createData(upsertStoreId, requestData.marker),
             update: updateData(requestData.marker),
           });
+        }
         case 'createMismatch':
           return delegate.create({ data: { ...data, storeId: requestData.otherStoreId } });
         case 'createManyMixed':
@@ -887,8 +891,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
   Category: catalogFixture(
     'category',
     'slug',
-    (storeId, marker) => ({
-      storeId,
+    (_storeId, marker) => ({
       name: marker,
       slug: `fixture-${keyHash(marker).slice(0, 20)}`,
     }),
@@ -897,8 +900,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
   Product: catalogFixture(
     'product',
     'slug',
-    (storeId, marker) => ({
-      storeId,
+    (_storeId, marker) => ({
       title: marker,
       slug: `fixture-${keyHash(marker).slice(0, 20)}`,
     }),
@@ -908,9 +910,8 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     'productImage',
     'url',
     (storeId, marker) => ({
-      storeId,
       productId: catalogParents.get(catalogParentKey(storeId, marker))?.productId,
-      url: marker,
+      url: `https://isolation-fixtures.example.test/${keyHash(marker)}`,
     }),
     () => ({ altText: 'updated isolation marker' }),
     prepareCatalogProduct,
@@ -920,7 +921,6 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     'variant',
     'sku',
     (storeId, marker) => ({
-      storeId,
       productId: catalogParents.get(catalogParentKey(storeId, marker))?.productId,
       title: marker,
       sku: `fixture-${keyHash(marker).slice(0, 20)}`,
@@ -934,7 +934,6 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     'inventoryLevel',
     'variantId',
     (storeId, marker) => ({
-      storeId,
       variantId: catalogParents.get(catalogParentKey(storeId, marker))?.variantId,
     }),
     () => ({ allowBackorder: true }),
