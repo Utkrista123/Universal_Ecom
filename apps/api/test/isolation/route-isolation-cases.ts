@@ -373,4 +373,27 @@ export const platformRouteIsolationCases = [
   'GET /v1/platform/audit-logs',
 ] as const;
 
+export const staffCatalogRouteIsolationCases = [
+  'GET /v1/staff/catalog/categories',
+  'POST /v1/staff/catalog/categories',
+  'PATCH /v1/staff/catalog/categories/:categoryId',
+  'PATCH /v1/staff/catalog/categories/:categoryId/parent',
+  'DELETE /v1/staff/catalog/categories/:categoryId',
+  'POST /v1/staff/catalog/products',
+  'GET /v1/staff/catalog/products',
+  'GET /v1/staff/catalog/products/:productId',
+  'PATCH /v1/staff/catalog/products/:productId',
+  'POST /v1/staff/catalog/products/:productId/publish',
+  'POST /v1/staff/catalog/products/:productId/unpublish',
+  'POST /v1/staff/catalog/products/:productId/archive',
+  'POST /v1/staff/catalog/products/:productId/unarchive',
+  'POST /v1/staff/catalog/products/:productId/variants',
+  'PATCH /v1/staff/catalog/variants/:variantId',
+  'POST /v1/staff/catalog/variants/:variantId/deactivate',
+  'PUT /v1/staff/catalog/variants/:variantId/stock',
+  'POST /v1/staff/catalog/products/:productId/images',
+  'DELETE /v1/staff/catalog/products/:productId/images/:imageId',
+  'PATCH /v1/staff/catalog/products/:productId/images/order',
+] as const;
+
 export type RouteIsolationKey = keyof typeof routeIsolationCases;

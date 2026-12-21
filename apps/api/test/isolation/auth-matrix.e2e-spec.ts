@@ -49,6 +49,7 @@ function routeBody(path: string): {
     return { body: {}, intentionallyMinimal: true };
   if (path.startsWith('POST /v1/customer/auth/')) return { body: {}, intentionallyMinimal: true };
   if (path === 'PATCH /v1/customer/me') return { body: {}, intentionallyMinimal: true };
+  if (path.includes('/v1/staff/catalog/')) return { body: {}, intentionallyMinimal: true };
   return { intentionallyMinimal: false };
 }
 
@@ -138,7 +139,11 @@ describe('auth matrix', () => {
     const path = pathTemplate
       .replaceAll(':storeId', fixture.ids.stores[0]!)
       .replaceAll(':domainId', randomUUID())
-      .replaceAll(':keyId', randomUUID());
+      .replaceAll(':keyId', randomUUID())
+      .replaceAll(':categoryId', randomUUID())
+      .replaceAll(':productId', randomUUID())
+      .replaceAll(':variantId', randomUUID())
+      .replaceAll(':imageId', randomUUID());
     const body = routeBody(route);
     const client = request(app.getHttpServer());
     const test =
@@ -224,7 +229,11 @@ describe('auth matrix', () => {
     const path = pathTemplate
       .replaceAll(':storeId', fixture.ids.stores[0]!)
       .replaceAll(':domainId', randomUUID())
-      .replaceAll(':keyId', randomUUID());
+      .replaceAll(':keyId', randomUUID())
+      .replaceAll(':categoryId', randomUUID())
+      .replaceAll(':productId', randomUUID())
+      .replaceAll(':variantId', randomUUID())
+      .replaceAll(':imageId', randomUUID());
     const requestBuilder =
       method === 'GET'
         ? request(app.getHttpServer()).get(path)
