@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import request from 'supertest';
 import type { Test } from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -20,6 +21,23 @@ function percentEncodeEveryCharacter(value: string): string {
 }
 
 type RouteFixture = Awaited<ReturnType<RouteIsolationCase['setup']>>;
+
+async function cleanupStores(prisma: PrismaService, stores: readonly { id: string }[]) {
+  const storeIds = stores.map(({ id }) => id);
+  if (storeIds.length === 0) return;
+  await prisma.$transaction([
+    prisma.productImage.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.inventoryLevel.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.variant.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.product.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.category.deleteMany({ where: { storeId: { in: storeIds }, parentId: { not: null } } }),
+    prisma.category.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.store.deleteMany({ where: { id: { in: storeIds } } }),
+  ]);
+}
 
 const attacks: AttackCase[] = [
   { name: 'Host', apply: (test, _a, b) => test.set('Host', b.host) },
@@ -126,7 +144,7 @@ describe('storefront request confusion attacks', () => {
           select: { contactEmail: true },
         });
         const writeEmail = `attack-${setup.storeA.slug}@marker.test`;
-        const baselineRequest = route.call(app, setup.storeA.key);
+        const baselineRequest = route.call(app, setup.storeA.key, setup);
         if (route.method === 'POST') baselineRequest.send({ contactEmail: writeEmail });
         const response = await attack.apply(baselineRequest, setup.storeA, setup.storeB);
         const raw = response.text;
@@ -157,6 +175,19 @@ describe('storefront request confusion attacks', () => {
               name: `Marker A ${setup.storeA.slug}`,
               settings: { contactEmail: `a-${setup.storeA.slug}@marker.test` },
             });
+          } else if (key === 'GET /v1/storefront/categories') {
+            expect(JSON.stringify(response.body)).toContain(`Category A ${setup.storeA.slug}`);
+          } else if (key === 'GET /v1/storefront/products') {
+            expect(response.body.items).toEqual(
+              expect.arrayContaining([
+                expect.objectContaining({ title: `Product A ${setup.storeA.slug}` }),
+              ]),
+            );
+          } else if (key === 'GET /v1/storefront/products/:slug') {
+            expect(response.body).toMatchObject({
+              title: `Product A ${setup.storeA.slug}`,
+              slug: `isolation-product-${setup.storeA.slug}`,
+            });
           } else {
             expect(response.body).toMatchObject({
               name: `Marker A ${setup.storeA.slug}`,
@@ -179,14 +210,7 @@ describe('storefront request confusion attacks', () => {
           }),
         ).toEqual(beforeB);
       } finally {
-        const stores = [setup.storeA, setup.storeB];
-        const storeIds = stores.map(({ id }) => id);
-        await prisma.$transaction([
-          prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } }),
-          prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } }),
-          prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } }),
-          prisma.store.deleteMany({ where: { id: { in: storeIds } } }),
-        ]);
+        await cleanupStores(prisma, [setup.storeA, setup.storeB]);
       }
     },
   );
@@ -206,13 +230,7 @@ describe('storefront request confusion attacks', () => {
         });
       }
     } finally {
-      const ids = [setup.storeA.id, setup.storeB.id];
-      await prisma.$transaction([
-        prisma.storeApiKey.deleteMany({ where: { storeId: { in: ids } } }),
-        prisma.storeSettings.deleteMany({ where: { storeId: { in: ids } } }),
-        prisma.storeDomain.deleteMany({ where: { storeId: { in: ids } } }),
-        prisma.store.deleteMany({ where: { id: { in: ids } } }),
-      ]);
+      await cleanupStores(prisma, [setup.storeA, setup.storeB]);
     }
   });
 
@@ -237,13 +255,7 @@ describe('storefront request confusion attacks', () => {
         await prisma.storeSettings.findUnique({ where: { storeId: setup.storeA.id } }),
       ).toMatchObject({ contactEmail: emailA });
     } finally {
-      const ids = [setup.storeA.id, setup.storeB.id];
-      await prisma.$transaction([
-        prisma.storeApiKey.deleteMany({ where: { storeId: { in: ids } } }),
-        prisma.storeSettings.deleteMany({ where: { storeId: { in: ids } } }),
-        prisma.storeDomain.deleteMany({ where: { storeId: { in: ids } } }),
-        prisma.store.deleteMany({ where: { id: { in: ids } } }),
-      ]);
+      await cleanupStores(prisma, [setup.storeA, setup.storeB]);
     }
   });
 
@@ -266,13 +278,23 @@ describe('storefront request confusion attacks', () => {
         expect(response.body.slug).toBe(index % 2 === 0 ? setup.storeA.slug : setup.storeB.slug);
       }
     } finally {
-      const ids = [setup.storeA.id, setup.storeB.id];
-      await prisma.$transaction([
-        prisma.storeApiKey.deleteMany({ where: { storeId: { in: ids } } }),
-        prisma.storeSettings.deleteMany({ where: { storeId: { in: ids } } }),
-        prisma.storeDomain.deleteMany({ where: { storeId: { in: ids } } }),
-        prisma.store.deleteMany({ where: { id: { in: ids } } }),
-      ]);
+      await cleanupStores(prisma, [setup.storeA, setup.storeB]);
+    }
+  });
+
+  it('returns the same 404 for a Store A product slug with Store B key as for an unknown slug', async () => {
+    const route = routeIsolationCases['GET /v1/storefront/products/:slug'];
+    const setup = await route.setup(prisma);
+    try {
+      await route.call(app, setup.storeA.key, setup).expect(200);
+      const crossStore = await route.call(app, setup.storeB.key, setup).expect(404);
+      const unknown = await request(app.getHttpServer())
+        .get('/v1/storefront/products/isolation-unknown-slug')
+        .set('X-Store-Key', setup.storeA.key)
+        .expect(404);
+      expect(crossStore.body.error.code).toBe(unknown.body.error.code);
+    } finally {
+      await cleanupStores(prisma, [setup.storeA, setup.storeB]);
     }
   });
 });

@@ -1,11 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request, { type Test } from 'supertest';
 import type { PrismaService } from '../../src/infra/database/prisma.service.js';
-import {
-  cleanupTestStoreFixtures,
-  createTestStoreFixture,
-  type TestStoreFixture,
-} from '../support/store-fixtures.js';
+import { createTestStoreFixture, type TestStoreFixture } from '../support/store-fixtures.js';
 import {
   createCustomerRouteSetup,
   snapshotStoreCustomers,
@@ -26,7 +22,7 @@ export interface RouteIsolationCase {
   baselineStatus: number;
   description: string;
   setup(prisma: PrismaService): Promise<RouteIsolationSetup>;
-  call(app: NestExpressApplication, key: string): Test;
+  call(app: NestExpressApplication, key: string, setup?: RouteIsolationSetup): Test;
   markersNeverInOtherResponse: (setup: RouteIsolationSetup) => string[];
 }
 
@@ -70,16 +66,91 @@ async function setupStores(prisma: PrismaService): Promise<RouteIsolationSetup> 
       where: { storeId: storeB.id },
       data: { contactEmail: emailB },
     });
+    const categoryNameA = `Category A ${storeA.slug}`;
+    const categoryNameB = `Category B ${storeB.slug}`;
+    const productTitleA = `Product A ${storeA.slug}`;
+    const productTitleB = `Product B ${storeB.slug}`;
+    const productSlugA = `isolation-product-${storeA.slug}`;
+    const productSlugB = `isolation-product-${storeB.slug}`;
+    for (const [store, categoryName, productTitle, productSlug] of [
+      [storeA, categoryNameA, productTitleA, productSlugA],
+      [storeB, categoryNameB, productTitleB, productSlugB],
+    ] as const) {
+      const category = await prisma.category.create({
+        data: { storeId: store.id, name: categoryName, slug: `isolation-${store.slug}` },
+        select: { id: true },
+      });
+      const product = await prisma.product.create({
+        data: {
+          storeId: store.id,
+          categoryId: category.id,
+          title: productTitle,
+          slug: productSlug,
+          status: 'ACTIVE',
+        },
+        select: { id: true },
+      });
+      const variant = await prisma.variant.create({
+        data: {
+          storeId: store.id,
+          productId: product.id,
+          title: 'Default',
+          sku: `isolation-${store.slug}`,
+          priceAmount: 1000,
+        },
+        select: { id: true },
+      });
+      await prisma.inventoryLevel.create({
+        data: { storeId: store.id, variantId: variant.id, quantityOnHand: 1 },
+      });
+    }
     return {
       storeA,
       storeB,
-      markersA: [nameA, emailA, storeA.id, storeA.slug, storeA.host, storeA.key],
-      markersB: [nameB, emailB, storeB.id, storeB.slug, storeB.host, storeB.key],
+      markersA: [
+        nameA,
+        emailA,
+        categoryNameA,
+        productTitleA,
+        productSlugA,
+        storeA.id,
+        storeA.slug,
+        storeA.host,
+        storeA.key,
+      ],
+      markersB: [
+        nameB,
+        emailB,
+        categoryNameB,
+        productTitleB,
+        productSlugB,
+        storeB.id,
+        storeB.slug,
+        storeB.host,
+        storeB.key,
+      ],
     };
   } catch (error) {
-    await cleanupTestStoreFixtures(prisma, stores);
+    await cleanupRouteStores(prisma, stores);
     throw error;
   }
+}
+
+async function cleanupRouteStores(prisma: PrismaService, stores: readonly TestStoreFixture[]) {
+  const storeIds = stores.map(({ id }) => id);
+  if (storeIds.length === 0) return;
+  await prisma.$transaction([
+    prisma.productImage.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.inventoryLevel.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.variant.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.product.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.category.deleteMany({ where: { storeId: { in: storeIds }, parentId: { not: null } } }),
+    prisma.category.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } }),
+    prisma.store.deleteMany({ where: { id: { in: storeIds } } }),
+  ]);
 }
 
 export const routeIsolationCases = {
@@ -117,14 +188,14 @@ export const routeIsolationCases = {
   },
   'GET /v1/storefront/products/:slug': {
     method: 'GET',
-    path: '/v1/storefront/products/isolation-missing-product',
+    path: '/v1/storefront/products/:slug',
     auth: 'none',
-    baselineStatus: 404,
-    description: 'does not expose an unknown or cross-store product slug',
+    baselineStatus: 200,
+    description: 'returns only the keyed store product for the requested slug',
     setup: setupStores,
-    call: (app, key) =>
+    call: (app, key, setup) =>
       request(app.getHttpServer())
-        .get('/v1/storefront/products/isolation-missing-product')
+        .get(`/v1/storefront/products/isolation-product-${setup?.storeA.slug ?? 'missing'}`)
         .set('X-Store-Key', key),
     markersNeverInOtherResponse: ({ markersB }) => markersB,
   },

@@ -135,92 +135,104 @@ describe('auth matrix', () => {
     executedCells.add(cellKey(route, token, key));
     const discovered = discoverRoutes(app).find((entry) => entry.path === route);
     expect(discovered, `Route missing from discovery: ${route}`).toBeDefined();
-    const [method, pathTemplate] = route.split(' ', 2) as [string, string];
-    const path = pathTemplate
-      .replaceAll(':storeId', fixture.ids.stores[0]!)
-      .replaceAll(':domainId', randomUUID())
-      .replaceAll(':keyId', randomUUID())
-      .replaceAll(':categoryId', randomUUID())
-      .replaceAll(':productId', randomUUID())
-      .replaceAll(':variantId', randomUUID())
-      .replaceAll(':imageId', randomUUID());
-    const body = routeBody(route);
-    const client = request(app.getHttpServer());
-    const test =
-      method === 'GET'
-        ? client.get(path)
-        : method === 'PATCH'
-          ? client.patch(path)
-          : method === 'DELETE'
-            ? client.delete(path)
-            : client.post(path);
-    const ip = `198.51.100.${1 + Math.floor(Math.random() * 200)}`;
-    test.set('X-Forwarded-For', ip);
-    const group = ROUTE_GROUPS[route]!;
-    const disposablePrincipal =
-      token === 'customerA' || token === 'customerB'
-        ? await fixture.freshCustomerPrincipal(token === 'customerA' ? 'A' : 'B')
-        : undefined;
-    const tokenValue = disposablePrincipal?.token ?? fixture.tokens[token];
-    const keyValue = fixture.keys[key];
-    if (tokenValue) test.set('Authorization', `Bearer ${tokenValue}`);
-    if (keyValue) test.set('X-Store-Key', keyValue);
-    if (body.body) test.send(body.body);
-    const response = await test;
-    if (body.intentionallyMinimal && response.status === 400)
-      expect(response.body?.error?.code).toBe('VALIDATION_ERROR');
     const result = expected(ROUTE_GROUPS[route]!, token, key);
-    if ('notApplicable' in result)
-      throw new Error(`${route} | ${token} | ${key}: ${result.notApplicable}`);
-    if ('status' in result) {
-      expect(response.status).toBe(result.status);
-      expect(response.body?.error?.code).toBe(result.code);
-    } else if (group.startsWith('global-')) {
-      const baseline = await sendRequest(route, null, null);
-      expect(baseline.status, `${route} no-token/no-key baseline was rate limited`).not.toBe(429);
-      if (body.intentionallyMinimal && baseline.status === 400)
-        expect(baseline.body?.error?.code).toBe('VALIDATION_ERROR');
-      const errorCode = response.body?.error?.code;
-      expect(AUTH_REJECTIONS.has(errorCode)).toBe(false);
-      expect(response.status).toBe(baseline.status);
-      expect(errorCode ?? null).toBe(baseline.body?.error?.code ?? null);
-    } else if (group.startsWith('storefront-') && group !== 'storefront-customer') {
-      const baseline = await sendRequest(route, null, keyValue);
-      expect(baseline.status, `${route} storefront baseline was rate limited`).not.toBe(429);
-      if (body.intentionallyMinimal && baseline.status === 400)
-        expect(baseline.body?.error?.code).toBe('VALIDATION_ERROR');
-      const errorCode = response.body?.error?.code;
-      expect(AUTH_REJECTIONS.has(errorCode)).toBe(false);
-      expect(response.status).toBe(baseline.status);
-      expect(errorCode ?? null).toBe(baseline.body?.error?.code ?? null);
-    } else {
-      expect(
-        response.status < 400 || (body.intentionallyMinimal && response.status === 400),
-        `${route} | ${token} | ${key}: status=${response.status} errorCode=${response.body?.error?.code ?? 'none'}`,
-      ).toBe(true);
-      expect([401, 403]).not.toContain(response.status);
-      if (route === 'GET /v1/customer/me' && disposablePrincipal) {
-        expect(response.body.id).toBe(disposablePrincipal.customerId);
+    const catalogFixture =
+      route.includes('/v1/staff/catalog/') &&
+      (token === 'staffOwnerA' || token === 'platformStoreA') &&
+      'ok' in result
+        ? await fixture.createCatalogFixture('A', route)
+        : undefined;
+    try {
+      const [method, pathTemplate] = route.split(' ', 2) as [string, string];
+      const path = pathTemplate
+        .replaceAll(':storeId', fixture.ids.stores[0]!)
+        .replaceAll(':domainId', randomUUID())
+        .replaceAll(':keyId', randomUUID())
+        .replaceAll(':categoryId', catalogFixture?.categoryId ?? randomUUID())
+        .replaceAll(':productId', catalogFixture?.productId ?? randomUUID())
+        .replaceAll(':variantId', catalogFixture?.variantId ?? randomUUID())
+        .replaceAll(':imageId', catalogFixture?.imageId ?? randomUUID());
+      const body = routeBody(route);
+      const client = request(app.getHttpServer());
+      const test =
+        method === 'GET'
+          ? client.get(path)
+          : method === 'PATCH'
+            ? client.patch(path)
+            : method === 'PUT'
+              ? client.put(path)
+              : method === 'DELETE'
+                ? client.delete(path)
+                : client.post(path);
+      const ip = `198.51.100.${1 + Math.floor(Math.random() * 200)}`;
+      test.set('X-Forwarded-For', ip);
+      const group = ROUTE_GROUPS[route]!;
+      const disposablePrincipal =
+        token === 'customerA' || token === 'customerB'
+          ? await fixture.freshCustomerPrincipal(token === 'customerA' ? 'A' : 'B')
+          : undefined;
+      const tokenValue = disposablePrincipal?.token ?? fixture.tokens[token];
+      const keyValue = fixture.keys[key];
+      if (tokenValue) test.set('Authorization', `Bearer ${tokenValue}`);
+      if (keyValue) test.set('X-Store-Key', keyValue);
+      if (body.body) test.send(body.body);
+      const response = await test;
+      if (body.intentionallyMinimal && response.status === 400)
+        expect(response.body?.error?.code).toBe('VALIDATION_ERROR');
+      if ('notApplicable' in result)
+        throw new Error(`${route} | ${token} | ${key}: ${result.notApplicable}`);
+      if ('status' in result) {
+        expect(response.status).toBe(result.status);
+        expect(response.body?.error?.code).toBe(result.code);
+      } else if (group.startsWith('global-')) {
+        const baseline = await sendRequest(route, null, null);
+        expect(baseline.status, `${route} no-token/no-key baseline was rate limited`).not.toBe(429);
+        if (body.intentionallyMinimal && baseline.status === 400)
+          expect(baseline.body?.error?.code).toBe('VALIDATION_ERROR');
+        const errorCode = response.body?.error?.code;
+        expect(AUTH_REJECTIONS.has(errorCode)).toBe(false);
+        expect(response.status).toBe(baseline.status);
+        expect(errorCode ?? null).toBe(baseline.body?.error?.code ?? null);
+      } else if (group.startsWith('storefront-') && group !== 'storefront-customer') {
+        const baseline = await sendRequest(route, null, keyValue);
+        expect(baseline.status, `${route} storefront baseline was rate limited`).not.toBe(429);
+        if (body.intentionallyMinimal && baseline.status === 400)
+          expect(baseline.body?.error?.code).toBe('VALIDATION_ERROR');
+        const errorCode = response.body?.error?.code;
+        expect(AUTH_REJECTIONS.has(errorCode)).toBe(false);
+        expect(response.status).toBe(baseline.status);
+        expect(errorCode ?? null).toBe(baseline.body?.error?.code ?? null);
+      } else {
+        expect(
+          response.status < 400 || (body.intentionallyMinimal && response.status === 400),
+          `${route} | ${token} | ${key}: status=${response.status} errorCode=${response.body?.error?.code ?? 'none'}`,
+        ).toBe(true);
+        expect([401, 403]).not.toContain(response.status);
+        if (route === 'GET /v1/customer/me' && disposablePrincipal) {
+          expect(response.body.id).toBe(disposablePrincipal.customerId);
+        }
+        if (route === 'GET /v1/staff/auth/me' && result.ok) await assertStaffPrincipal(token);
+        if (route === 'GET /v1/staff/example' && result.ok) {
+          if (token === 'staffOwnerA')
+            expect(response.body).toMatchObject({
+              storeId: fixture.ids.stores[0],
+              role: 'OWNER',
+              isPlatformAdmin: false,
+            });
+          if (token === 'platformStoreA')
+            expect(response.body).toMatchObject({
+              storeId: fixture.ids.stores[0],
+              role: null,
+              isPlatformAdmin: true,
+            });
+        }
+        if (route === 'GET /v1/platform/stores' && result.ok) {
+          expect(response.body.items).toBeInstanceOf(Array);
+          await assertStaffPrincipal(token);
+        }
       }
-      if (route === 'GET /v1/staff/auth/me' && result.ok) await assertStaffPrincipal(token);
-      if (route === 'GET /v1/staff/example' && result.ok) {
-        if (token === 'staffOwnerA')
-          expect(response.body).toMatchObject({
-            storeId: fixture.ids.stores[0],
-            role: 'OWNER',
-            isPlatformAdmin: false,
-          });
-        if (token === 'platformStoreA')
-          expect(response.body).toMatchObject({
-            storeId: fixture.ids.stores[0],
-            role: null,
-            isPlatformAdmin: true,
-          });
-      }
-      if (route === 'GET /v1/platform/stores' && result.ok) {
-        expect(response.body.items).toBeInstanceOf(Array);
-        await assertStaffPrincipal(token);
-      }
+    } finally {
+      await catalogFixture?.cleanup();
     }
   });
 
@@ -239,15 +251,33 @@ describe('auth matrix', () => {
         ? request(app.getHttpServer()).get(path)
         : method === 'PATCH'
           ? request(app.getHttpServer()).patch(path)
-          : method === 'DELETE'
-            ? request(app.getHttpServer()).delete(path)
-            : request(app.getHttpServer()).post(path);
+          : method === 'PUT'
+            ? request(app.getHttpServer()).put(path)
+            : method === 'DELETE'
+              ? request(app.getHttpServer()).delete(path)
+              : request(app.getHttpServer()).post(path);
     if (token) requestBuilder.set('Authorization', `Bearer ${token}`);
     if (key) requestBuilder.set('X-Store-Key', key);
     const body = routeBody(route);
     if (body.body) requestBuilder.send(body.body);
     return requestBuilder;
   }
+
+  it('returns 404 when Store B staff requests a Store A catalog id', async () => {
+    const catalog = await fixture.createCatalogFixture(
+      'A',
+      'GET /v1/staff/catalog/products/:productId',
+    );
+    try {
+      const response = await request(app.getHttpServer())
+        .get(`/v1/staff/catalog/products/${catalog.productId}`)
+        .set('Authorization', `Bearer ${fixture.storeBStaffToken}`)
+        .expect(404);
+      expect(response.body.error.code).toBe('NOT_FOUND');
+    } finally {
+      await catalog.cleanup();
+    }
+  });
 
   async function assertStaffPrincipal(token: TokenKind) {
     // Verifies this token's principal via /me; the protected route may not return principal fields.

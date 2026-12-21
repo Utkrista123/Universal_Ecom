@@ -14,6 +14,7 @@ interface MatrixStore {
 }
 export interface MatrixFixtures {
   tokens: Record<TokenKind, string | null>;
+  storeBStaffToken: string;
   keys: Record<KeyKind, string | null>;
   ids: {
     stores: string[];
@@ -25,6 +26,16 @@ export interface MatrixFixtures {
   };
   freshCustomerToken(store: 'A' | 'B'): Promise<string>;
   freshCustomerPrincipal(store: 'A' | 'B'): Promise<{ customerId: string; token: string }>;
+  createCatalogFixture(
+    store: 'A' | 'B',
+    route: string,
+  ): Promise<{
+    categoryId: string;
+    productId: string;
+    variantId: string;
+    imageId: string;
+    cleanup(): Promise<void>;
+  }>;
   cleanup(): Promise<void>;
 }
 
@@ -168,7 +179,7 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
   const createStaff = async (
     isPlatform: boolean,
     activeStoreId: string | null,
-    withOwnerMembership: boolean,
+    membershipStore?: MatrixStore,
   ) => {
     const user = await prisma.user.create({
       data: {
@@ -180,16 +191,96 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
       select: { id: true },
     });
     users.push(user.id);
-    if (withOwnerMembership)
+    if (membershipStore)
       await prisma.membership.create({
-        data: { userId: user.id, storeId: storeA.id, role: 'OWNER' },
+        data: { userId: user.id, storeId: membershipStore.id, role: 'OWNER' },
       });
     const pair = await staffSessions.create(user.id, activeStoreId);
     return { userId: user.id, accessToken: pair.accessToken };
   };
-  const staffOwnerA = await createStaff(false, storeA.id, true);
-  const platformNull = await createStaff(true, null, false);
-  const platformStoreA = await createStaff(true, storeA.id, false);
+  const staffOwnerA = await createStaff(false, storeA.id, storeA);
+  const staffOwnerB = await createStaff(false, storeB.id, storeB);
+  const platformNull = await createStaff(true, null);
+  const platformStoreA = await createStaff(true, storeA.id);
+
+  const createCatalogFixture = async (storeLabel: 'A' | 'B', route: string) => {
+    const store = storeLabel === 'A' ? storeA : storeB;
+    const catalogMarker = randomUUID().replaceAll('-', '');
+    const productStatus = route.endsWith('/unpublish')
+      ? 'ACTIVE'
+      : route.endsWith('/unarchive')
+        ? 'ARCHIVED'
+        : 'DRAFT';
+    const archivedAt = productStatus === 'ARCHIVED' ? new Date() : null;
+    let categoryId: string | undefined;
+    let productId: string | undefined;
+    let variantId: string | undefined;
+    let imageId: string | undefined;
+    const cleanup = async () => {
+      if (productId) {
+        await prisma.productImage.deleteMany({ where: { storeId: store.id, productId } });
+      }
+      if (variantId) {
+        await prisma.inventoryLevel.deleteMany({ where: { storeId: store.id, variantId } });
+        await prisma.variant.deleteMany({ where: { storeId: store.id, id: variantId } });
+      }
+      if (productId)
+        await prisma.product.deleteMany({ where: { storeId: store.id, id: productId } });
+      if (categoryId)
+        await prisma.category.deleteMany({ where: { storeId: store.id, id: categoryId } });
+    };
+    try {
+      const category = await prisma.category.create({
+        data: {
+          storeId: store.id,
+          name: `Matrix ${catalogMarker}`,
+          slug: `matrix-${catalogMarker}`,
+        },
+        select: { id: true },
+      });
+      categoryId = category.id;
+      const product = await prisma.product.create({
+        data: {
+          storeId: store.id,
+          title: `Matrix ${catalogMarker}`,
+          slug: `matrix-${catalogMarker}`,
+          description: 'Matrix fixture',
+          status: productStatus,
+          archivedAt,
+        },
+        select: { id: true },
+      });
+      productId = product.id;
+      const variant = await prisma.variant.create({
+        data: {
+          storeId: store.id,
+          productId,
+          title: 'Default',
+          sku: `matrix-${catalogMarker}`,
+          priceAmount: 1000,
+        },
+        select: { id: true },
+      });
+      variantId = variant.id;
+      await prisma.inventoryLevel.create({
+        data: { storeId: store.id, variantId, quantityOnHand: 1 },
+      });
+      const image = await prisma.productImage.create({
+        data: {
+          storeId: store.id,
+          productId,
+          url: `https://matrix-fixtures.example.test/${catalogMarker}`,
+          altText: 'Matrix fixture',
+        },
+        select: { id: true },
+      });
+      imageId = image.id;
+      return { categoryId, productId, variantId, imageId, cleanup };
+    } catch (error) {
+      await cleanup();
+      throw error;
+    }
+  };
 
   return {
     tokens: {
@@ -200,6 +291,7 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
       platformNull: platformNull.accessToken,
       platformStoreA: platformStoreA.accessToken,
     },
+    storeBStaffToken: staffOwnerB.accessToken,
     keys: {
       none: null,
       own: storeA.key,
@@ -217,6 +309,7 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
     },
     freshCustomerToken,
     freshCustomerPrincipal,
+    createCatalogFixture,
     async cleanup() {
       await prisma.customerSession.deleteMany({ where: { customerId: { in: customers } } });
       await prisma.staffSession.deleteMany({ where: { userId: { in: users } } });
