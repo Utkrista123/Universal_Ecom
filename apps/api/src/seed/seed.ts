@@ -8,6 +8,10 @@ import { validateEnvironment } from '../config/env.schema.js';
 import { hashStoreKey, isWellFormedStoreKey } from '../modules/stores/store-key.js';
 import { PasswordService } from '../common/auth/password.service.js';
 import { assertDemoSeedEnvironment, SeedSafetyError } from './seed-safety.js';
+import { TenantContextService } from '../common/tenancy/tenant-context.js';
+import { TenantDbService } from '../infra/database/tenant-db.service.js';
+import type { PrismaService } from '../infra/database/prisma.service.js';
+import { demoCatalogs, demoImageUrl } from './demo-catalog.js';
 
 export const DEMO_STORE_KEYS = {
   'store-a': `pk_demo_store_a_${'0'.repeat(24)}`,
@@ -49,12 +53,24 @@ export interface DemoIdentitySeedResult {
   status: 'created' | 'already existed';
 }
 
+export interface DemoCatalogSeedResult {
+  storeSlug: string;
+  categories: number;
+  products: { draft: number; active: number; archived: number };
+  variants: number;
+  images: number;
+}
+
 export interface DemoSeedResult {
   stores: DemoStoreSeedResult[];
   identities: DemoIdentitySeedResult[];
+  catalogs: DemoCatalogSeedResult[];
 }
 
 export async function seedDemoStores(prisma: PrismaClient): Promise<DemoSeedResult> {
+  if (process.env.NODE_ENV === 'production') {
+    throw new SeedSafetyError('Demo catalog seeding is refused when NODE_ENV is production.');
+  }
   const results: DemoStoreSeedResult[] = [];
 
   for (const demoStore of demoStores) {
@@ -116,8 +132,191 @@ export async function seedDemoStores(prisma: PrismaClient): Promise<DemoSeedResu
     results.push({ slug: demoStore.slug, host: demoStore.host, keyPrefix, status });
   }
 
+  const catalogs = await seedDemoCatalogs(prisma);
   const identities = await seedDemoIdentities(prisma);
-  return { stores: results, identities };
+  return { stores: results, identities, catalogs };
+}
+
+async function seedDemoCatalogs(prisma: PrismaClient): Promise<DemoCatalogSeedResult[]> {
+  if (process.env.NODE_ENV === 'production') {
+    throw new SeedSafetyError('Demo catalog seeding is refused when NODE_ENV is production.');
+  }
+
+  const tenantDb = new TenantDbService(
+    prisma as unknown as PrismaService,
+    new TenantContextService(),
+  );
+  const summaries: DemoCatalogSeedResult[] = [];
+  for (const storeSlug of ['store-a', 'store-b'] as const) {
+    const store = await prisma.store.findUnique({
+      where: { slug: storeSlug },
+      select: { id: true },
+    });
+    if (!store) throw new Error(`Demo catalog seed could not find store ${storeSlug}.`);
+    const db = tenantDb.forStore(store.id);
+    const definition = demoCatalogs[storeSlug];
+    const categoryIds = new Map<string, string>();
+
+    for (const category of definition.categories) {
+      const parentId = category.parentSlug ? categoryIds.get(category.parentSlug) : null;
+      if (category.parentSlug && !parentId) {
+        throw new Error(
+          `Demo catalog seed for ${storeSlug} is missing parent category ${category.parentSlug}.`,
+        );
+      }
+      try {
+        const row = await db.category.upsert({
+          where: { storeId_slug: { storeId: store.id, slug: category.slug } },
+          create: {
+            storeId: store.id,
+            parentId,
+            name: category.name,
+            slug: category.slug,
+            position: category.position,
+          },
+          update: {},
+          select: { id: true },
+        });
+        categoryIds.set(category.slug, row.id);
+      } catch (error) {
+        throw new Error(
+          `Demo catalog seed failed creating category ${storeSlug}/${category.slug}.`,
+          {
+            cause: error,
+          },
+        );
+      }
+    }
+
+    for (const product of definition.products) {
+      const categoryId = categoryIds.get(product.categorySlug);
+      if (!categoryId) {
+        throw new Error(
+          `Demo catalog seed for ${storeSlug} is missing category ${product.categorySlug}.`,
+        );
+      }
+      const status = product.status ?? 'ACTIVE';
+      let productId: string;
+      try {
+        const row = await db.product.upsert({
+          where: { storeId_slug: { storeId: store.id, slug: product.slug } },
+          create: {
+            storeId: store.id,
+            categoryId,
+            title: product.title,
+            slug: product.slug,
+            description: product.description,
+            status,
+            archivedAt: status === 'ARCHIVED' ? new Date() : null,
+          },
+          update: {},
+          select: { id: true },
+        });
+        productId = row.id;
+      } catch (error) {
+        throw new Error(`Demo catalog seed failed creating product ${storeSlug}/${product.slug}.`, {
+          cause: error,
+        });
+      }
+
+      for (const variant of product.variants) {
+        let variantId: string;
+        try {
+          const row = await db.variant.upsert({
+            where: { storeId_sku: { storeId: store.id, sku: variant.sku } },
+            create: {
+              storeId: store.id,
+              productId,
+              title: variant.title,
+              sku: variant.sku,
+              priceAmount: variant.priceAmount,
+              compareAtAmount: variant.compareAtAmount ?? null,
+              trackStock: variant.trackStock ?? true,
+              status: variant.status ?? 'ACTIVE',
+            },
+            update: {},
+            select: { id: true, productId: true },
+          });
+          if (row.productId !== productId) {
+            throw new Error(
+              `SKU ${variant.sku} already belongs to a different product in ${storeSlug}.`,
+            );
+          }
+          variantId = row.id;
+        } catch (error) {
+          throw new Error(
+            `Demo catalog seed failed creating variant ${storeSlug}/${variant.sku}.`,
+            {
+              cause: error,
+            },
+          );
+        }
+
+        try {
+          await db.inventoryLevel.upsert({
+            where: { storeId_variantId: { storeId: store.id, variantId } },
+            create: {
+              storeId: store.id,
+              variantId,
+              quantityOnHand: variant.quantityOnHand ?? 8,
+              allowBackorder: variant.allowBackorder ?? false,
+              lowStockThreshold: variant.lowStockThreshold ?? 2,
+            },
+            update: {},
+          });
+        } catch (error) {
+          throw new Error(
+            `Demo catalog seed failed creating inventory for ${storeSlug}/${variant.sku}.`,
+            { cause: error },
+          );
+        }
+      }
+
+      for (let position = 0; position < (product.imageCount ?? 1); position += 1) {
+        const url = demoImageUrl(`${storeSlug}-${product.slug}-${position + 1}`);
+        const existing = await db.productImage.findFirst({
+          where: { productId, url },
+          select: { id: true },
+        });
+        if (existing) continue;
+        try {
+          await db.productImage.create({
+            data: {
+              storeId: store.id,
+              productId,
+              url,
+              altText: `${product.title} product image ${position + 1}`,
+              position,
+            },
+          });
+        } catch (error) {
+          throw new Error(
+            `Demo catalog seed failed creating image ${position + 1} for ${storeSlug}/${product.slug}.`,
+            { cause: error },
+          );
+        }
+      }
+    }
+
+    const [categories, products, variants, images] = await Promise.all([
+      db.category.count(),
+      db.product.groupBy({ by: ['status'], _count: { _all: true } }),
+      db.variant.count(),
+      db.productImage.count(),
+    ]);
+    summaries.push({
+      storeSlug,
+      categories,
+      products: {
+        draft: products.find((entry) => entry.status === 'DRAFT')?._count._all ?? 0,
+        active: products.find((entry) => entry.status === 'ACTIVE')?._count._all ?? 0,
+        archived: products.find((entry) => entry.status === 'ARCHIVED')?._count._all ?? 0,
+      },
+      variants,
+      images,
+    });
+  }
+  return summaries;
 }
 
 async function seedDemoIdentities(prisma: PrismaClient): Promise<DemoIdentitySeedResult[]> {
@@ -263,6 +462,13 @@ async function runSeedCommand(): Promise<void> {
         `${identity.email} | ${identity.roles} | ${identity.stores} | ${identity.status}`,
       );
     }
+    console.log('Catalog summary');
+    console.log('Store | Categories | Draft | Active | Archived | Variants | Images');
+    for (const catalog of results.catalogs) {
+      console.log(
+        `${catalog.storeSlug} | ${catalog.categories} | ${catalog.products.draft} | ${catalog.products.active} | ${catalog.products.archived} | ${catalog.variants} | ${catalog.images}`,
+      );
+    }
   } finally {
     await prisma.$disconnect();
   }
@@ -272,6 +478,8 @@ const invokedFile = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).hr
 if (invokedFile === import.meta.url) {
   runSeedCommand().catch((error: unknown) => {
     if (error instanceof SeedSafetyError) {
+      console.error(error.message);
+    } else if (error instanceof Error) {
       console.error(error.message);
     } else {
       console.error(

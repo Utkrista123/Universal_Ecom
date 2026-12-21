@@ -31,6 +31,14 @@ async function cleanupDemoSeedData(prisma: PrismaService): Promise<void> {
     where: { OR: [{ storeId: { in: storeIds } }, { userId: { in: userIds } }] },
   });
   await prisma.user.deleteMany({ where: { email: { in: demoUserEmails } } });
+  await prisma.productImage.deleteMany({ where: { storeId: { in: storeIds } } });
+  await prisma.inventoryLevel.deleteMany({ where: { storeId: { in: storeIds } } });
+  await prisma.variant.deleteMany({ where: { storeId: { in: storeIds } } });
+  await prisma.product.deleteMany({ where: { storeId: { in: storeIds } } });
+  await prisma.category.deleteMany({
+    where: { storeId: { in: storeIds }, parentId: { not: null } },
+  });
+  await prisma.category.deleteMany({ where: { storeId: { in: storeIds } } });
   await prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } });
   await prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } });
   await prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } });
