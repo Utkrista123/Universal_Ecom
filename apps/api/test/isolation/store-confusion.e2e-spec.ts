@@ -121,6 +121,68 @@ describe('storefront request confusion attacks', () => {
     }
   });
 
+  it('hides checkout carts from another store and another customer', async () => {
+    const { buildMatrixFixtures } = await import('./matrix-fixtures.js');
+    const fixture = await buildMatrixFixtures(app);
+    try {
+      const client = request(app.getHttpServer());
+      const key = fixture.keys.own!;
+      const owner = await fixture.freshCustomerToken('A');
+      const other = await fixture.freshCustomerPrincipal('A');
+      const created = await client
+        .post('/v1/cart')
+        .set('X-Store-Key', key)
+        .set('Authorization', 'Bearer ' + owner)
+        .expect(201);
+      const checkout = (storeKey: string) =>
+        client
+          .post('/v1/checkout/orders')
+          .set('X-Store-Key', storeKey)
+          .set('X-Cart-Token', created.body.cartToken)
+          .set('Idempotency-Key', 'isolation-order-01')
+          .send({
+            contact: { name: 'Test', email: 'test@example.test', phone: '1234567' },
+            shippingAddress: { line1: 'Test', city: 'Kathmandu', countryCode: 'NP' },
+            paymentMethod: 'CASH_ON_DELIVERY',
+          });
+      const cross = await checkout(fixture.keys.other!).expect(404);
+      const wrong = await checkout(key)
+        .set('Authorization', 'Bearer ' + other.token)
+        .expect(404);
+      for (const response of [cross, wrong])
+        expect(response.body.error.code).toBe('CART_NOT_FOUND');
+      const owned = await checkout(key)
+        .set('Authorization', 'Bearer ' + owner)
+        .expect(409);
+      expect(owned.body.error.code).toBe('CART_EMPTY');
+      const storeId = fixture.ids.stores[0]!;
+      const catalog = await fixture.createCatalogFixture('A', 'POST /v1/checkout/orders');
+      await prisma.storeSettings.update({
+        where: { storeId },
+        data: { cashOnDeliveryEnabled: true },
+      });
+      await prisma.product.update({ where: { id: catalog.productId }, data: { status: 'ACTIVE' } });
+      await client
+        .post('/v1/cart/items')
+        .set('X-Store-Key', key)
+        .set('X-Cart-Token', created.body.cartToken)
+        .set('Authorization', 'Bearer ' + owner)
+        .send({ variantId: catalog.variantId, quantity: 1 })
+        .expect(200);
+      const placed = await checkout(key)
+        .set('Authorization', 'Bearer ' + owner)
+        .expect(201);
+      expect(
+        await prisma.order.count({
+          where: { id: placed.body.id, storeId, customerId: fixture.ids.customers[0] },
+        }),
+      ).toBe(1);
+      expect(await prisma.order.count({ where: { storeId: fixture.ids.stores[1]! } })).toBe(0);
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it('isolates guest tokens, item IDs and cart mutations across stores and carts', async () => {
     const { storeA, storeB } = await routeIsolationCases['GET /v1/store'].setup(prisma);
     try {

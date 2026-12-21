@@ -19,6 +19,10 @@ export function configureApp(app: NestExpressApplication): void {
   app.setGlobalPrefix('v1');
   app.use((request: Request, response: Response, next: NextFunction) => {
     response.setHeader('X-Request-Id', requestIdFromHeader(request.headers['x-request-id']));
+    if (/^\/v1\/checkout\/orders\/?$/i.test(request.path)) {
+      response.vary('X-Store-Key, X-Cart-Token, Authorization, Idempotency-Key');
+      response.setHeader('Cache-Control', 'no-store');
+    }
     if (/^\/v1\/cart(?:\/|$)/i.test(request.path)) {
       response.vary('X-Store-Key, X-Cart-Token, Authorization');
       response.setHeader('Cache-Control', 'no-store');
@@ -58,7 +62,7 @@ export function configureApp(app: NestExpressApplication): void {
       'X-Store-Key',
       'X-Cart-Token',
     ],
-    exposedHeaders: ['X-Request-Id'],
+    exposedHeaders: ['X-Request-Id', 'Idempotent-Replayed'],
   });
 
   if (settings.TRUST_PROXY) {

@@ -458,6 +458,7 @@ export const cartRouteIsolationCases = {
 } as const satisfies Record<string, Pick<RouteIsolationCase, 'method' | 'auth' | 'baselineStatus'>>;
 
 export const allRouteIsolationCases = {
+  'POST /v1/checkout/orders': { method: 'POST', auth: 'optional', baselineStatus: 201 },
   ...cartRouteIsolationCases,
   ...routeIsolationCases,
   ...customerRouteIsolationCases,

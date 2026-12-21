@@ -4,6 +4,7 @@ const sensitiveFieldNames = [
   'refreshToken',
   'secret',
   'apiKey',
+  'confirmationToken',
   'cartToken',
   'tokenHash',
 ];

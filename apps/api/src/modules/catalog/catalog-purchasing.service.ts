@@ -4,6 +4,11 @@ import {
   type TenantDbTransactionClient,
 } from '../../infra/database/tenant-db.service.js';
 
+import { PurchasingError, type LineIssue } from '../../common/purchasing-error.js';
+export type StockDeductionLine = Pick<
+  PurchasingVariant,
+  'variantId' | 'productTitle' | 'trackStock'
+> & { quantity: number };
 export interface PurchasingVariant {
   variantId: string;
   productTitle: string;
@@ -20,6 +25,36 @@ export interface PurchasingVariant {
 @Injectable()
 export class CatalogPurchasingService {
   constructor(private readonly tenantDb: TenantDbService) {}
+  async decrementStock(
+    lines: readonly StockDeductionLine[],
+    tx: TenantDbTransactionClient,
+  ): Promise<void> {
+    const failures: LineIssue[] = [];
+    for (const { variantId, productTitle, quantity, trackStock } of [...lines].sort((a, b) =>
+      a.variantId < b.variantId ? -1 : a.variantId > b.variantId ? 1 : 0,
+    )) {
+      if (!trackStock) continue;
+      if (!Number.isSafeInteger(quantity) || quantity < 1)
+        throw new Error('Invalid stock deduction');
+      const result = await tx.inventoryLevel.updateMany({
+        where: { variantId, quantityOnHand: { gte: quantity } },
+        data: { quantityOnHand: { decrement: quantity } },
+      });
+      if (result.count !== 1) {
+        // Only classify a failed conditional write. Never authorize a deduction from a read.
+        const row = await tx.inventoryLevel.findFirst({
+          where: { variantId },
+          select: { quantityOnHand: true },
+        });
+        failures.push({
+          variantId,
+          productTitle,
+          issue: row?.quantityOnHand ? 'INSUFFICIENT_STOCK' : 'OUT_OF_STOCK',
+        });
+      }
+    }
+    if (failures.length) throw new PurchasingError(failures);
+  }
   async getVariants(
     variantIds: readonly string[],
     tx?: TenantDbTransactionClient,

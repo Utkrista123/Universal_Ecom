@@ -34,6 +34,7 @@ jobs:
       REDIS_URL: redis://localhost:6379
       JWT_ACCESS_SECRET_CUSTOMER: e2e-customer-secret-00000000000000000000
       JWT_ACCESS_SECRET_STAFF: e2e-staff-secret-000000000000000000000
+      ORDER_CONFIRMATION_SECRET: fake-throwaway-ci-order-confirmation-000000
       REFRESH_TOKEN_PEPPER: e2e-refresh-pepper-000000000000000000000
       SMTP_HOST: localhost
       SMTP_PORT: 1025

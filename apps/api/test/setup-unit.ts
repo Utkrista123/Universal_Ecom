@@ -20,6 +20,7 @@ export const unitTestEnvironment: Record<string, string> = {
   REDIS_URL: 'redis://127.0.0.1:6379',
   JWT_ACCESS_SECRET_CUSTOMER: 'unit-test-customer-secret-0123456789',
   JWT_ACCESS_SECRET_STAFF: 'unit-test-staff-secret-01234567890',
+  ORDER_CONFIRMATION_SECRET: 'fake-throwaway-test-order-confirmation-000000',
   REFRESH_TOKEN_PEPPER: 'unit-test-refresh-pepper-01234567890',
   ACCESS_TOKEN_TTL_MINUTES: '15',
   REFRESH_TOKEN_TTL_DAYS: '30',

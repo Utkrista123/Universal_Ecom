@@ -44,6 +44,7 @@ function routeBody(path: string): {
   body?: Record<string, unknown>;
   intentionallyMinimal: boolean;
 } {
+  if (path === 'POST /v1/checkout/orders') return { body: {}, intentionallyMinimal: true };
   if (path === 'POST /v1/staff/auth/login') return { body: {}, intentionallyMinimal: true };
   if (path === 'POST /v1/staff/auth/refresh' || path === 'POST /v1/staff/auth/logout')
     return { body: {}, intentionallyMinimal: true };
@@ -185,6 +186,10 @@ describe('auth matrix', () => {
       if ('status' in result) {
         expect(response.status).toBe(result.status);
         expect(response.body?.error?.code).toBe(result.code);
+      } else if (route === 'POST /v1/checkout/orders') {
+        // All 30 auth cells share the checkout throttle. Assert validation directly without extra baseline requests.
+        expect(response.status).toBe(400);
+        expect(response.body.error.code).toBe('VALIDATION_ERROR');
       } else if (group.startsWith('global-')) {
         const baseline = await sendRequest(route, null, null);
         expect(baseline.status, `${route} no-token/no-key baseline was rate limited`).not.toBe(429);

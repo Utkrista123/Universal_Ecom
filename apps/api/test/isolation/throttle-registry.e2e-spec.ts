@@ -204,7 +204,13 @@ describe('route throttle inventory and auth expectation assertions', () => {
       if (group === 'storefront-optional') {
         const read = route.path === 'GET /v1/cart';
         expect(Reflect.getMetadata(THROTTLER_LIMIT + 'default', route.handler)).toBe(
-          read ? undefined : route.path === 'POST /v1/cart' ? 60 : 120,
+          read
+            ? undefined
+            : route.path === 'POST /v1/checkout/orders'
+              ? 30
+              : route.path === 'POST /v1/cart'
+                ? 60
+                : 120,
         );
         expect(Reflect.getMetadata(THROTTLER_TTL + 'default', route.handler)).toBe(
           read ? undefined : 60000,

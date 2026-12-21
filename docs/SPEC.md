@@ -171,6 +171,14 @@ Phase 8a establishes the schema and seed settings. Cart operations come in 8b, c
 - The 8d state machine allows only `PENDING → PROCESSING`, `PENDING → CANCELLED`, `PROCESSING → SHIPPED`, `PROCESSING → CANCELLED` and `SHIPPED → DELIVERED`. Both `DELIVERED` and `CANCELLED` are final. Only cancelled orders have a cancellation timestamp.
 - Append-only OrderEvent history records `PLACED` and `STATUS_CHANGED` with a `CUSTOMER`, `STAFF` or `SYSTEM` actor.
 
+### Phase 8c COD placement
+
+- `POST /v1/checkout/orders` uses the store key, cart token, optional verified customer and a required Idempotency-Key. Only verified auth establishes customer identity. Guest orders never acquire an account by email.
+- Resolve the owned cart including converted carts before checking the per-store SHA-256 key digest. Compare cart, customer and SHA-256 of normalized, recursively key-sorted JSON containing cart ID and body. Mismatch returns 409. A committed incomplete claim returns 503. A converted cart can replay after expiry, but a new key gets 409 before placement. Expired active carts get 404.
+- In one READ COMMITTED transaction, lock in this order: insert claim, conditionally convert the active unexpired cart, validate sorted lines and catalog data, check COD and totals, conditionally decrement tracked stock by ascending variant ID, increment the store counter, write order, copied lines and PLACED event, complete the claim. Roll back on any failure. Resolve unique races outside the aborted transaction.
+- First success returns 201. Matching retries return 200 with `Idempotent-Replayed: true`. Receipts always show initial UNPAID and PENDING. Phase 8d reads will show live statuses.
+- Configure a separate random `ORDER_CONFIRMATION_SECRET` of at least 32 characters. The token is base64url HMAC-SHA256 over `order-confirmation:<storeId>:<orderId>`. Verify in constant time and never store or log it. Rotation invalidates prior tokens and changes replay tokens.
+
 ## 6. Data model (entities and relationships)
 
 Global tables (no `store_id`): Store, User (staff and admins), Membership (user + store + role), AppMeta (a tiny key-value table for system flags).

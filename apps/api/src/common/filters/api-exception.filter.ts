@@ -13,7 +13,14 @@ import { isValidRequestId, requestIdFromHeader } from '../request-id.js';
 import type { ValidationDetail } from '../validation/validation-details.js';
 import { scrubErrorForLog } from '../logging/error-log-scrubber.js';
 
+import { PurchasingError, lineIssue, type LineIssue } from '../purchasing-error.js';
 type ErrorCode =
+  | 'IDEMPOTENCY_KEY_REQUIRED'
+  | 'IDEMPOTENCY_KEY_REUSED'
+  | 'CART_ALREADY_CHECKED_OUT'
+  | 'CART_EMPTY'
+  | 'CART_CURRENCY_MISMATCH'
+  | 'PAYMENT_METHOD_UNAVAILABLE'
   | 'CART_NOT_FOUND'
   | 'CART_TOTAL_EXCEEDED'
   | 'CART_LINE_LIMIT'
@@ -58,6 +65,12 @@ const errorMessageByCode: Record<ErrorCode, string> = {
   UNAVAILABLE: 'This item is unavailable.',
   OUT_OF_STOCK: 'This item is out of stock.',
   INSUFFICIENT_STOCK: 'The requested quantity is unavailable.',
+  IDEMPOTENCY_KEY_REQUIRED: 'An Idempotency-Key header is required.',
+  IDEMPOTENCY_KEY_REUSED: 'This idempotency key was used for a different request.',
+  CART_ALREADY_CHECKED_OUT: 'This cart has already been checked out.',
+  CART_EMPTY: 'The cart is empty.',
+  CART_CURRENCY_MISMATCH: 'Cart currency does not match the store.',
+  PAYMENT_METHOD_UNAVAILABLE: 'This payment method is unavailable.',
   VALIDATION_ERROR: 'Request validation failed.',
   UNAUTHORIZED: 'Authentication is required.',
   FORBIDDEN: 'You do not have permission to perform this action.',
@@ -155,7 +168,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
       code: ErrorCode;
       message: string;
       requestId: string;
-      details?: ValidationDetail[];
+      details?: ValidationDetail[] | LineIssue[];
     } = {
       code,
       message: errorMessageByCode[code],
@@ -167,6 +180,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
       if (details) error.details = details;
     }
 
+    if (exception instanceof PurchasingError) {
+      const checked = lineIssue.array().safeParse(exception.details);
+      if (checked.success) error.details = checked.data;
+    }
     response.status(status).json({ error });
   }
 }

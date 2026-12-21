@@ -12,6 +12,7 @@ function environment(nodeEnv: 'development' | 'test' | 'production', secretLengt
     REDIS_URL: 'redis://localhost:6379',
     JWT_ACCESS_SECRET_CUSTOMER: `${marker}a`,
     JWT_ACCESS_SECRET_STAFF: `${marker}b`,
+    ORDER_CONFIRMATION_SECRET: 'fake-throwaway-test-order-confirmation-000000',
     REFRESH_TOKEN_PEPPER: `${marker}c`,
     SMTP_HOST: 'localhost',
     SMTP_PORT: '1025',

@@ -122,5 +122,6 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase 8a covers the cart and checkout schema, store settings, counters and isolation fixtures. Live migration and database checks are pending.
-- Next is Phase 8b (cart). See docs/SPEC.md for the approved checkout and stock rules.
+- Phase 8c adds COD placement. See docs/SPEC.md for checkout and pending live database verification. Phase 8d reads will show live statuses.
+- Keep the transaction lock order fixed. Claim the idempotency key, convert the cart, validate and price lines, decrement tracked inventory in ascending variant ID order, increment the store counter, write the order, lines and event, then complete the claim.
+- Replay matching store, key, cart, customer and normalized request with original UNPAID/PENDING statuses. Recover unique races outside the transaction. Derive confirmation tokens with ORDER_CONFIRMATION_SECRET and a store/order HMAC. Never persist or log tokens.

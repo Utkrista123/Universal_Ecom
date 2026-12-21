@@ -6,6 +6,7 @@
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
     "dev": {
+      "passThroughEnv": ["ORDER_CONFIRMATION_SECRET"],
       "cache": false,
       "persistent": true
     },
@@ -16,15 +17,16 @@
       "dependsOn": ["^typecheck"]
     },
     "test": {
+      "passThroughEnv": ["ORDER_CONFIRMATION_SECRET"],
       "dependsOn": ["^build"]
     },
     "test:e2e": {
       "cache": false,
-      "passThroughEnv": ["TEST_DATABASE_URL"]
+      "passThroughEnv": ["TEST_DATABASE_URL", "ORDER_CONFIRMATION_SECRET"]
     },
     "test:isolation": {
       "cache": false,
-      "passThroughEnv": ["TEST_DATABASE_URL"]
+      "passThroughEnv": ["TEST_DATABASE_URL", "ORDER_CONFIRMATION_SECRET"]
     }
   }
 }

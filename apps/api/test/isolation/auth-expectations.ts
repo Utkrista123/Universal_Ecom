@@ -26,6 +26,7 @@ export const ROUTE_GROUPS: Record<string, Group> = {
   'POST /v1/staff/auth/login': 'global-staff-login',
   'POST /v1/staff/auth/refresh': 'global-staff-refresh',
   'POST /v1/staff/auth/logout': 'global-staff-logout',
+  'POST /v1/checkout/orders': 'storefront-optional',
   'POST /v1/cart': 'storefront-optional',
   'GET /v1/cart': 'storefront-optional',
   'POST /v1/cart/items': 'storefront-optional',
