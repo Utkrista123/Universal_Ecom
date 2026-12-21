@@ -39,6 +39,145 @@ export interface StoreOwnedFixture {
   listUnscoped(client: PrismaService, storeId: string): Promise<{ id: string; storeId: string }[]>;
 }
 
+interface CatalogDelegate {
+  create(args: Record<string, unknown>): Promise<unknown>;
+  createMany(args: Record<string, unknown>): Promise<unknown>;
+  findMany(args: Record<string, unknown>): Promise<unknown>;
+  findFirst(args: Record<string, unknown>): Promise<unknown>;
+  findUnique(args: Record<string, unknown>): Promise<unknown>;
+  count(args: Record<string, unknown>): Promise<unknown>;
+  aggregate(args: Record<string, unknown>): Promise<unknown>;
+  groupBy(args: Record<string, unknown>): Promise<unknown>;
+  update(args: Record<string, unknown>): Promise<unknown>;
+  updateMany(args: Record<string, unknown>): Promise<unknown>;
+  delete(args: Record<string, unknown>): Promise<unknown>;
+  deleteMany(args: Record<string, unknown>): Promise<unknown>;
+  upsert(args: Record<string, unknown>): Promise<unknown>;
+}
+
+function catalogDelegate(client: TenantDbClient, name: string): CatalogDelegate {
+  // The model name is selected from a fixed list below; Prisma exposes the same operation shape.
+  return Reflect.get(client, name) as CatalogDelegate;
+}
+
+function catalogFixture(
+  model: 'category' | 'product' | 'productImage' | 'variant' | 'inventoryLevel',
+  markerField: string,
+  createData: (storeId: string, marker: string) => Record<string, unknown>,
+  updateData: (marker: string) => Record<string, unknown>,
+  prepare?: (client: TenantDbClient, storeId: string, marker: string) => Promise<void>,
+  cleanParents?: (client: TenantDbClient, storeId: string, marker: string) => Promise<void>,
+): StoreOwnedFixture {
+  const delegateName = model;
+  const createRow = async (client: TenantDbClient, storeId: string, marker: string) => {
+    await prepare?.(client, storeId, marker);
+    const result = await catalogDelegate(client, delegateName).create({
+      data: createData(storeId, marker),
+      select: { id: true },
+    });
+    return result as { id: string };
+  };
+  const cleanupRows = async (client: TenantDbClient, storeId: string, marker: string) => {
+    await catalogDelegate(client, delegateName).deleteMany({ where: { storeId } });
+    await cleanParents?.(client, storeId, marker);
+  };
+  const readMarker = async (client: TenantDbClient, id: string): Promise<string | null> => {
+    const row = (await catalogDelegate(client, delegateName).findUnique({
+      where: { id },
+      select: { [markerField]: true },
+    })) as Record<string, unknown> | null;
+    return typeof row?.[markerField] === 'string' ? row[markerField] : null;
+  };
+
+  return {
+    freshMarker,
+    create: async (client, storeId, marker) => {
+      const row = await createRow(client, storeId, marker);
+      return { id: row.id, expectedMarker: (await readMarker(client, row.id)) ?? marker };
+    },
+    run: async (client, operation, requestData) => {
+      const delegate = catalogDelegate(client, delegateName);
+      const where = requestData.id ? { id: requestData.id } : { storeId: requestData.storeId };
+      const data = createData(requestData.storeId, requestData.marker);
+      switch (operation) {
+        case 'findMany':
+          return delegate.findMany({ where, select: { id: true, storeId: true } });
+        case 'findFirst':
+          return delegate.findFirst({ where, select: { id: true, storeId: true } });
+        case 'findUnique':
+          return delegate.findUnique({ where: { id: requestData.id ?? '' } });
+        case 'count':
+          return delegate.count({ where });
+        case 'aggregate':
+          return delegate.aggregate({ where, _count: { _all: true } });
+        case 'groupBy':
+          return delegate.groupBy({ where, by: ['storeId'], _count: { _all: true } });
+        case 'update':
+          return delegate.update({
+            where: { id: requestData.id ?? '' },
+            data: updateData(requestData.marker),
+          });
+        case 'updateMany':
+          return delegate.updateMany({ where, data: updateData(requestData.marker) });
+        case 'delete':
+          return delegate.delete({ where: { id: requestData.id ?? '' } });
+        case 'deleteMany':
+          return delegate.deleteMany({ where });
+        case 'upsert':
+          await prepare?.(client, requestData.storeId, requestData.marker);
+          return delegate.upsert({
+            where: { id: requestData.id ?? '' },
+            create: createData(requestData.storeId, requestData.marker),
+            update: updateData(requestData.marker),
+          });
+        case 'createMismatch':
+          return delegate.create({ data: { ...data, storeId: requestData.otherStoreId } });
+        case 'createManyMixed':
+          return delegate.createMany({
+            data: [
+              { ...data, storeId: requestData.storeId },
+              {
+                ...createData(requestData.otherStoreId ?? '', `${requestData.marker}-other`),
+                storeId: requestData.otherStoreId,
+              },
+            ],
+          });
+        case 'move':
+          return delegate.update({
+            where: { id: requestData.id ?? '' },
+            data: { storeId: requestData.otherStoreId },
+          });
+        case 'relation':
+          return delegate.create({
+            data: { ...data, store: { connect: { id: requestData.storeId } } },
+          });
+        case 'nested':
+          return delegate.create({
+            data: { ...data, nested: { connect: { id: requestData.id ?? '' } } },
+          });
+        default:
+          throw new Error(`Unknown ${model} test operation: ${operation}`);
+      }
+    },
+    cleanup: async (client, storeId) => cleanupRows(client, storeId, ''),
+    inspectUnscoped: async (client, id) =>
+      catalogDelegate(client as unknown as TenantDbClient, delegateName).findUnique({
+        where: { id },
+        select: { storeId: true },
+      }) as Promise<{ storeId: string } | null>,
+    cleanupUnscoped: async (client, id) => {
+      const scoped = client as unknown as TenantDbClient;
+      await catalogDelegate(scoped, delegateName).deleteMany({ where: { id } });
+    },
+    listUnscoped: async (client, storeId) =>
+      catalogDelegate(client as unknown as TenantDbClient, delegateName).findMany({
+        where: { storeId },
+        select: { id: true, storeId: true },
+      }) as Promise<{ id: string; storeId: string }[]>,
+    marker: readMarker,
+  };
+}
+
 const freshMarker = () => `upsert-${randomUUID()}`;
 
 function keyHash(marker: string): string {
@@ -52,6 +191,68 @@ function uniqueHost(): string {
 function apiKeyData(marker: string) {
   const hash = keyHash(marker);
   return { name: marker, keyPrefix: hash.slice(0, 8), keyHash: hash };
+}
+
+const catalogParents = new Map<string, { productId: string; variantId?: string }>();
+
+function catalogParentKey(storeId: string, marker: string): string {
+  return `${storeId}:${marker}`;
+}
+
+async function prepareCatalogProduct(
+  client: TenantDbClient,
+  storeId: string,
+  marker: string,
+): Promise<void> {
+  const product = await client.product.create({
+    data: {
+      storeId,
+      title: `isolation-fixture:${marker}`,
+      slug: `fixture-${keyHash(marker).slice(0, 20)}`,
+    },
+    select: { id: true },
+  });
+  catalogParents.set(catalogParentKey(storeId, marker), { productId: product.id });
+}
+
+async function prepareCatalogVariant(
+  client: TenantDbClient,
+  storeId: string,
+  marker: string,
+): Promise<void> {
+  await prepareCatalogProduct(client, storeId, marker);
+  const parent = catalogParents.get(catalogParentKey(storeId, marker));
+  if (!parent) throw new Error('Catalog isolation product fixture was not created.');
+  const variant = await client.variant.create({
+    data: {
+      storeId,
+      productId: parent.productId,
+      title: 'Default',
+      sku: `fixture-${keyHash(marker).slice(0, 20)}`,
+      priceAmount: 100,
+    },
+    select: { id: true },
+  });
+  catalogParents.set(catalogParentKey(storeId, marker), { ...parent, variantId: variant.id });
+}
+
+async function cleanupCatalogParents(client: TenantDbClient, storeId: string): Promise<void> {
+  const products = await client.product.findMany({
+    where: { storeId, title: { startsWith: 'isolation-fixture:' } },
+    select: { id: true },
+  });
+  const productIds = products.map(({ id }) => id);
+  if (productIds.length === 0) return;
+  const variants = await client.variant.findMany({
+    where: { storeId, productId: { in: productIds } },
+    select: { id: true },
+  });
+  const variantIds = variants.map(({ id }) => id);
+  if (variantIds.length > 0) {
+    await client.inventoryLevel.deleteMany({ where: { storeId, variantId: { in: variantIds } } });
+    await client.variant.deleteMany({ where: { storeId, id: { in: variantIds } } });
+  }
+  await client.product.deleteMany({ where: { storeId, id: { in: productIds } } });
 }
 
 export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
@@ -670,4 +871,50 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
       (await client.storeApiKey.findUnique({ where: { id }, select: { name: true } }))?.name ??
       null,
   },
+  Category: catalogFixture(
+    'category',
+    'slug',
+    (_storeId, marker) => ({ name: marker, slug: `fixture-${keyHash(marker).slice(0, 20)}` }),
+    (marker) => ({ name: marker }),
+  ),
+  Product: catalogFixture(
+    'product',
+    'slug',
+    (_storeId, marker) => ({ title: marker, slug: `fixture-${keyHash(marker).slice(0, 20)}` }),
+    (marker) => ({ title: marker }),
+  ),
+  ProductImage: catalogFixture(
+    'productImage',
+    'url',
+    (storeId, marker) => ({
+      productId: catalogParents.get(catalogParentKey(storeId, marker))?.productId,
+      url: marker,
+    }),
+    () => ({ altText: 'updated isolation marker' }),
+    prepareCatalogProduct,
+    cleanupCatalogParents,
+  ),
+  Variant: catalogFixture(
+    'variant',
+    'sku',
+    (storeId, marker) => ({
+      productId: catalogParents.get(catalogParentKey(storeId, marker))?.productId,
+      title: marker,
+      sku: `fixture-${keyHash(marker).slice(0, 20)}`,
+      priceAmount: 100,
+    }),
+    (marker) => ({ title: marker }),
+    prepareCatalogProduct,
+    cleanupCatalogParents,
+  ),
+  InventoryLevel: catalogFixture(
+    'inventoryLevel',
+    'variantId',
+    (storeId, marker) => ({
+      variantId: catalogParents.get(catalogParentKey(storeId, marker))?.variantId,
+    }),
+    () => ({ allowBackorder: true }),
+    prepareCatalogVariant,
+    cleanupCatalogParents,
+  ),
 } satisfies Record<string, StoreOwnedFixture>;

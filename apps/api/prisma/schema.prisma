@@ -43,6 +43,21 @@ enum AuditAction {
   @@map("audit_action")
 }
 
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+
+  @@map("product_status")
+}
+
+enum VariantStatus {
+  ACTIVE
+  INACTIVE
+
+  @@map("variant_status")
+}
+
 // AppMeta is a GLOBAL table that intentionally has no store_id (like Store, User, Membership); every store-owned table added later MUST have store_id (see AGENTS.md).
 model AppMeta {
   id        Int      @id @default(autoincrement())
@@ -175,6 +190,11 @@ model Store {
   customerSessions CustomerSession[]
   staffSessions StaffSession[]
   auditLogs     AuditLog[]
+  categories    Category[]
+  products      Product[]
+  productImages ProductImage[]
+  variants      Variant[]
+  inventoryLevels InventoryLevel[]
 
   @@map("stores")
 }
@@ -248,4 +268,110 @@ model StoreApiKey {
   @@map("store_api_keys")
 }
 
+// Catalog models are store-owned and use composite keys for same-store relations.
+model Category {
+  id        String     @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId   String     @db.Uuid @map("store_id")
+  parentId  String?    @db.Uuid @map("parent_id")
+  name      String     @map("name")
+  slug      String     @map("slug")
+  position  Int        @default(0) @map("position")
+  createdAt DateTime   @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt DateTime   @updatedAt @db.Timestamptz(6) @map("updated_at")
+  store     Store      @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  parent    Category?  @relation("CategoryTree", fields: [storeId, parentId], references: [storeId, id], onDelete: Restrict)
+  children  Category[] @relation("CategoryTree")
+  products  Product[]
+
+  @@unique([storeId, id], map: "categories_store_id_id_key")
+  @@unique([storeId, slug], map: "categories_store_slug_key")
+  @@index([storeId], map: "categories_store_id_idx")
+  @@index([storeId, parentId, position], map: "categories_store_parent_position_idx")
+  @@map("categories")
+}
+
+model Product {
+  id          String        @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId     String        @db.Uuid @map("store_id")
+  categoryId  String?       @db.Uuid @map("category_id")
+  title       String        @map("title")
+  slug        String        @map("slug")
+  description String        @default("") @map("description")
+  status      ProductStatus @default(DRAFT) @map("status")
+  archivedAt  DateTime?     @db.Timestamptz(6) @map("archived_at")
+  createdAt   DateTime      @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(6) @map("updated_at")
+  store       Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  category    Category?     @relation(fields: [storeId, categoryId], references: [storeId, id], onDelete: Restrict)
+  images      ProductImage[]
+  variants    Variant[]
+
+  @@unique([storeId, id], map: "products_store_id_id_key")
+  @@unique([storeId, slug], map: "products_store_slug_key")
+  @@index([storeId], map: "products_store_id_idx")
+  @@index([storeId, categoryId], map: "products_store_category_idx")
+  @@index([storeId, status, createdAt, id], map: "products_store_status_created_id_idx")
+  @@map("products")
+}
+
+model ProductImage {
+  id        String   @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId   String   @db.Uuid @map("store_id")
+  productId String   @db.Uuid @map("product_id")
+  url       String   @map("url")
+  altText   String?  @map("alt_text")
+  position  Int      @default(0) @map("position")
+  createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product   Product  @relation(fields: [storeId, productId], references: [storeId, id], onDelete: Restrict)
+
+  @@unique([storeId, id], map: "product_images_store_id_id_key")
+  @@index([storeId], map: "product_images_store_id_idx")
+  @@index([storeId, productId, position], map: "product_images_store_product_position_idx")
+  @@map("product_images")
+}
+
+model Variant {
+  id               String        @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId          String        @db.Uuid @map("store_id")
+  productId        String        @db.Uuid @map("product_id")
+  title            String        @map("title")
+  sku              String        @map("sku")
+  priceAmount      Int           @map("price_amount")
+  compareAtAmount  Int?          @map("compare_at_amount")
+  trackStock       Boolean       @default(true) @map("track_stock")
+  status           VariantStatus @default(ACTIVE) @map("status")
+  createdAt        DateTime      @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt        DateTime      @updatedAt @db.Timestamptz(6) @map("updated_at")
+  store            Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product          Product       @relation(fields: [storeId, productId], references: [storeId, id], onDelete: Restrict)
+  inventoryLevel   InventoryLevel?
+
+  @@unique([storeId, id], map: "variants_store_id_id_key")
+  @@unique([storeId, sku], map: "variants_store_sku_key")
+  @@index([storeId], map: "variants_store_id_idx")
+  @@index([storeId, productId], map: "variants_store_product_idx")
+  @@map("variants")
+}
+
+model InventoryLevel {
+  id                String   @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId           String   @db.Uuid @map("store_id")
+  variantId         String   @db.Uuid @map("variant_id")
+  quantityOnHand    Int      @default(0) @map("quantity_on_hand")
+  allowBackorder    Boolean  @default(false) @map("allow_backorder")
+  lowStockThreshold Int      @default(0) @map("low_stock_threshold")
+  createdAt         DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt         DateTime @updatedAt @db.Timestamptz(6) @map("updated_at")
+  store             Store   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  variant           Variant @relation(fields: [storeId, variantId], references: [storeId, id], onDelete: Restrict)
+
+  @@unique([storeId, id], map: "inventory_levels_store_id_id_key")
+  @@unique([storeId, variantId], map: "inventory_levels_store_variant_key")
+  @@index([storeId], map: "inventory_levels_store_id_idx")
+  @@map("inventory_levels")
+}
+
+// Migration SQL also enforces catalog slug/name formats, archive consistency, URL format,
+// non-negative price/stock/positions, and compare-at price >= price.
 // Migration SQL must add: a partial unique index for one primary domain per store, and format checks for slug, currency, host, and key_hash.
