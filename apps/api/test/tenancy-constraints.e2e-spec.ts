@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { PrismaService } from '../src/infra/database/prisma.service.js';
 import { closeTestApp, createTestApp } from './support/create-test-app.js';
+import { cleanupStoresById } from './support/store-fixtures.js';
 
 describe('tenancy database constraints', () => {
   let app: NestExpressApplication;
@@ -21,12 +22,7 @@ describe('tenancy database constraints', () => {
       select: { id: true },
     });
     const storeIds = stores.map((store) => store.id);
-    await prisma.$transaction([
-      prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } }),
-      prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } }),
-      prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } }),
-      prisma.store.deleteMany({ where: { slug: { in: [...slugs] } } }),
-    ]);
+    await cleanupStoresById(prisma, storeIds);
   }
 
   async function createStore(slug: string, currency = 'NPR') {

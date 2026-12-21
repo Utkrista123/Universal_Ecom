@@ -4,6 +4,7 @@ import type { Test } from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { PrismaService } from '../../src/infra/database/prisma.service.js';
+import { cleanupStoresById } from '../support/store-fixtures.js';
 import { TestSupportModule } from '../support/test-support.module.js';
 import { routeIsolationCases, type RouteIsolationCase } from './route-isolation-cases.js';
 
@@ -21,23 +22,6 @@ function percentEncodeEveryCharacter(value: string): string {
 }
 
 type RouteFixture = Awaited<ReturnType<RouteIsolationCase['setup']>>;
-
-async function cleanupStores(prisma: PrismaService, stores: readonly { id: string }[]) {
-  const storeIds = stores.map(({ id }) => id);
-  if (storeIds.length === 0) return;
-  await prisma.$transaction([
-    prisma.productImage.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.inventoryLevel.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.variant.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.product.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.category.deleteMany({ where: { storeId: { in: storeIds }, parentId: { not: null } } }),
-    prisma.category.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.store.deleteMany({ where: { id: { in: storeIds } } }),
-  ]);
-}
 
 const attacks: AttackCase[] = [
   { name: 'Host', apply: (test, _a, b) => test.set('Host', b.host) },
@@ -210,7 +194,7 @@ describe('storefront request confusion attacks', () => {
           }),
         ).toEqual(beforeB);
       } finally {
-        await cleanupStores(prisma, [setup.storeA, setup.storeB]);
+        await cleanupStoresById(prisma, [setup.storeA.id, setup.storeB.id]);
       }
     },
   );
@@ -230,7 +214,7 @@ describe('storefront request confusion attacks', () => {
         });
       }
     } finally {
-      await cleanupStores(prisma, [setup.storeA, setup.storeB]);
+      await cleanupStoresById(prisma, [setup.storeA.id, setup.storeB.id]);
     }
   });
 
@@ -255,7 +239,7 @@ describe('storefront request confusion attacks', () => {
         await prisma.storeSettings.findUnique({ where: { storeId: setup.storeA.id } }),
       ).toMatchObject({ contactEmail: emailA });
     } finally {
-      await cleanupStores(prisma, [setup.storeA, setup.storeB]);
+      await cleanupStoresById(prisma, [setup.storeA.id, setup.storeB.id]);
     }
   });
 
@@ -278,7 +262,7 @@ describe('storefront request confusion attacks', () => {
         expect(response.body.slug).toBe(index % 2 === 0 ? setup.storeA.slug : setup.storeB.slug);
       }
     } finally {
-      await cleanupStores(prisma, [setup.storeA, setup.storeB]);
+      await cleanupStoresById(prisma, [setup.storeA.id, setup.storeB.id]);
     }
   });
 
@@ -294,7 +278,7 @@ describe('storefront request confusion attacks', () => {
         .expect(404);
       expect(crossStore.body.error.code).toBe(unknown.body.error.code);
     } finally {
-      await cleanupStores(prisma, [setup.storeA, setup.storeB]);
+      await cleanupStoresById(prisma, [setup.storeA.id, setup.storeB.id]);
     }
   });
 });

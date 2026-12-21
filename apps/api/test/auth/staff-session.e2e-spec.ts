@@ -5,6 +5,7 @@ import { StaffSessionService } from '../../src/common/auth/staff-session.service
 import { AppConfigService } from '../../src/config/config.service.js';
 import { StaffIdentityRepository } from '../../src/infra/database/staff-identity.repository.js';
 import { startAuthTestApplication, type AuthTestApplication } from './auth-e2e-setup.js';
+import { cleanupStoresById } from '../support/store-fixtures.js';
 
 describe('staff session service (test database)', () => {
   let testApp: AuthTestApplication;
@@ -29,7 +30,7 @@ describe('staff session service (test database)', () => {
       await testApp.prisma.membership.deleteMany({ where: { userId: { in: [...users] } } });
       await testApp.prisma.user.deleteMany({ where: { id: { in: [...users] } } });
     }
-    if (stores.size) await testApp.prisma.store.deleteMany({ where: { id: { in: [...stores] } } });
+    if (stores.size) await cleanupStoresById(testApp.prisma, [...stores]);
     users.clear();
     stores.clear();
   });

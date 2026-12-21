@@ -1,7 +1,11 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request, { type Test } from 'supertest';
 import type { PrismaService } from '../../src/infra/database/prisma.service.js';
-import { createTestStoreFixture, type TestStoreFixture } from '../support/store-fixtures.js';
+import {
+  cleanupStoresById,
+  createTestStoreFixture,
+  type TestStoreFixture,
+} from '../support/store-fixtures.js';
 import {
   createCustomerRouteSetup,
   snapshotStoreCustomers,
@@ -131,26 +135,12 @@ async function setupStores(prisma: PrismaService): Promise<RouteIsolationSetup> 
       ],
     };
   } catch (error) {
-    await cleanupRouteStores(prisma, stores);
+    await cleanupStoresById(
+      prisma,
+      stores.map(({ id }) => id),
+    );
     throw error;
   }
-}
-
-async function cleanupRouteStores(prisma: PrismaService, stores: readonly TestStoreFixture[]) {
-  const storeIds = stores.map(({ id }) => id);
-  if (storeIds.length === 0) return;
-  await prisma.$transaction([
-    prisma.productImage.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.inventoryLevel.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.variant.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.product.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.category.deleteMany({ where: { storeId: { in: storeIds }, parentId: { not: null } } }),
-    prisma.category.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.store.deleteMany({ where: { id: { in: storeIds } } }),
-  ]);
 }
 
 export const routeIsolationCases = {

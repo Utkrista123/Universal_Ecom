@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { StaffIdentityRepository } from '../src/infra/database/staff-identity.repository.js';
 import { startAuthTestApplication, type AuthTestApplication } from './auth/auth-e2e-setup.js';
+import { cleanupStoresById } from './support/store-fixtures.js';
 
 describe('StaffIdentityRepository (test database)', () => {
   let testApp: AuthTestApplication;
@@ -24,8 +25,7 @@ describe('StaffIdentityRepository (test database)', () => {
       await testApp.prisma.membership.deleteMany({ where: { userId: { in: [...createdUsers] } } });
       await testApp.prisma.user.deleteMany({ where: { id: { in: [...createdUsers] } } });
     }
-    if (createdStores.size)
-      await testApp.prisma.store.deleteMany({ where: { id: { in: [...createdStores] } } });
+    if (createdStores.size) await cleanupStoresById(testApp.prisma, [...createdStores]);
     createdSessions.clear();
     createdUsers.clear();
     createdStores.clear();

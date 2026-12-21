@@ -4,6 +4,7 @@ import type { DestinationStream } from 'pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { PrismaService } from '../../src/infra/database/prisma.service.js';
+import { cleanupStoresById } from '../support/store-fixtures.js';
 import { routeIsolationCases } from './route-isolation-cases.js';
 
 interface JsonLog {
@@ -88,12 +89,7 @@ describe('tenant request log isolation', () => {
       }
     } finally {
       const ids = [setup.storeA.id, setup.storeB.id];
-      await prisma.$transaction([
-        prisma.storeApiKey.deleteMany({ where: { storeId: { in: ids } } }),
-        prisma.storeSettings.deleteMany({ where: { storeId: { in: ids } } }),
-        prisma.storeDomain.deleteMany({ where: { storeId: { in: ids } } }),
-        prisma.store.deleteMany({ where: { id: { in: ids } } }),
-      ]);
+      await cleanupStoresById(prisma, ids);
     }
   });
 });

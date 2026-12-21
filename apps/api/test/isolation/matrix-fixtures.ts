@@ -5,6 +5,7 @@ import { StaffSessionService } from '../../src/common/auth/staff-session.service
 import { PrismaService } from '../../src/infra/database/prisma.service.js';
 import { createRefreshToken } from '../../src/common/auth/refresh-token.js';
 import { generateStoreKey } from '../../src/modules/stores/store-key.js';
+import { cleanupStoresById } from '../support/store-fixtures.js';
 import type { KeyKind, TokenKind } from './auth-expectations.js';
 
 interface MatrixStore {
@@ -317,10 +318,7 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
       await prisma.user.deleteMany({ where: { id: { in: users } } });
       await prisma.customer.deleteMany({ where: { id: { in: customers } } });
       const storeIds = stores.map(({ id }) => id);
-      await prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } });
-      await prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } });
-      await prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } });
-      await prisma.store.deleteMany({ where: { id: { in: storeIds } } });
+      await cleanupStoresById(prisma, storeIds);
     },
   };
 }

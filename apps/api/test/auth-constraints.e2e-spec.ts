@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { PrismaService } from '../src/infra/database/prisma.service.js';
 import { closeTestApp, createTestApp } from './support/create-test-app.js';
+import { cleanupStoresById } from './support/store-fixtures.js';
 
 interface AuthFixture {
   storeId: string;
@@ -37,7 +38,7 @@ describe('identity database constraints', () => {
       });
       return { storeId: store.id, userId: user.id, userEmail };
     } catch (error) {
-      await prisma.store.deleteMany({ where: { id: store.id } });
+      await cleanupStoresById(prisma, [store.id]);
       throw error;
     }
   }
@@ -50,10 +51,7 @@ describe('identity database constraints', () => {
       where: { OR: [{ userId: fixture.userId }, { storeId: fixture.storeId }] },
     });
     await prisma.user.deleteMany({ where: { id: fixture.userId } });
-    await prisma.storeApiKey.deleteMany({ where: { storeId: fixture.storeId } });
-    await prisma.storeSettings.deleteMany({ where: { storeId: fixture.storeId } });
-    await prisma.storeDomain.deleteMany({ where: { storeId: fixture.storeId } });
-    await prisma.store.deleteMany({ where: { id: fixture.storeId } });
+    await cleanupStoresById(prisma, [fixture.storeId]);
   }
 
   async function createCustomer(fixture: AuthFixture, email = `customer-${unique()}@example.test`) {

@@ -40,12 +40,7 @@ export async function createTestStoreFixture(prisma: PrismaService): Promise<Tes
 
     return { id: store.id, slug, host, key: generatedKey.key };
   } catch (error) {
-    await prisma.$transaction([
-      prisma.storeApiKey.deleteMany({ where: { storeId: store.id } }),
-      prisma.storeSettings.deleteMany({ where: { storeId: store.id } }),
-      prisma.storeDomain.deleteMany({ where: { storeId: store.id } }),
-      prisma.store.deleteMany({ where: { id: store.id } }),
-    ]);
+    await cleanupStoresById(prisma, [store.id]);
     throw error;
   }
 }
@@ -54,13 +49,44 @@ export async function cleanupTestStoreFixtures(
   prisma: PrismaService,
   stores: readonly TestStoreFixture[],
 ): Promise<void> {
-  const storeIds = stores.map((store) => store.id);
+  await cleanupStoresById(
+    prisma,
+    stores.map((store) => store.id),
+  );
+}
+
+export async function cleanupStoresById(
+  prisma: PrismaService,
+  storeIds: readonly string[],
+): Promise<void> {
   if (storeIds.length === 0) return;
 
-  await prisma.$transaction([
-    prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.store.deleteMany({ where: { id: { in: storeIds } } }),
-  ]);
+  await prisma.$transaction(async (tx) => {
+    await tx.productImage.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.inventoryLevel.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.variant.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.product.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+
+    while (true) {
+      const categories = await tx.category.findMany({
+        where: { storeId: { in: [...storeIds] } },
+        select: { id: true, parentId: true },
+      });
+      if (categories.length === 0) break;
+      const parentIds = new Set(
+        categories.flatMap(({ parentId }) => (parentId === null ? [] : [parentId])),
+      );
+      const leaves = categories.filter(({ id }) => !parentIds.has(id)).map(({ id }) => id);
+      if (leaves.length === 0)
+        throw new Error('Cannot clean up a cyclic category fixture for the selected stores.');
+      await tx.category.deleteMany({ where: { id: { in: leaves } } });
+    }
+
+    await tx.customerSession.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.customer.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.storeApiKey.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.storeSettings.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.storeDomain.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.store.deleteMany({ where: { id: { in: [...storeIds] } } });
+  });
 }
