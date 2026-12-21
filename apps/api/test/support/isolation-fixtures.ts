@@ -70,15 +70,27 @@ function catalogFixture(
 ): StoreOwnedFixture {
   const delegateName = model;
   const createRow = async (client: TenantDbClient, storeId: string, marker: string) => {
-    await prepare?.(client, storeId, marker);
-    const result = await catalogDelegate(client, delegateName).create({
-      data: createData(storeId, marker),
-      select: { id: true },
-    });
-    return result as { id: string };
+    try {
+      await prepare?.(client, storeId, marker);
+      const result = await catalogDelegate(client, delegateName).create({
+        data: createData(storeId, marker),
+        select: { id: true },
+      });
+      return result as { id: string };
+    } catch (error) {
+      await cleanupRows(client, storeId, marker);
+      throw error;
+    }
   };
   const cleanupRows = async (client: TenantDbClient, storeId: string, marker: string) => {
-    await catalogDelegate(client, delegateName).deleteMany({ where: { storeId } });
+    // Harness stores are dedicated to one model check. Clear every catalog table
+    // in FK order so cleanup also repairs a fixture that failed part-way through.
+    await client.productImage.deleteMany({ where: { storeId } });
+    await client.inventoryLevel.deleteMany({ where: { storeId } });
+    await client.variant.deleteMany({ where: { storeId } });
+    await client.product.deleteMany({ where: { storeId } });
+    await client.category.deleteMany({ where: { storeId, parentId: { not: null } } });
+    await client.category.deleteMany({ where: { storeId } });
     await cleanParents?.(client, storeId, marker);
   };
   const readMarker = async (client: TenantDbClient, id: string): Promise<string | null> => {
@@ -243,6 +255,7 @@ async function cleanupCatalogParents(client: TenantDbClient, storeId: string): P
   });
   const productIds = products.map(({ id }) => id);
   if (productIds.length === 0) return;
+  await client.productImage.deleteMany({ where: { storeId, productId: { in: productIds } } });
   const variants = await client.variant.findMany({
     where: { storeId, productId: { in: productIds } },
     select: { id: true },
@@ -874,19 +887,28 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
   Category: catalogFixture(
     'category',
     'slug',
-    (_storeId, marker) => ({ name: marker, slug: `fixture-${keyHash(marker).slice(0, 20)}` }),
+    (storeId, marker) => ({
+      storeId,
+      name: marker,
+      slug: `fixture-${keyHash(marker).slice(0, 20)}`,
+    }),
     (marker) => ({ name: marker }),
   ),
   Product: catalogFixture(
     'product',
     'slug',
-    (_storeId, marker) => ({ title: marker, slug: `fixture-${keyHash(marker).slice(0, 20)}` }),
+    (storeId, marker) => ({
+      storeId,
+      title: marker,
+      slug: `fixture-${keyHash(marker).slice(0, 20)}`,
+    }),
     (marker) => ({ title: marker }),
   ),
   ProductImage: catalogFixture(
     'productImage',
     'url',
     (storeId, marker) => ({
+      storeId,
       productId: catalogParents.get(catalogParentKey(storeId, marker))?.productId,
       url: marker,
     }),
@@ -898,6 +920,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     'variant',
     'sku',
     (storeId, marker) => ({
+      storeId,
       productId: catalogParents.get(catalogParentKey(storeId, marker))?.productId,
       title: marker,
       sku: `fixture-${keyHash(marker).slice(0, 20)}`,
@@ -911,6 +934,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     'inventoryLevel',
     'variantId',
     (storeId, marker) => ({
+      storeId,
       variantId: catalogParents.get(catalogParentKey(storeId, marker))?.variantId,
     }),
     () => ({ allowBackorder: true }),
