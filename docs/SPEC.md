@@ -160,7 +160,7 @@ See the [tenant isolation developer guide](TENANCY.md) for the request flow, enf
 
 Global tables (no `store_id`): Store, User (staff and admins), Membership (user + store + role), AppMeta (a tiny key-value table for system flags).
 
-Store-owned tables (every one has a required `store_id`): StoreDomain, StoreSettings, StoreApiKey, Customer, Address, Category, Product, ProductOption, OptionValue, Variant, InventoryLevel, Media, Cart, CartItem, Order, OrderItem, OrderEvent, Payment, Shipment, ShippingRate, TaxRate, PaymentMethodConfig, WebhookEvent, EmailLog. `AuditLog` is global with nullable `store_id`.
+Implemented store-owned tables (every one has a required `store_id`): StoreDomain, StoreSettings, StoreApiKey, Customer, CustomerSession, Category, Product, ProductImage, Variant, and InventoryLevel. Catalog has no ProductOption or OptionValue tables; images use ProductImage. Planned store-owned areas not implemented yet include Address, Cart, CartItem, Order, OrderItem, OrderEvent, Payment, Shipment, ShippingRate, TaxRate, PaymentMethodConfig, WebhookEvent, and EmailLog. `AuditLog` is global with nullable `store_id`.
 
 Key relationships:
 
