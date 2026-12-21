@@ -93,6 +93,41 @@ export const routeIsolationCases = {
     call: (app, key) => request(app.getHttpServer()).get('/v1/store').set('X-Store-Key', key),
     markersNeverInOtherResponse: ({ markersB }) => markersB,
   },
+  'GET /v1/storefront/categories': {
+    method: 'GET',
+    path: '/v1/storefront/categories',
+    auth: 'none',
+    baselineStatus: 200,
+    description: 'returns only the keyed store category tree',
+    setup: setupStores,
+    call: (app, key) =>
+      request(app.getHttpServer()).get('/v1/storefront/categories').set('X-Store-Key', key),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+  },
+  'GET /v1/storefront/products': {
+    method: 'GET',
+    path: '/v1/storefront/products',
+    auth: 'none',
+    baselineStatus: 200,
+    description: 'returns only visible products from the keyed store',
+    setup: setupStores,
+    call: (app, key) =>
+      request(app.getHttpServer()).get('/v1/storefront/products').set('X-Store-Key', key),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+  },
+  'GET /v1/storefront/products/:slug': {
+    method: 'GET',
+    path: '/v1/storefront/products/isolation-missing-product',
+    auth: 'none',
+    baselineStatus: 404,
+    description: 'does not expose an unknown or cross-store product slug',
+    setup: setupStores,
+    call: (app, key) =>
+      request(app.getHttpServer())
+        .get('/v1/storefront/products/isolation-missing-product')
+        .set('X-Store-Key', key),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+  },
   'GET /v1/_test/storefront-profile': {
     method: 'GET',
     path: '/v1/_test/storefront-profile',

@@ -19,6 +19,10 @@ export function configureApp(app: NestExpressApplication): void {
   app.setGlobalPrefix('v1');
   app.use((request: Request, response: Response, next: NextFunction) => {
     response.setHeader('X-Request-Id', requestIdFromHeader(request.headers['x-request-id']));
+    if (request.path === '/v1/storefront' || request.path.startsWith('/v1/storefront/')) {
+      response.vary('X-Store-Key');
+      response.setHeader('Cache-Control', 'no-store');
+    }
     next();
   });
   app.useBodyParser('json', { limit: '1mb' });

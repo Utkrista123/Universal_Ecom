@@ -1,0 +1,319 @@
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { TenantContextService } from '../../common/tenancy/tenant-context.js';
+import { TenantDbService } from '../../infra/database/tenant-db.service.js';
+import type { TenantDbClient } from '../../infra/database/tenant-db.service.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import type { z } from 'zod';
+import type { storefrontProductListSchema } from './storefront-catalog.schemas.js';
+
+type ProductQuery = z.output<typeof storefrontProductListSchema>;
+
+interface CategoryRow {
+  id: string;
+  parentId: string | null;
+  name: string;
+  slug: string;
+  position: number;
+}
+
+interface StorefrontCategory {
+  name: string;
+  slug: string;
+  children: StorefrontCategory[];
+}
+
+interface CategoryNode {
+  name: string;
+  slug: string;
+  position: number;
+  parentId: string | null;
+  children: CategoryNode[];
+}
+
+function cursorEncode(createdAt: Date, id: string): string {
+  return Buffer.from(JSON.stringify({ createdAt: createdAt.toISOString(), id })).toString(
+    'base64url',
+  );
+}
+
+function cursorDecode(cursor: string | undefined): { createdAt: Date; id: string } | undefined {
+  if (!cursor) return undefined;
+  try {
+    const value: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (
+      typeof value !== 'object' ||
+      value === null ||
+      !('createdAt' in value) ||
+      !('id' in value) ||
+      typeof value.createdAt !== 'string' ||
+      typeof value.id !== 'string' ||
+      !Number.isFinite(Date.parse(value.createdAt)) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.id)
+    )
+      throw new Error();
+    return { createdAt: new Date(value.createdAt), id: value.id };
+  } catch {
+    throw new BadRequestException('The product cursor is invalid.', {
+      errorCode: 'INVALID_CURSOR',
+    });
+  }
+}
+
+function inStock(variant: {
+  trackStock: boolean;
+  inventoryLevel: { quantityOnHand: number; allowBackorder: boolean } | null;
+}): boolean {
+  return (
+    !variant.trackStock ||
+    Boolean(
+      variant.inventoryLevel &&
+      (variant.inventoryLevel.quantityOnHand > 0 || variant.inventoryLevel.allowBackorder),
+    )
+  );
+}
+
+function categoryTree(rows: CategoryRow[]) {
+  const nodes = new Map<string, CategoryNode>();
+  for (const row of rows) {
+    nodes.set(row.id, {
+      name: row.name,
+      slug: row.slug,
+      position: row.position,
+      parentId: row.parentId,
+      children: [],
+    });
+  }
+  const roots: CategoryNode[] = [];
+  for (const row of rows) {
+    const node = nodes.get(row.id);
+    if (!node) continue;
+    if (row.parentId && nodes.has(row.parentId)) nodes.get(row.parentId)?.children.push(node);
+    else roots.push(node);
+  }
+  const order = (items: CategoryNode[]): void => {
+    items.sort(
+      (first, second) =>
+        first.position - second.position ||
+        first.name.localeCompare(second.name) ||
+        first.slug.localeCompare(second.slug),
+    );
+    for (const item of items) order(item.children);
+  };
+  order(roots);
+  const present = (items: CategoryNode[]): StorefrontCategory[] =>
+    items.map(({ name, slug, children }) => ({ name, slug, children: present(children) }));
+  return present(roots);
+}
+
+@Injectable()
+export class StorefrontCatalogService {
+  constructor(
+    private readonly tenantDb: TenantDbService,
+    private readonly tenantContext: TenantContextService,
+  ) {}
+
+  private get db(): TenantDbClient {
+    return this.tenantDb.db;
+  }
+
+  private get currency(): string {
+    return this.tenantContext.requireStore().currency;
+  }
+
+  async categories() {
+    const rows = await this.db.category.findMany({
+      orderBy: [{ position: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+      select: { id: true, parentId: true, name: true, slug: true, position: true },
+    });
+    return categoryTree(rows);
+  }
+
+  async products(query: ProductQuery) {
+    const cursor = cursorDecode(query.cursor);
+    let categoryIds: string[] | undefined;
+    if (query.category) {
+      const rows = await this.db.category.findMany({
+        select: { id: true, parentId: true, slug: true },
+      });
+      const root = rows.find((category) => category.slug === query.category);
+      if (!root) return { items: [], nextCursor: null };
+      categoryIds = rows
+        .filter((category) => this.isDescendantOrSelf(category, root.id, rows))
+        .map((category) => category.id);
+    }
+
+    const hasStockFilter = {
+      OR: [
+        { trackStock: false },
+        { inventoryLevel: { is: { quantityOnHand: { gt: 0 } } } },
+        { inventoryLevel: { is: { allowBackorder: true } } },
+      ],
+    };
+    const priceAmount = {
+      ...(query.minPrice === undefined ? {} : { gte: query.minPrice }),
+      ...(query.maxPrice === undefined ? {} : { lte: query.maxPrice }),
+    };
+    const variantFilter = {
+      status: 'ACTIVE' as const,
+      ...(Object.keys(priceAmount).length === 0 ? {} : { priceAmount }),
+      ...(query.inStock === true ? { AND: [hasStockFilter] } : {}),
+    } satisfies Prisma.VariantWhereInput;
+    const stockProductFilter: Prisma.ProductWhereInput =
+      query.inStock === false
+        ? {
+            variants: {
+              some: { status: 'ACTIVE' },
+              none: { status: 'ACTIVE', AND: [hasStockFilter] },
+            },
+          }
+        : {};
+    const where: Prisma.ProductWhereInput = {
+      status: 'ACTIVE' as const,
+      archivedAt: null,
+      ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
+      ...(query.search ? { title: { contains: query.search, mode: 'insensitive' as const } } : {}),
+      variants: { some: variantFilter },
+      ...stockProductFilter,
+      ...(cursor
+        ? {
+            OR: [
+              { createdAt: { lt: cursor.createdAt } },
+              { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+            ],
+          }
+        : {}),
+    };
+    const rows = await this.db.product.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+      include: {
+        category: { select: { slug: true } },
+        images: {
+          orderBy: [{ position: 'asc' }, { id: 'asc' }],
+          take: 1,
+          select: { url: true, altText: true },
+        },
+        variants: {
+          where: { status: 'ACTIVE' },
+          orderBy: [{ priceAmount: 'asc' }, { id: 'asc' }],
+          include: { inventoryLevel: { select: { quantityOnHand: true, allowBackorder: true } } },
+        },
+      },
+    });
+    const hasMore = rows.length > query.limit;
+    const items = rows.slice(0, query.limit).map((product) => {
+      const prices = product.variants.map((variant) => variant.priceAmount);
+      const lowest = product.variants[0];
+      return {
+        id: product.id,
+        title: product.title,
+        slug: product.slug,
+        primaryImage: product.images[0] ?? null,
+        priceRange: {
+          min: this.money(Math.min(...prices)),
+          max: this.money(Math.max(...prices)),
+          compareAt:
+            lowest?.compareAtAmount === null || lowest?.compareAtAmount === undefined
+              ? null
+              : this.money(lowest.compareAtAmount),
+        },
+        inStock: product.variants.some(inStock),
+        categorySlug: product.category?.slug ?? null,
+        cursorAt: product.createdAt,
+      };
+    });
+    const last = items.at(-1);
+    return {
+      items: items.map(({ cursorAt: _cursorAt, ...item }) => item),
+      nextCursor: hasMore && last ? cursorEncode(last.cursorAt, last.id) : null,
+    };
+  }
+
+  async product(slug: string) {
+    const product = await this.db.product.findFirst({
+      where: { slug, status: 'ACTIVE', archivedAt: null },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        description: true,
+        categoryId: true,
+        images: {
+          orderBy: [{ position: 'asc' }, { id: 'asc' }],
+          select: { url: true, altText: true },
+        },
+        variants: {
+          where: { status: 'ACTIVE' },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            title: true,
+            sku: true,
+            priceAmount: true,
+            compareAtAmount: true,
+            trackStock: true,
+            inventoryLevel: { select: { quantityOnHand: true, allowBackorder: true } },
+          },
+        },
+      },
+    });
+    if (!product || product.variants.length === 0) throw this.notFound();
+    const rows = await this.db.category.findMany({
+      select: { id: true, parentId: true, name: true, slug: true, position: true },
+    });
+    const byId = new Map(rows.map((category) => [category.id, category]));
+    const ancestors: { name: string; slug: string }[] = [];
+    let categoryId = product.categoryId;
+    const visited = new Set<string>();
+    while (categoryId) {
+      if (visited.has(categoryId)) break;
+      visited.add(categoryId);
+      const category = byId.get(categoryId);
+      if (!category) break;
+      ancestors.unshift({ name: category.name, slug: category.slug });
+      categoryId = category.parentId;
+    }
+    return {
+      id: product.id,
+      title: product.title,
+      slug: product.slug,
+      description: product.description,
+      images: product.images,
+      variants: product.variants.map((variant) => ({
+        id: variant.id,
+        title: variant.title,
+        sku: variant.sku,
+        price: this.money(variant.priceAmount),
+        compareAt: variant.compareAtAmount === null ? null : this.money(variant.compareAtAmount),
+        inStock: inStock(variant),
+      })),
+      category: ancestors,
+    };
+  }
+
+  private money(amount: number) {
+    return { amount, currency: this.currency };
+  }
+
+  private isDescendantOrSelf(
+    category: { id: string; parentId: string | null },
+    rootId: string,
+    rows: { id: string; parentId: string | null }[],
+  ): boolean {
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    let current: { id: string; parentId: string | null } | undefined = category;
+    const visited = new Set<string>();
+    while (current) {
+      if (current.id === rootId) return true;
+      if (visited.has(current.id)) return false;
+      visited.add(current.id);
+      current = current.parentId ? byId.get(current.parentId) : undefined;
+    }
+    return false;
+  }
+
+  private notFound(): NotFoundException {
+    return new NotFoundException('Product not found.', { errorCode: 'NOT_FOUND' });
+  }
+}
