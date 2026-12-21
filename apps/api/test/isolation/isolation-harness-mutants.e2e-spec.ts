@@ -6,6 +6,7 @@ import { TenantDbService } from '../../src/infra/database/tenant-db.service.js';
 import { PrismaService } from '../../src/infra/database/prisma.service.js';
 import type { StoreModelName } from '../../src/infra/database/scoped-client.js';
 import { closeTestApp, createTestApp } from '../support/create-test-app.js';
+import { cleanupStoresById } from '../support/store-fixtures.js';
 import { createBrokenClient, type ScopedClientFault } from '../support/broken-clients.js';
 import { checkModelIsolation } from '../support/isolation-harness.js';
 import { fixtures, type TestStore } from '../support/isolation-fixtures.js';
@@ -39,14 +40,10 @@ async function createStore(prisma: PrismaService, stores: TestStore[]): Promise<
 }
 
 async function cleanupStores(prisma: PrismaService, stores: readonly TestStore[]): Promise<void> {
-  const storeIds = stores.map(({ id }) => id);
-  if (storeIds.length === 0) return;
-  await prisma.$transaction([
-    prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.store.deleteMany({ where: { id: { in: storeIds } } }),
-  ]);
+  await cleanupStoresById(
+    prisma,
+    stores.map(({ id }) => id),
+  );
 }
 
 describe('isolation harness detects deliberately broken scoped clients', () => {

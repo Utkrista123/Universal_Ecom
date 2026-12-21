@@ -10,7 +10,10 @@ describe('HTTP security and CORS', () => {
 
   beforeAll(async () => {
     app = await createTestApp();
-    storefrontUrl = new URL(app.get(AppConfigService).settings.STOREFRONT_URL).origin;
+    const settings = app.get(AppConfigService).settings;
+    const firstStorefrontUrl = settings.STOREFRONT_URL ?? settings.STOREFRONT_URLS?.split(',')[0];
+    if (!firstStorefrontUrl) throw new Error('A storefront URL is required for CORS tests.');
+    storefrontUrl = new URL(firstStorefrontUrl.trim()).origin;
   });
 
   afterAll(async () => closeTestApp(app));

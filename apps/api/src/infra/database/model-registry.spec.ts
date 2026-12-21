@@ -30,11 +30,16 @@ describe('model registry', () => {
     expect(isStoreOwnedModel('Customer')).toBe(true);
     expect(isStoreOwnedModel('CustomerSession')).toBe(true);
     expect(getStoreOwnedModels().sort()).toEqual([
+      'Category',
       'Customer',
       'CustomerSession',
+      'InventoryLevel',
+      'Product',
+      'ProductImage',
       'StoreApiKey',
       'StoreDomain',
       'StoreSettings',
+      'Variant',
     ]);
     expect(() => assertAllModelsClassified()).not.toThrow();
   });

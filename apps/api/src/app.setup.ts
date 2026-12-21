@@ -19,16 +19,27 @@ export function configureApp(app: NestExpressApplication): void {
   app.setGlobalPrefix('v1');
   app.use((request: Request, response: Response, next: NextFunction) => {
     response.setHeader('X-Request-Id', requestIdFromHeader(request.headers['x-request-id']));
+    if (request.path === '/v1/storefront' || request.path.startsWith('/v1/storefront/')) {
+      response.vary('X-Store-Key');
+      response.setHeader('Cache-Control', 'no-store');
+    }
     next();
   });
   app.useBodyParser('json', { limit: '1mb' });
   app.disable('x-powered-by');
   app.use(helmet());
 
-  const allowedOrigins = new Set([
-    new URL(settings.STOREFRONT_URL).origin,
-    new URL(settings.ADMIN_URL).origin,
-  ]);
+  const allowedOrigins = new Set(
+    [
+      ...(settings.STOREFRONT_URL ? [settings.STOREFRONT_URL] : []),
+      ...(settings.STOREFRONT_URLS ?? '')
+        .split(',')
+        .map((url) => url.trim())
+        .filter((url) => url.length > 0)
+        .map((url) => url),
+      new URL(settings.ADMIN_URL).origin,
+    ].map((url) => new URL(url).origin),
+  );
   // TODO: Resolve per-store domains from the database in Phase 4.
   app.enableCors({
     origin: (origin, callback) =>

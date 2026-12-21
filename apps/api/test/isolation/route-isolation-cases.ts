@@ -2,7 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request, { type Test } from 'supertest';
 import type { PrismaService } from '../../src/infra/database/prisma.service.js';
 import {
-  cleanupTestStoreFixtures,
+  cleanupStoresById,
   createTestStoreFixture,
   type TestStoreFixture,
 } from '../support/store-fixtures.js';
@@ -26,7 +26,7 @@ export interface RouteIsolationCase {
   baselineStatus: number;
   description: string;
   setup(prisma: PrismaService): Promise<RouteIsolationSetup>;
-  call(app: NestExpressApplication, key: string): Test;
+  call(app: NestExpressApplication, key: string, setup?: RouteIsolationSetup): Test;
   markersNeverInOtherResponse: (setup: RouteIsolationSetup) => string[];
 }
 
@@ -70,14 +70,75 @@ async function setupStores(prisma: PrismaService): Promise<RouteIsolationSetup> 
       where: { storeId: storeB.id },
       data: { contactEmail: emailB },
     });
+    const categoryNameA = `Category A ${storeA.slug}`;
+    const categoryNameB = `Category B ${storeB.slug}`;
+    const productTitleA = `Product A ${storeA.slug}`;
+    const productTitleB = `Product B ${storeB.slug}`;
+    const productSlugA = `isolation-product-${storeA.slug}`;
+    const productSlugB = `isolation-product-${storeB.slug}`;
+    for (const [store, categoryName, productTitle, productSlug] of [
+      [storeA, categoryNameA, productTitleA, productSlugA],
+      [storeB, categoryNameB, productTitleB, productSlugB],
+    ] as const) {
+      const category = await prisma.category.create({
+        data: { storeId: store.id, name: categoryName, slug: `isolation-${store.slug}` },
+        select: { id: true },
+      });
+      const product = await prisma.product.create({
+        data: {
+          storeId: store.id,
+          categoryId: category.id,
+          title: productTitle,
+          slug: productSlug,
+          status: 'ACTIVE',
+        },
+        select: { id: true },
+      });
+      const variant = await prisma.variant.create({
+        data: {
+          storeId: store.id,
+          productId: product.id,
+          title: 'Default',
+          sku: `isolation-${store.slug}`,
+          priceAmount: 1000,
+        },
+        select: { id: true },
+      });
+      await prisma.inventoryLevel.create({
+        data: { storeId: store.id, variantId: variant.id, quantityOnHand: 1 },
+      });
+    }
     return {
       storeA,
       storeB,
-      markersA: [nameA, emailA, storeA.id, storeA.slug, storeA.host, storeA.key],
-      markersB: [nameB, emailB, storeB.id, storeB.slug, storeB.host, storeB.key],
+      markersA: [
+        nameA,
+        emailA,
+        categoryNameA,
+        productTitleA,
+        productSlugA,
+        storeA.id,
+        storeA.slug,
+        storeA.host,
+        storeA.key,
+      ],
+      markersB: [
+        nameB,
+        emailB,
+        categoryNameB,
+        productTitleB,
+        productSlugB,
+        storeB.id,
+        storeB.slug,
+        storeB.host,
+        storeB.key,
+      ],
     };
   } catch (error) {
-    await cleanupTestStoreFixtures(prisma, stores);
+    await cleanupStoresById(
+      prisma,
+      stores.map(({ id }) => id),
+    );
     throw error;
   }
 }
@@ -91,6 +152,41 @@ export const routeIsolationCases = {
     description: 'returns the storefront profile selected by the store key',
     setup: setupStores,
     call: (app, key) => request(app.getHttpServer()).get('/v1/store').set('X-Store-Key', key),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+  },
+  'GET /v1/storefront/categories': {
+    method: 'GET',
+    path: '/v1/storefront/categories',
+    auth: 'none',
+    baselineStatus: 200,
+    description: 'returns only the keyed store category tree',
+    setup: setupStores,
+    call: (app, key) =>
+      request(app.getHttpServer()).get('/v1/storefront/categories').set('X-Store-Key', key),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+  },
+  'GET /v1/storefront/products': {
+    method: 'GET',
+    path: '/v1/storefront/products',
+    auth: 'none',
+    baselineStatus: 200,
+    description: 'returns only visible products from the keyed store',
+    setup: setupStores,
+    call: (app, key) =>
+      request(app.getHttpServer()).get('/v1/storefront/products').set('X-Store-Key', key),
+    markersNeverInOtherResponse: ({ markersB }) => markersB,
+  },
+  'GET /v1/storefront/products/:slug': {
+    method: 'GET',
+    path: '/v1/storefront/products/:slug',
+    auth: 'none',
+    baselineStatus: 200,
+    description: 'returns only the keyed store product for the requested slug',
+    setup: setupStores,
+    call: (app, key, setup) =>
+      request(app.getHttpServer())
+        .get(`/v1/storefront/products/isolation-product-${setup?.storeA.slug ?? 'missing'}`)
+        .set('X-Store-Key', key),
     markersNeverInOtherResponse: ({ markersB }) => markersB,
   },
   'GET /v1/_test/storefront-profile': {
@@ -371,6 +467,29 @@ export const platformRouteIsolationCases = [
   'POST /v1/platform/stores/:storeId/api-keys',
   'DELETE /v1/platform/stores/:storeId/api-keys/:keyId',
   'GET /v1/platform/audit-logs',
+] as const;
+
+export const staffCatalogRouteIsolationCases = [
+  'GET /v1/staff/catalog/categories',
+  'POST /v1/staff/catalog/categories',
+  'PATCH /v1/staff/catalog/categories/:categoryId',
+  'PATCH /v1/staff/catalog/categories/:categoryId/parent',
+  'DELETE /v1/staff/catalog/categories/:categoryId',
+  'POST /v1/staff/catalog/products',
+  'GET /v1/staff/catalog/products',
+  'GET /v1/staff/catalog/products/:productId',
+  'PATCH /v1/staff/catalog/products/:productId',
+  'POST /v1/staff/catalog/products/:productId/publish',
+  'POST /v1/staff/catalog/products/:productId/unpublish',
+  'POST /v1/staff/catalog/products/:productId/archive',
+  'POST /v1/staff/catalog/products/:productId/unarchive',
+  'POST /v1/staff/catalog/products/:productId/variants',
+  'PATCH /v1/staff/catalog/variants/:variantId',
+  'POST /v1/staff/catalog/variants/:variantId/deactivate',
+  'PUT /v1/staff/catalog/variants/:variantId/stock',
+  'POST /v1/staff/catalog/products/:productId/images',
+  'DELETE /v1/staff/catalog/products/:productId/images/:imageId',
+  'PATCH /v1/staff/catalog/products/:productId/images/order',
 ] as const;
 
 export type RouteIsolationKey = keyof typeof routeIsolationCases;

@@ -3,6 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { generateStoreKey } from '../../src/modules/stores/store-key.js';
 import type { PrismaService } from '../../src/infra/database/prisma.service.js';
+import { cleanupStoresById } from '../support/store-fixtures.js';
 
 export interface AuthStoreFixture {
   id: string;
@@ -66,14 +67,7 @@ export async function cleanupAuthStores(
 ): Promise<void> {
   const storeIds = stores.map((store) => store.id);
   if (storeIds.length === 0) return;
-  await prisma.$transaction([
-    prisma.customerSession.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.customer.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } }),
-    prisma.store.deleteMany({ where: { id: { in: storeIds } } }),
-  ]);
+  await cleanupStoresById(prisma, storeIds);
 }
 
 export function registerCustomer(

@@ -5,6 +5,7 @@ import { getStoreOwnedModels } from '../../src/infra/database/model-registry.js'
 import { TenantDbService } from '../../src/infra/database/tenant-db.service.js';
 import { PrismaService } from '../../src/infra/database/prisma.service.js';
 import { closeTestApp, createTestApp } from '../support/create-test-app.js';
+import { cleanupStoresById } from '../support/store-fixtures.js';
 import { checkModelIsolation } from '../support/isolation-harness.js';
 import { fixtures, type TestStore } from '../support/isolation-fixtures.js';
 
@@ -24,13 +25,7 @@ async function createStore(prisma: PrismaService, stores: TestStore[]): Promise<
 }
 
 async function cleanupStores(prisma: PrismaService, storeIds: readonly string[]): Promise<void> {
-  if (storeIds.length === 0) return;
-  await prisma.$transaction([
-    prisma.storeApiKey.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
-    prisma.storeSettings.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
-    prisma.storeDomain.deleteMany({ where: { storeId: { in: [...storeIds] } } }),
-    prisma.store.deleteMany({ where: { id: { in: [...storeIds] } } }),
-  ]);
+  await cleanupStoresById(prisma, storeIds);
 }
 
 describe('tenant-scoped database isolation', () => {

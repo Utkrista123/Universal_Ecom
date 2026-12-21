@@ -4,6 +4,7 @@ import { DEMO_STORE_KEYS, seedDemoStores } from '../src/seed/seed.js';
 import { hashStoreKey } from '../src/modules/stores/store-key.js';
 import { PrismaService } from '../src/infra/database/prisma.service.js';
 import { closeTestApp, createTestApp } from './support/create-test-app.js';
+import { cleanupStoresById } from './support/store-fixtures.js';
 import { assertDemoSeedEnvironment } from '../src/seed/seed-safety.js';
 
 const demoSlugs = ['store-a', 'store-b'];
@@ -22,8 +23,6 @@ async function cleanupDemoSeedData(prisma: PrismaService): Promise<void> {
   ]);
   const storeIds = stores.map(({ id }) => id);
   const userIds = users.map(({ id }) => id);
-  await prisma.customerSession.deleteMany({ where: { storeId: { in: storeIds } } });
-  await prisma.customer.deleteMany({ where: { storeId: { in: storeIds } } });
   await prisma.staffSession.deleteMany({
     where: { OR: [{ userId: { in: userIds } }, { activeStoreId: { in: storeIds } }] },
   });
@@ -31,10 +30,7 @@ async function cleanupDemoSeedData(prisma: PrismaService): Promise<void> {
     where: { OR: [{ storeId: { in: storeIds } }, { userId: { in: userIds } }] },
   });
   await prisma.user.deleteMany({ where: { email: { in: demoUserEmails } } });
-  await prisma.storeApiKey.deleteMany({ where: { storeId: { in: storeIds } } });
-  await prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } });
-  await prisma.storeDomain.deleteMany({ where: { storeId: { in: storeIds } } });
-  await prisma.store.deleteMany({ where: { id: { in: storeIds } } });
+  await cleanupStoresById(prisma, storeIds);
 }
 
 describe('demo store seed', () => {

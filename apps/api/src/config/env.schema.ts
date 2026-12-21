@@ -40,7 +40,16 @@ const environmentSchema = z
     STAFF_LOGIN_LOCK_MINUTES: defaultedNumber(1),
     API_PORT: defaultedNumber(4000),
     API_BASE_URL: z.string().url(),
-    STOREFRONT_URL: z.string().url(),
+    STOREFRONT_URL: optionalString.refine(
+      (value) => value === undefined || z.string().url().safeParse(value).success,
+      'must be a valid URL',
+    ),
+    STOREFRONT_URLS: optionalString.refine(
+      (value) =>
+        value === undefined ||
+        value.split(',').every((url) => z.string().url().safeParse(url.trim()).success),
+      'must be a comma-separated list of valid URLs',
+    ),
     ADMIN_URL: z.string().url(),
     DATABASE_URL: z.string().min(1),
     TEST_DATABASE_URL: optionalString,
@@ -68,6 +77,13 @@ const environmentSchema = z
     SENTRY_DSN: optionalString,
   })
   .superRefine((environment, context) => {
+    if (!environment.STOREFRONT_URL && !environment.STOREFRONT_URLS) {
+      context.addIssue({
+        code: 'custom',
+        path: ['STOREFRONT_URLS'],
+        message: 'STOREFRONT_URL or STOREFRONT_URLS must be configured',
+      });
+    }
     if (environment.NODE_ENV !== 'production') {
       return;
     }
