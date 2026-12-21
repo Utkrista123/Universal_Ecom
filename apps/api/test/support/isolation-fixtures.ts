@@ -60,8 +60,20 @@ function catalogDelegate(client: TenantDbClient, name: string): CatalogDelegate 
   return Reflect.get(client, name) as CatalogDelegate;
 }
 
-function catalogFixture(
-  model: 'category' | 'product' | 'productImage' | 'variant' | 'inventoryLevel',
+function tenantFixture(
+  model:
+    | 'category'
+    | 'product'
+    | 'productImage'
+    | 'variant'
+    | 'inventoryLevel'
+    | 'checkoutIdempotency'
+    | 'orderEvent'
+    | 'orderItem'
+    | 'order'
+    | 'cartItem'
+    | 'cart'
+    | 'orderCounter',
   markerField: string,
   createData: (storeId: string, marker: string) => Record<string, unknown>,
   updateData: (marker: string) => Record<string, unknown>,
@@ -72,6 +84,12 @@ function catalogFixture(
   const createRow = async (client: TenantDbClient, storeId: string, marker: string) => {
     try {
       await prepare?.(client, storeId, marker);
+      if (model === 'orderCounter') {
+        return await client.orderCounter.findUniqueOrThrow({
+          where: { storeId },
+          select: { id: true },
+        });
+      }
       const result = await catalogDelegate(client, delegateName).create({
         data: { ...createData(storeId, marker), storeId },
         select: { id: true },
@@ -83,8 +101,14 @@ function catalogFixture(
     }
   };
   const cleanupRows = async (client: TenantDbClient, storeId: string, marker: string) => {
-    // Harness stores are dedicated to one model check. Clear every catalog table
-    // in FK order so cleanup also repairs a fixture that failed part-way through.
+    // Each harness store belongs to one model check. Remove dependents before catalog parents.
+    await client.checkoutIdempotency.deleteMany({ where: { storeId } });
+    await client.orderEvent.deleteMany({ where: { storeId } });
+    await client.orderItem.deleteMany({ where: { storeId } });
+    await client.order.deleteMany({ where: { storeId } });
+    await client.cartItem.deleteMany({ where: { storeId } });
+    await client.cart.deleteMany({ where: { storeId } });
+    if (model === 'orderCounter') await client.orderCounter.deleteMany({ where: { storeId } });
     await client.productImage.deleteMany({ where: { storeId } });
     await client.inventoryLevel.deleteMany({ where: { storeId } });
     await client.variant.deleteMany({ where: { storeId } });
@@ -98,7 +122,7 @@ function catalogFixture(
       where: { id },
       select: { [markerField]: true },
     })) as Record<string, unknown> | null;
-    return typeof row?.[markerField] === 'string' ? row[markerField] : null;
+    return row ? String(row[markerField]) : null;
   };
 
   return {
@@ -270,6 +294,52 @@ async function cleanupCatalogParents(client: TenantDbClient, storeId: string): P
     await client.variant.deleteMany({ where: { storeId, id: { in: variantIds } } });
   }
   await client.product.deleteMany({ where: { storeId, id: { in: productIds } } });
+}
+
+function cartData(marker: string) {
+  return { tokenHash: keyHash(marker), currency: 'NPR', expiresAt: new Date(Date.now() + 3600000) };
+}
+
+// Reconstruct the same parent IDs in the harness's separate prepare and create calls.
+function parentId(marker: string, kind: 'cart' | 'order') {
+  const hash = keyHash(kind + marker);
+  return [
+    hash.slice(0, 8),
+    hash.slice(8, 12),
+    hash.slice(12, 16),
+    hash.slice(16, 20),
+    hash.slice(20, 32),
+  ].join('-');
+}
+
+async function prepareCart(client: TenantDbClient, storeId: string, marker: string) {
+  await client.cart.create({
+    data: { storeId, id: parentId(marker, 'cart'), ...cartData(marker) },
+  });
+}
+
+function orderData(marker: string) {
+  return {
+    cartId: parentId(marker, 'cart'),
+    orderNumber: parseInt(keyHash(marker).slice(0, 7), 16) + 1001,
+    contactName: marker,
+    contactEmail: 'fixture@example.test',
+    contactPhone: '1234567890',
+    shippingAddressLine1: 'Test street',
+    shippingCity: 'Kathmandu',
+    shippingCountryCode: 'NP',
+    currency: 'NPR',
+    subtotalAmount: 100,
+    shippingAmount: 0,
+    totalAmount: 100,
+  };
+}
+
+async function prepareOrder(client: TenantDbClient, storeId: string, marker: string) {
+  await prepareCart(client, storeId, marker);
+  await client.order.create({
+    data: { storeId, id: parentId(marker, 'order'), ...orderData(marker) },
+  });
 }
 
 export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
@@ -888,7 +958,80 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
       (await client.storeApiKey.findUnique({ where: { id }, select: { name: true } }))?.name ??
       null,
   },
-  Category: catalogFixture(
+  Cart: tenantFixture(
+    'cart',
+    'tokenHash',
+    (_, marker) => cartData(marker),
+    (marker) => ({ tokenHash: keyHash(marker) }),
+  ),
+  CartItem: tenantFixture(
+    'cartItem',
+    'quantity',
+    (storeId, marker) => ({
+      cartId: parentId(marker, 'cart'),
+      variantId: catalogParents.get(catalogParentKey(storeId, marker))?.variantId,
+      quantity: 1,
+    }),
+    () => ({ quantity: 2 }),
+    async (client, storeId, marker) => {
+      await prepareCart(client, storeId, marker);
+      await prepareCatalogVariant(client, storeId, marker);
+    },
+    cleanupCatalogParents,
+  ),
+  Order: tenantFixture(
+    'order',
+    'contactName',
+    (_, marker) => orderData(marker),
+    (marker) => ({ contactName: marker }),
+    prepareCart,
+  ),
+  OrderItem: tenantFixture(
+    'orderItem',
+    'sku',
+    (_, marker) => ({
+      orderId: parentId(marker, 'order'),
+      productTitle: 'Product',
+      variantTitle: 'Default',
+      sku: marker,
+      unitPriceAmount: 100,
+      quantity: 1,
+      lineTotalAmount: 100,
+    }),
+    (marker) => ({ sku: marker }),
+    prepareOrder,
+  ),
+  OrderEvent: tenantFixture(
+    'orderEvent',
+    'note',
+    (_, marker) => ({
+      orderId: parentId(marker, 'order'),
+      type: 'PLACED',
+      actorType: 'SYSTEM',
+      toFulfilmentStatus: 'PENDING',
+      note: marker,
+    }),
+    (marker) => ({ note: marker }),
+    prepareOrder,
+  ),
+  OrderCounter: tenantFixture(
+    'orderCounter',
+    'lastNumber',
+    () => ({ lastNumber: 1000 }),
+    () => ({ lastNumber: 1001 }),
+  ),
+  CheckoutIdempotency: tenantFixture(
+    'checkoutIdempotency',
+    'keyHash',
+    (_, marker) => ({
+      cartId: parentId(marker, 'cart'),
+      keyHash: keyHash(marker),
+      requestHash: keyHash('request' + marker),
+    }),
+    (marker) => ({ keyHash: keyHash(marker) }),
+    prepareCart,
+  ),
+  Category: tenantFixture(
     'category',
     'slug',
     (_storeId, marker) => ({
@@ -897,7 +1040,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     }),
     (marker) => ({ name: marker }),
   ),
-  Product: catalogFixture(
+  Product: tenantFixture(
     'product',
     'slug',
     (_storeId, marker) => ({
@@ -906,7 +1049,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     }),
     (marker) => ({ title: marker }),
   ),
-  ProductImage: catalogFixture(
+  ProductImage: tenantFixture(
     'productImage',
     'url',
     (storeId, marker) => ({
@@ -917,7 +1060,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     prepareCatalogProduct,
     cleanupCatalogParents,
   ),
-  Variant: catalogFixture(
+  Variant: tenantFixture(
     'variant',
     'sku',
     (storeId, marker) => ({
@@ -930,7 +1073,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     prepareCatalogProduct,
     cleanupCatalogParents,
   ),
-  InventoryLevel: catalogFixture(
+  InventoryLevel: tenantFixture(
     'inventoryLevel',
     'variantId',
     (storeId, marker) => ({

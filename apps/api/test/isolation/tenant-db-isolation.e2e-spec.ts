@@ -12,7 +12,7 @@ import { fixtures, type TestStore } from '../support/isolation-fixtures.js';
 async function createStore(prisma: PrismaService, stores: TestStore[]): Promise<void> {
   const slug = `t-${randomBytes(6).toString('hex')}`;
   const store = await prisma.store.create({
-    data: { slug, name: `Isolation ${slug}`, currency: 'NPR' },
+    data: { orderCounter: { create: {} }, slug, name: `Isolation ${slug}`, currency: 'NPR' },
     select: { id: true },
   });
   stores.push({ id: store.id, slug });

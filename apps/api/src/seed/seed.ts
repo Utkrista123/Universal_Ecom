@@ -21,6 +21,7 @@ export const DEMO_STORE_KEYS = {
 const demoStores = [
   {
     slug: 'store-a',
+    freeShippingThreshold: 500000,
     name: 'Store A',
     host: 'store-a.localhost',
     primaryColor: '#3157A4',
@@ -29,6 +30,7 @@ const demoStores = [
   },
   {
     slug: 'store-b',
+    freeShippingThreshold: null,
     name: 'Store B',
     host: 'store-b.localhost',
     primaryColor: '#9B3D6B',
@@ -106,14 +108,25 @@ export async function seedDemoStores(prisma: PrismaClient): Promise<DemoSeedResu
         },
         update: {},
       });
+      await transaction.orderCounter.upsert({
+        where: { storeId: store.id },
+        create: { storeId: store.id },
+        update: {},
+      });
+      const checkoutSettings = {
+        flatShippingAmount: 15000,
+        freeShippingThreshold: demoStore.freeShippingThreshold,
+        cashOnDeliveryEnabled: true,
+      };
       await transaction.storeSettings.upsert({
         where: { storeId: store.id },
         create: {
           storeId: store.id,
           contactEmail: demoStore.contactEmail,
           primaryColor: demoStore.primaryColor,
+          ...checkoutSettings,
         },
-        update: {},
+        update: checkoutSettings,
       });
       await transaction.storeApiKey.upsert({
         where: { keyHash },

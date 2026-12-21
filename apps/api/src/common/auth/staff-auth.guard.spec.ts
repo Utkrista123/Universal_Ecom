@@ -18,6 +18,9 @@ const store = {
     primaryColor: null,
     logoUrl: null,
     supportedLocales: ['en'],
+    flatShippingAmount: 0,
+    freeShippingThreshold: null,
+    cashOnDeliveryEnabled: false,
   },
 };
 function harness(
@@ -39,41 +42,37 @@ function harness(
   const tokens = {
     verifyStaffAccessToken: options.tokenError
       ? vi.fn().mockRejectedValue(options.tokenError)
-      : vi
-          .fn()
-          .mockResolvedValue(
-            options.claims ?? {
-              sub: 'user-id',
-              sid: 'session-id',
-              storeId: 'store-id',
-              role: 'STAFF',
-              platform: false,
-            },
-          ),
+      : vi.fn().mockResolvedValue(
+          options.claims ?? {
+            sub: 'user-id',
+            sid: 'session-id',
+            storeId: 'store-id',
+            role: 'STAFF',
+            platform: false,
+          },
+        ),
   };
   const identity = {
-    findGuardSnapshot: vi
-      .fn()
-      .mockResolvedValue(
-        options.snapshot === undefined
-          ? {
-              id: 'session-id',
-              userId: 'user-id',
-              familyId: 'family',
-              activeStoreId: 'store-id',
-              expiresAt: new Date(Date.now() + 10000),
-              revokedAt: null,
-              user: {
-                id: 'user-id',
-                status: 'ACTIVE',
-                lockedUntil: null,
-                isPlatformAdmin: false,
-                memberships: [{ role: 'ADMIN' }],
-              },
-              store,
-            }
-          : options.snapshot,
-      ),
+    findGuardSnapshot: vi.fn().mockResolvedValue(
+      options.snapshot === undefined
+        ? {
+            id: 'session-id',
+            userId: 'user-id',
+            familyId: 'family',
+            activeStoreId: 'store-id',
+            expiresAt: new Date(Date.now() + 10000),
+            revokedAt: null,
+            user: {
+              id: 'user-id',
+              status: 'ACTIVE',
+              lockedUntil: null,
+              isPlatformAdmin: false,
+              memberships: [{ role: 'ADMIN' }],
+            },
+            store,
+          }
+        : options.snapshot,
+    ),
   };
   const context = new TenantContextService();
   const logger = { assign: vi.fn(), warn: vi.fn() };

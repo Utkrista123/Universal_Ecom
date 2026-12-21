@@ -54,7 +54,13 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
     const generated = generateStoreKey();
     const slug = `matrix-${marker}-${label}`;
     const row = await prisma.store.create({
-      data: { slug, name: slug, currency: 'NPR', timezone: 'Asia/Kathmandu' },
+      data: {
+        orderCounter: { create: {} },
+        slug,
+        name: slug,
+        currency: 'NPR',
+        timezone: 'Asia/Kathmandu',
+      },
       select: { id: true },
     });
     const key = await prisma.storeApiKey.create({

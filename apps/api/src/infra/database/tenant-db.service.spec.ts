@@ -97,6 +97,9 @@ describe('TenantDbService facade', () => {
           primaryColor: null,
           logoUrl: null,
           supportedLocales: ['en'],
+          flatShippingAmount: 0,
+          freeShippingThreshold: null,
+          cashOnDeliveryEnabled: false,
         },
       });
       return service.transaction(transactionCallback);

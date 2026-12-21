@@ -27,7 +27,12 @@ describe('identity database constraints', () => {
   async function createFixture(): Promise<AuthFixture> {
     const suffix = unique();
     const store = await prisma.store.create({
-      data: { slug: `auth-${suffix}`, name: `Auth ${suffix}`, currency: 'NPR' },
+      data: {
+        orderCounter: { create: {} },
+        slug: `auth-${suffix}`,
+        name: `Auth ${suffix}`,
+        currency: 'NPR',
+      },
       select: { id: true },
     });
     const userEmail = `user-${suffix}@example.test`;

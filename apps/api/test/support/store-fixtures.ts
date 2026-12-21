@@ -14,7 +14,13 @@ export async function createTestStoreFixture(prisma: PrismaService): Promise<Tes
   const host = `${slug}.localhost`;
   const generatedKey = generateStoreKey();
   const store = await prisma.store.create({
-    data: { slug, name: `E2E ${slug}`, currency: 'NPR', timezone: 'Asia/Kathmandu' },
+    data: {
+      orderCounter: { create: {} },
+      slug,
+      name: `E2E ${slug}`,
+      currency: 'NPR',
+      timezone: 'Asia/Kathmandu',
+    },
     select: { id: true },
   });
 
@@ -62,6 +68,14 @@ export async function cleanupStoresById(
   if (storeIds.length === 0) return;
 
   await prisma.$transaction(async (tx) => {
+    const checkoutRows = { where: { storeId: { in: [...storeIds] } } };
+    await tx.checkoutIdempotency.deleteMany(checkoutRows);
+    await tx.orderEvent.deleteMany(checkoutRows);
+    await tx.orderItem.deleteMany(checkoutRows);
+    await tx.order.deleteMany(checkoutRows);
+    await tx.cartItem.deleteMany(checkoutRows);
+    await tx.cart.deleteMany(checkoutRows);
+    await tx.orderCounter.deleteMany(checkoutRows);
     await tx.productImage.deleteMany({ where: { storeId: { in: [...storeIds] } } });
     await tx.inventoryLevel.deleteMany({ where: { storeId: { in: [...storeIds] } } });
     await tx.variant.deleteMany({ where: { storeId: { in: [...storeIds] } } });

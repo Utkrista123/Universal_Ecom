@@ -69,7 +69,13 @@ export class StoreAdminGlobalService {
       select: {
         ...storeSelect,
         domains: { orderBy: { createdAt: 'asc' as const } },
-        settings: true,
+        settings: {
+          omit: {
+            flatShippingAmount: true,
+            freeShippingThreshold: true,
+            cashOnDeliveryEnabled: true,
+          },
+        },
       },
     });
   }
@@ -90,6 +96,7 @@ export class StoreAdminGlobalService {
       return await this.prisma.$transaction(async (tx) => {
         const store = await tx.store.create({
           data: {
+            orderCounter: { create: {} },
             slug: input.slug,
             name: input.name,
             currency: input.currency,

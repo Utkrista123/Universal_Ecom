@@ -43,7 +43,13 @@ describe('StaffIdentityRepository (test database)', () => {
   ) {
     const marker = randomUUID().replaceAll('-', '').slice(0, 16);
     const store = await testApp.prisma.store.create({
-      data: { slug: `repo-${marker}`, name: 'Repository test', currency: 'NPR', timezone: 'UTC' },
+      data: {
+        orderCounter: { create: {} },
+        slug: `repo-${marker}`,
+        name: 'Repository test',
+        currency: 'NPR',
+        timezone: 'UTC',
+      },
       select: { id: true },
     });
     createdStores.add(store.id);

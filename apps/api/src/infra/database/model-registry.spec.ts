@@ -30,10 +30,17 @@ describe('model registry', () => {
     expect(isStoreOwnedModel('Customer')).toBe(true);
     expect(isStoreOwnedModel('CustomerSession')).toBe(true);
     expect(getStoreOwnedModels().sort()).toEqual([
+      'Cart',
+      'CartItem',
       'Category',
+      'CheckoutIdempotency',
       'Customer',
       'CustomerSession',
       'InventoryLevel',
+      'Order',
+      'OrderCounter',
+      'OrderEvent',
+      'OrderItem',
       'Product',
       'ProductImage',
       'StoreApiKey',

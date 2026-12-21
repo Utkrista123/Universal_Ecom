@@ -167,7 +167,7 @@ export async function checkModelIsolation(
         count: 0,
       }),
     );
-    if (model === 'StoreSettings') {
+    if (model === 'StoreSettings' || model === 'OrderCounter') {
       await check(
         model,
         'upsert cannot touch the other store',

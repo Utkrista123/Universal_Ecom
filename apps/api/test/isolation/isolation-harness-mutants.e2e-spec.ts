@@ -27,7 +27,7 @@ const expectedFailureCheck: Record<ScopedClientFault, string> = {
 async function createStore(prisma: PrismaService, stores: TestStore[]): Promise<void> {
   const slug = `m-${randomBytes(6).toString('hex')}`;
   const row = await prisma.store.create({
-    data: { slug, name: `Mutant ${slug}`, currency: 'NPR' },
+    data: { orderCounter: { create: {} }, slug, name: `Mutant ${slug}`, currency: 'NPR' },
     select: { id: true },
   });
   stores.push({ id: row.id, slug });

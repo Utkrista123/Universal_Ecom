@@ -156,11 +156,26 @@ See the [tenant isolation developer guide](TENANCY.md) for the request flow, enf
 - Known gaps and backlog: customer refresh families have no absolute lifetime; staff password change has no route or revocation policy; future customer/staff account-disable operations must revoke all sessions transactionally and re-enable must not revive old tokens; a login already verifying the old password can insert a new family after password change (backlog: check a credentials version at family insertion); family lock waits have no short transaction-local `lock_timeout` mapping to generic `503 SERVICE_UNAVAILABLE`; store-domain removal does not affect CORS because origins are global rather than per-store; and production Prisma/PostgreSQL pool sizing remains unconfigured. Staff and platform throttles also remain process-local until the shared-store work in Phase 11.
 - Phase 16 review items: configure and capacity-test production pool sizing; inspect stdout, stderr, and crash output for secret leakage; redact CDN, proxy, and host access logs; configure Sentry `beforeSend` to scrub request data and error text; and validate rolling deployments with strict rejection of unknown token claims so issuer versions remain compatible.
 
+### Phase 8 decisions
+
+Phase 8a establishes the schema and seed settings. Cart operations come in 8b, checkout in 8c and order management in 8d.
+
+- Cart status is `ACTIVE`, `CONVERTED` or `EXPIRED`. Cart items are temporary and may be deleted. A cart can produce at most one order.
+- Each store has one OrderCounter starting at 1000. Allocate 1001 for the first order. Seeding must preserve any existing number.
+- CheckoutIdempotency reserves a hashed key per store. Its order ID can be null while checkout creates the order in the same transaction. Record a request hash to detect conflicting retries.
+- Orders preserve contact details and a typed shipping address. Immutable order items copy product and variant titles, SKU, optional image URL, unit price, quantity and tax. The optional variant link is for traceability only. Currency comes from the order.
+- Line totals are pre-tax. `lineTotalAmount` equals unit price times quantity. In 8c the service must verify that order tax equals the sum of separate line taxes. The database checks that the order total equals subtotal plus shipping plus tax and caps it at 2,000,000,000 paisa. Demo tax is zero.
+- Checkout treats variants with `trackStock = false` as always in stock and skips their decrement. For tracked variants, atomically decrement only when quantity on hand covers the requested quantity inside the order transaction. No backorders at checkout.
+- StoreSettings defaults to zero flat shipping, no free-shipping threshold and COD disabled. Demo stores enable COD and charge 15,000 paisa. Store A offers free shipping over 500,000 paisa. Store B has no threshold.
+- The only payment method is `CASH_ON_DELIVERY`. Payment status can be `UNPAID`, `PAID` or `REFUNDED`. COD orders start `UNPAID` and `PENDING`. Phase 8 has no mark-as-paid action. Fulfilment never changes payment status.
+- The 8d state machine allows only `PENDING → PROCESSING`, `PENDING → CANCELLED`, `PROCESSING → SHIPPED`, `PROCESSING → CANCELLED` and `SHIPPED → DELIVERED`. Both `DELIVERED` and `CANCELLED` are final. Only cancelled orders have a cancellation timestamp.
+- Append-only OrderEvent history records `PLACED` and `STATUS_CHANGED` with a `CUSTOMER`, `STAFF` or `SYSTEM` actor.
+
 ## 6. Data model (entities and relationships)
 
 Global tables (no `store_id`): Store, User (staff and admins), Membership (user + store + role), AppMeta (a tiny key-value table for system flags).
 
-Implemented store-owned tables (every one has a required `store_id`): StoreDomain, StoreSettings, StoreApiKey, Customer, CustomerSession, Category, Product, ProductImage, Variant, and InventoryLevel. Catalog has no ProductOption or OptionValue tables; images use ProductImage. Planned store-owned areas not implemented yet include Address, Cart, CartItem, Order, OrderItem, OrderEvent, Payment, Shipment, ShippingRate, TaxRate, PaymentMethodConfig, WebhookEvent, and EmailLog. `AuditLog` is global with nullable `store_id`.
+Implemented store-owned tables (every one has a required `store_id`): StoreDomain, StoreSettings, StoreApiKey, Customer, CustomerSession, Category, Product, ProductImage, Variant, InventoryLevel, Cart, CartItem, Order, OrderItem, OrderEvent, OrderCounter and CheckoutIdempotency. Catalog has no ProductOption or OptionValue tables; images use ProductImage. Planned store-owned areas not implemented yet include Address, Payment, Shipment, ShippingRate, TaxRate, PaymentMethodConfig, WebhookEvent, and EmailLog. `AuditLog` is global with nullable `store_id`.
 
 Key relationships:
 

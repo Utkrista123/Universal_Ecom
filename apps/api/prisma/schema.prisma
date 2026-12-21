@@ -121,6 +121,9 @@ model Customer {
   updatedAt        DateTime          @updatedAt @db.Timestamptz(6) @map("updated_at")
   store            Store             @relation(fields: [storeId], references: [id], onDelete: Restrict)
   sessions         CustomerSession[]
+  checkoutRequests CheckoutIdempotency[]
+  orders Order[]
+  carts Cart[]
 
   @@unique([storeId, email], map: "customers_store_email_key")
   @@unique([storeId, id], map: "customers_store_id_id_key")
@@ -195,6 +198,13 @@ model Store {
   productImages ProductImage[]
   variants      Variant[]
   inventoryLevels InventoryLevel[]
+  checkoutRequests CheckoutIdempotency[]
+  orderCounter OrderCounter?
+  orderEvents OrderEvent[]
+  orderItems OrderItem[]
+  orders Order[]
+  cartItems CartItem[]
+  carts Cart[]
 
   @@map("stores")
 }
@@ -244,6 +254,9 @@ model StoreSettings {
   primaryColor     String?  @map("primary_color")
   logoUrl          String?  @map("logo_url")
   supportedLocales String[] @default(["en"]) @map("supported_locales")
+  flatShippingAmount Int @default(0) @map("flat_shipping_amount")
+  freeShippingThreshold Int? @map("free_shipping_threshold")
+  cashOnDeliveryEnabled Boolean @default(false) @map("cash_on_delivery_enabled")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
   store            Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
@@ -346,6 +359,8 @@ model Variant {
   store            Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
   product          Product       @relation(fields: [storeId, productId], references: [storeId, id], onDelete: Restrict)
   inventoryLevel   InventoryLevel?
+  orderItems OrderItem[]
+  cartItems CartItem[]
 
   @@unique([storeId, id], map: "variants_store_id_id_key")
   @@unique([storeId, sku], map: "variants_store_sku_key")
@@ -375,3 +390,220 @@ model InventoryLevel {
 // Migration SQL also enforces catalog slug/name formats, archive consistency, URL format,
 // non-negative price/stock/positions, and compare-at price >= price.
 // Migration SQL must add: a partial unique index for one primary domain per store, and format checks for slug, currency, host, and key_hash.
+
+enum CartStatus {
+  ACTIVE
+  CONVERTED
+  EXPIRED
+
+  @@map("cart_status")
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+
+  @@map("payment_method")
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+
+  @@map("payment_status")
+}
+
+enum FulfilmentStatus {
+  PENDING
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+
+  @@map("fulfilment_status")
+}
+
+enum OrderEventType {
+  PLACED
+  STATUS_CHANGED
+
+  @@map("order_event_type")
+}
+
+enum OrderActorType {
+  CUSTOMER
+  STAFF
+  SYSTEM
+
+  @@map("order_actor_type")
+}
+
+model Cart {
+  id               String                @id @default(uuid(7)) @map("id") @db.Uuid
+  storeId          String                @map("store_id") @db.Uuid
+  customerId       String?               @map("customer_id") @db.Uuid
+  tokenHash        String                @map("token_hash")
+  currency         String                @map("currency")
+  status           CartStatus            @default(ACTIVE) @map("status")
+  expiresAt        DateTime              @map("expires_at") @db.Timestamptz(6)
+  convertedAt      DateTime?             @map("converted_at") @db.Timestamptz(6)
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  checkoutRequests CheckoutIdempotency[]
+  order            Order?
+  cartItems        CartItem[]
+
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  customer Customer? @relation(fields: [storeId, customerId], references: [storeId, id], onDelete: Restrict)
+
+  @@unique([storeId, id])
+  @@unique([storeId, tokenHash])
+  @@index([storeId])
+  @@index([storeId, customerId])
+  @@index([storeId, status, expiresAt])
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(uuid(7)) @map("id") @db.Uuid
+  storeId   String   @map("store_id") @db.Uuid
+  cartId    String   @map("cart_id") @db.Uuid
+  variantId String   @map("variant_id") @db.Uuid
+  quantity  Int      @map("quantity")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  store   Store   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  cart    Cart    @relation(fields: [storeId, cartId], references: [storeId, id], onDelete: Restrict)
+  variant Variant @relation(fields: [storeId, variantId], references: [storeId, id], onDelete: Restrict)
+
+  @@unique([storeId, cartId, variantId])
+  @@index([storeId])
+  @@index([storeId, variantId])
+  @@map("cart_items")
+}
+
+model Order {
+  id                   String                @id @default(uuid(7)) @map("id") @db.Uuid
+  storeId              String                @map("store_id") @db.Uuid
+  orderNumber          Int                   @map("order_number")
+  cartId               String                @map("cart_id") @db.Uuid
+  customerId           String?               @map("customer_id") @db.Uuid
+  contactEmail         String                @map("contact_email")
+  contactName          String                @map("contact_name")
+  contactPhone         String                @map("contact_phone")
+  shippingAddressLine1 String                @map("shipping_address_line1")
+  shippingAddressLine2 String?               @map("shipping_address_line2")
+  shippingCity         String                @map("shipping_city")
+  shippingDistrict     String?               @map("shipping_district")
+  shippingProvince     String?               @map("shipping_province")
+  shippingPostalCode   String?               @map("shipping_postal_code")
+  shippingCountryCode  String                @map("shipping_country_code")
+  paymentMethod        PaymentMethod         @default(CASH_ON_DELIVERY) @map("payment_method")
+  paymentStatus        PaymentStatus         @default(UNPAID) @map("payment_status")
+  fulfilmentStatus     FulfilmentStatus      @default(PENDING) @map("fulfilment_status")
+  currency             String                @map("currency")
+  subtotalAmount       Int                   @map("subtotal_amount")
+  shippingAmount       Int                   @map("shipping_amount")
+  taxAmount            Int                   @default(0) @map("tax_amount")
+  totalAmount          Int                   @map("total_amount")
+  customerNote         String?               @map("customer_note")
+  placedAt             DateTime              @default(now()) @map("placed_at") @db.Timestamptz(6)
+  cancelledAt          DateTime?             @map("cancelled_at") @db.Timestamptz(6)
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  checkoutRequests     CheckoutIdempotency[]
+  orderEvents          OrderEvent[]
+  orderItems           OrderItem[]
+
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  cart     Cart      @relation(fields: [storeId, cartId], references: [storeId, id], onDelete: Restrict)
+  customer Customer? @relation(fields: [storeId, customerId], references: [storeId, id], onDelete: Restrict)
+
+  @@unique([storeId, id])
+  @@unique([storeId, orderNumber])
+  @@unique([storeId, cartId])
+  @@index([storeId])
+  @@index([storeId, createdAt(sort: Desc), id])
+  @@index([storeId, customerId, createdAt(sort: Desc)])
+  @@index([storeId, fulfilmentStatus, createdAt(sort: Desc)])
+  @@map("orders")
+}
+
+model OrderItem {
+  id              String  @id @default(uuid(7)) @map("id") @db.Uuid
+  storeId         String  @map("store_id") @db.Uuid
+  orderId         String  @map("order_id") @db.Uuid
+  variantId       String? @map("variant_id") @db.Uuid
+  productTitle    String  @map("product_title")
+  variantTitle    String  @map("variant_title")
+  sku             String  @map("sku")
+  imageUrl        String? @map("image_url")
+  unitPriceAmount Int     @map("unit_price_amount")
+  quantity        Int     @map("quantity")
+  lineTotalAmount Int     @map("line_total_amount")
+  taxAmount       Int     @default(0) @map("tax_amount")
+
+  store   Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order   Order    @relation(fields: [storeId, orderId], references: [storeId, id], onDelete: Restrict)
+  variant Variant? @relation(fields: [storeId, variantId], references: [storeId, id], onDelete: Restrict)
+
+  @@index([storeId])
+  @@index([storeId, orderId])
+  @@index([storeId, variantId])
+  @@map("order_items")
+}
+
+model OrderEvent {
+  id                   String            @id @default(uuid(7)) @map("id") @db.Uuid
+  storeId              String            @map("store_id") @db.Uuid
+  orderId              String            @map("order_id") @db.Uuid
+  type                 OrderEventType    @map("type")
+  fromFulfilmentStatus FulfilmentStatus? @map("from_fulfilment_status")
+  toFulfilmentStatus   FulfilmentStatus? @map("to_fulfilment_status")
+  actorType            OrderActorType    @map("actor_type")
+  actorId              String?           @map("actor_id") @db.Uuid
+  note                 String?           @map("note")
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order Order @relation(fields: [storeId, orderId], references: [storeId, id], onDelete: Restrict)
+
+  @@index([storeId])
+  @@index([storeId, orderId, createdAt])
+  @@map("order_events")
+}
+
+model OrderCounter {
+  id         String @id @default(uuid(7)) @map("id") @db.Uuid
+  storeId    String @unique @map("store_id") @db.Uuid
+  lastNumber Int    @default(1000) @map("last_number")
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@map("order_counters")
+}
+
+model CheckoutIdempotency {
+  id          String   @id @default(uuid(7)) @map("id") @db.Uuid
+  storeId     String   @map("store_id") @db.Uuid
+  keyHash     String   @map("key_hash")
+  requestHash String   @map("request_hash")
+  cartId      String   @map("cart_id") @db.Uuid
+  customerId  String?  @map("customer_id") @db.Uuid
+  orderId     String?  @map("order_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  cart     Cart      @relation(fields: [storeId, cartId], references: [storeId, id], onDelete: Restrict)
+  customer Customer? @relation(fields: [storeId, customerId], references: [storeId, id], onDelete: Restrict)
+  order    Order?    @relation(fields: [storeId, orderId], references: [storeId, id], onDelete: Restrict)
+
+  @@unique([storeId, keyHash])
+  @@index([storeId])
+  @@index([storeId, cartId])
+  @@index([storeId, customerId])
+  @@index([storeId, orderId])
+  @@map("checkout_idempotency")
+}

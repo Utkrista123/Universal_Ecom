@@ -122,6 +122,5 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: Phase 5 chunk 5b complete (customer authentication). Next: chunk 5c (staff authentication)
-- Completed: Phase 3 chunk 1 (API scaffold and config)
-- Known issues or decisions pending: None
+- Phase 8a covers the cart and checkout schema, store settings, counters and isolation fixtures. Live migration and database checks are pending.
+- Next is Phase 8b (cart). See docs/SPEC.md for the approved checkout and stock rules.
