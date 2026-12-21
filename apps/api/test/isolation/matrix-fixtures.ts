@@ -322,7 +322,7 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
       await prisma.staffSession.deleteMany({ where: { userId: { in: users } } });
       await prisma.membership.deleteMany({ where: { userId: { in: users } } });
       await prisma.user.deleteMany({ where: { id: { in: users } } });
-      await prisma.customer.deleteMany({ where: { id: { in: customers } } });
+      // Shared cleanup removes customer-bound carts before deleting their customers.
       const storeIds = stores.map(({ id }) => id);
       await cleanupStoresById(prisma, storeIds);
     },

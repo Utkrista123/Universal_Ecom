@@ -6,7 +6,11 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { PrismaService } from '../../src/infra/database/prisma.service.js';
 import { cleanupStoresById } from '../support/store-fixtures.js';
 import { TestSupportModule } from '../support/test-support.module.js';
-import { routeIsolationCases, type RouteIsolationCase } from './route-isolation-cases.js';
+import {
+  cartRouteIsolationCases,
+  routeIsolationCases,
+  type RouteIsolationCase,
+} from './route-isolation-cases.js';
 
 interface AttackCase {
   name: string;
@@ -114,6 +118,65 @@ describe('storefront request confusion attacks', () => {
     for (const [key, value] of oldEnvironment) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
+    }
+  });
+
+  it('isolates guest tokens, item IDs and cart mutations across stores and carts', async () => {
+    const { storeA, storeB } = await routeIsolationCases['GET /v1/store'].setup(prisma);
+    try {
+      const client = request(app.getHttpServer());
+      const create = () =>
+        client
+          .post('/v1/cart')
+          .set('X-Store-Key', storeA.key)
+          .expect(cartRouteIsolationCases['POST /v1/cart'].baselineStatus);
+      const first = await create();
+      const second = await create();
+      const token = first.body.cartToken;
+      const variant = await prisma.variant.findFirstOrThrow({ where: { storeId: storeA.id } });
+      const body = { variantId: variant.id, quantity: 1 };
+      const headers = { 'X-Store-Key': storeA.key, 'X-Cart-Token': token };
+      const foreign = { ...headers, 'X-Store-Key': storeB.key };
+      const another = { ...headers, 'X-Cart-Token': second.body.cartToken };
+      const otherVariant = await prisma.variant.findFirstOrThrow({ where: { storeId: storeB.id } });
+      await client
+        .post('/v1/cart/items')
+        .set(headers)
+        .send({ ...body, variantId: otherVariant.id })
+        .expect(409);
+      await client
+        .post('/v1/cart/items')
+        .set(headers)
+        .send({ ...body, priceAmount: 1 })
+        .expect(400);
+      const added = await client.post('/v1/cart/items').set(headers).send(body).expect(200);
+      const path = '/v1/cart/items/' + added.body.items[0].id;
+      const missing = await client.get('/v1/cart').set(foreign).expect(404);
+      expect(missing.body.error.code).toBe('CART_NOT_FOUND');
+      await client.post('/v1/cart/items').set(foreign).send(body).expect(404);
+      for (const credentials of [foreign, another]) {
+        await client.patch(path).set(credentials).send({ quantity: 1 }).expect(404);
+        await client.delete(path).set(credentials).expect(404);
+      }
+      const read = await client.get('/v1/cart').set(headers).expect(200);
+      expect(read.body.items).toHaveLength(1);
+      expect(read.body).not.toHaveProperty('cartToken');
+      expect(read.headers['cache-control']).toBe('no-store');
+      for (const name of ['X-Store-Key', 'X-Cart-Token', 'Authorization'])
+        expect(read.headers.vary).toContain(name);
+      await client.patch(path).set(headers).send({ quantity: 1 }).expect(200);
+      await client.delete(path).set(headers).expect(200);
+      await prisma.cart.update({ where: { id: first.body.id }, data: { expiresAt: new Date(0) } });
+      await prisma.cart.update({
+        where: { id: second.body.id },
+        data: { status: 'CONVERTED', convertedAt: new Date() },
+      });
+      for (const credentials of [headers, another, { 'X-Store-Key': storeA.key }]) {
+        const denied = await client.get('/v1/cart').set(credentials).expect(404);
+        expect(denied.body.error.code).toBe(missing.body.error.code);
+      }
+    } finally {
+      await cleanupStoresById(prisma, [storeA.id, storeB.id]);
     }
   });
 

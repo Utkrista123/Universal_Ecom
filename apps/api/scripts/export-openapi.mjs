@@ -26,6 +26,9 @@ try {
     .setVersion('1.0')
     .setDescription('API for the multi-store commerce platform.')
     .addTag('health', 'API process health checks')
+    .addApiKey({ type: 'apiKey', in: 'header', name: 'X-Store-Key' }, 'StoreKey')
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'CustomerBearer')
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'StaffBearer')
     .build();
   const document = SwaggerModule.createDocument(app, config);
   const outputPath = resolve(process.cwd(), '../../packages/sdk/openapi.json');

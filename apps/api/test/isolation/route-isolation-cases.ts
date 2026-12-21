@@ -20,9 +20,9 @@ export interface RouteIsolationSetup {
 }
 
 export interface RouteIsolationCase {
-  method: 'GET' | 'POST' | 'PATCH';
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string;
-  auth: 'none' | 'customer';
+  auth: 'none' | 'customer' | 'optional';
   baselineStatus: number;
   description: string;
   setup(prisma: PrismaService): Promise<RouteIsolationSetup>;
@@ -31,9 +31,9 @@ export interface RouteIsolationCase {
 }
 
 export interface CustomerRouteIsolationCase {
-  method: 'GET' | 'POST' | 'PATCH';
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string;
-  auth: 'none' | 'customer';
+  auth: 'none' | 'customer' | 'optional';
   baselineStatus: number;
   description: string;
   setup(app: NestExpressApplication, prisma: PrismaService): Promise<CustomerRouteSetup>;
@@ -449,7 +449,16 @@ export const customerRouteIsolationCases = {
   }),
 } satisfies Record<string, CustomerRouteIsolationCase>;
 
+export const cartRouteIsolationCases = {
+  'POST /v1/cart': { method: 'POST', auth: 'optional', baselineStatus: 201 },
+  'GET /v1/cart': { method: 'GET', auth: 'optional', baselineStatus: 200 },
+  'POST /v1/cart/items': { method: 'POST', auth: 'optional', baselineStatus: 200 },
+  'PATCH /v1/cart/items/:itemId': { method: 'PATCH', auth: 'optional', baselineStatus: 200 },
+  'DELETE /v1/cart/items/:itemId': { method: 'DELETE', auth: 'optional', baselineStatus: 200 },
+} as const satisfies Record<string, Pick<RouteIsolationCase, 'method' | 'auth' | 'baselineStatus'>>;
+
 export const allRouteIsolationCases = {
+  ...cartRouteIsolationCases,
   ...routeIsolationCases,
   ...customerRouteIsolationCases,
 } as const;

@@ -201,6 +201,15 @@ describe('route throttle inventory and auth expectation assertions', () => {
       expect(actual, `Unexpected throttle bucket for ${route.path}`).toEqual(
         expectedBucket(route.path, group!),
       );
+      if (group === 'storefront-optional') {
+        const read = route.path === 'GET /v1/cart';
+        expect(Reflect.getMetadata(THROTTLER_LIMIT + 'default', route.handler)).toBe(
+          read ? undefined : route.path === 'POST /v1/cart' ? 60 : 120,
+        );
+        expect(Reflect.getMetadata(THROTTLER_TTL + 'default', route.handler)).toBe(
+          read ? undefined : 60000,
+        );
+      }
       if (route.path.startsWith('POST /v1/customer/auth/')) {
         expect(
           explicitRouteBuckets(route),

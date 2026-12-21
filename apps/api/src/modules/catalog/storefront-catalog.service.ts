@@ -61,15 +61,9 @@ function cursorDecode(cursor: string | undefined): { createdAt: Date; id: string
 
 function inStock(variant: {
   trackStock: boolean;
-  inventoryLevel: { quantityOnHand: number; allowBackorder: boolean } | null;
+  inventoryLevel: { quantityOnHand: number } | null;
 }): boolean {
-  return (
-    !variant.trackStock ||
-    Boolean(
-      variant.inventoryLevel &&
-      (variant.inventoryLevel.quantityOnHand > 0 || variant.inventoryLevel.allowBackorder),
-    )
-  );
+  return !variant.trackStock || (variant.inventoryLevel?.quantityOnHand ?? 0) > 0;
 }
 
 function categoryTree(rows: CategoryRow[]) {
@@ -143,11 +137,7 @@ export class StorefrontCatalogService {
     }
 
     const hasStockFilter = {
-      OR: [
-        { trackStock: false },
-        { inventoryLevel: { is: { quantityOnHand: { gt: 0 } } } },
-        { inventoryLevel: { is: { allowBackorder: true } } },
-      ],
+      OR: [{ trackStock: false }, { inventoryLevel: { is: { quantityOnHand: { gt: 0 } } } }],
     };
     const priceAmount = {
       ...(query.minPrice === undefined ? {} : { gte: query.minPrice }),
@@ -197,7 +187,7 @@ export class StorefrontCatalogService {
         variants: {
           where: { status: 'ACTIVE' },
           orderBy: [{ priceAmount: 'asc' }, { id: 'asc' }],
-          include: { inventoryLevel: { select: { quantityOnHand: true, allowBackorder: true } } },
+          include: { inventoryLevel: { select: { quantityOnHand: true } } },
         },
       },
     });
@@ -253,7 +243,7 @@ export class StorefrontCatalogService {
             priceAmount: true,
             compareAtAmount: true,
             trackStock: true,
-            inventoryLevel: { select: { quantityOnHand: true, allowBackorder: true } },
+            inventoryLevel: { select: { quantityOnHand: true } },
           },
         },
       },

@@ -146,6 +146,7 @@ describe('auth matrix', () => {
       const [method, pathTemplate] = route.split(' ', 2) as [string, string];
       const path = pathTemplate
         .replaceAll(':storeId', fixture.ids.stores[0]!)
+        .replaceAll(':itemId', randomUUID())
         .replaceAll(':domainId', randomUUID())
         .replaceAll(':keyId', randomUUID())
         .replaceAll(':categoryId', catalogFixture?.categoryId ?? randomUUID())
@@ -240,6 +241,7 @@ describe('auth matrix', () => {
     const [method, pathTemplate] = route.split(' ', 2) as [string, string];
     const path = pathTemplate
       .replaceAll(':storeId', fixture.ids.stores[0]!)
+      .replaceAll(':itemId', randomUUID())
       .replaceAll(':domainId', randomUUID())
       .replaceAll(':keyId', randomUUID())
       .replaceAll(':categoryId', randomUUID())
@@ -262,6 +264,43 @@ describe('auth matrix', () => {
     if (body.body) requestBuilder.send(body.body);
     return requestBuilder;
   }
+
+  it('keeps guest carts unbound and rejects supplied invalid credentials', async () => {
+    const key = fixture.keys.own!;
+    const client = request(app.getHttpServer());
+    const created = await client.post('/v1/cart').set('X-Store-Key', key).expect(201);
+    const read = () =>
+      client.get('/v1/cart').set('X-Store-Key', key).set('X-Cart-Token', created.body.cartToken);
+    await read()
+      .set('Authorization', 'Bearer ' + (await fixture.freshCustomerToken('A')))
+      .expect(200);
+    await read().set('Authorization', 'malformed').expect(401);
+    await read()
+      .set('Authorization', 'Bearer ' + (await fixture.freshCustomerToken('B')))
+      .expect(401);
+    await read().expect(200);
+  });
+
+  it('binds a new customer cart and hides it from guests and other customers', async () => {
+    const key = fixture.keys.own!;
+    const owner = await fixture.freshCustomerToken('A');
+    const { token: other } = await fixture.freshCustomerPrincipal('A');
+    const client = request(app.getHttpServer());
+    const created = await client
+      .post('/v1/cart')
+      .set('X-Store-Key', key)
+      .set('Authorization', 'Bearer ' + owner)
+      .expect(201);
+    const read = () =>
+      client.get('/v1/cart').set('X-Store-Key', key).set('X-Cart-Token', created.body.cartToken);
+    await read().expect(404);
+    await read()
+      .set('Authorization', 'Bearer ' + other)
+      .expect(404);
+    await read()
+      .set('Authorization', 'Bearer ' + owner)
+      .expect(200);
+  });
 
   it('returns 404 when Store B staff requests a Store A catalog id', async () => {
     const catalog = await fixture.createCatalogFixture(

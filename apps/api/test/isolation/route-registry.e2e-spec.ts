@@ -196,8 +196,19 @@ describe('storefront route isolation registry', () => {
         app.get(MetadataScanner),
         app.get(Reflector),
       );
+      const optional = routes
+        .filter((route) => route.customerAuth === 'optional')
+        .map((route) => normalizeRouteKey(route.path));
+      expect(optional.sort()).toEqual(
+        Object.entries(allRouteIsolationCases)
+          .filter(([, entry]) => entry.auth === 'optional')
+          .map(([path]) => path)
+          .sort(),
+      );
       const discoveredCustomerRoutes = new Set(
-        routes.filter((route) => route.customerAuth).map((route) => normalizeRouteKey(route.path)),
+        routes
+          .filter((route) => route.customerAuth === true)
+          .map((route) => normalizeRouteKey(route.path)),
       );
       const registeredCustomerRoutes = Object.entries(allRouteIsolationCases)
         .filter(([, entry]) => 'auth' in entry && entry.auth === 'customer')

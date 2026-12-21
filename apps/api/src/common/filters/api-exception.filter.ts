@@ -14,6 +14,13 @@ import type { ValidationDetail } from '../validation/validation-details.js';
 import { scrubErrorForLog } from '../logging/error-log-scrubber.js';
 
 type ErrorCode =
+  | 'CART_NOT_FOUND'
+  | 'CART_TOTAL_EXCEEDED'
+  | 'CART_LINE_LIMIT'
+  | 'CART_QUANTITY_LIMIT'
+  | 'UNAVAILABLE'
+  | 'OUT_OF_STOCK'
+  | 'INSUFFICIENT_STOCK'
   | 'VALIDATION_ERROR'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
@@ -44,6 +51,13 @@ const errorCodeByStatus: Partial<Record<number, ErrorCode>> = {
 };
 
 const errorMessageByCode: Record<ErrorCode, string> = {
+  CART_NOT_FOUND: 'Cart not found.',
+  CART_TOTAL_EXCEEDED: 'Cart total exceeds the maximum allowed amount.',
+  CART_LINE_LIMIT: 'A cart can contain up to 20 lines.',
+  CART_QUANTITY_LIMIT: 'A line can contain up to 10 units.',
+  UNAVAILABLE: 'This item is unavailable.',
+  OUT_OF_STOCK: 'This item is out of stock.',
+  INSUFFICIENT_STOCK: 'The requested quantity is unavailable.',
   VALIDATION_ERROR: 'Request validation failed.',
   UNAUTHORIZED: 'Authentication is required.',
   FORBIDDEN: 'You do not have permission to perform this action.',
