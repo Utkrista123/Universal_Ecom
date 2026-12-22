@@ -8,6 +8,7 @@ export type Group =
   | 'global-staff-login'
   | 'global-staff-refresh'
   | 'global-staff-logout'
+  | 'storefront-optional'
   | 'storefront-public'
   | 'storefront-register'
   | 'storefront-login'
@@ -20,11 +21,23 @@ export type Group =
   | 'platform';
 
 export const ROUTE_GROUPS: Record<string, Group> = {
+  'GET /v1/customer/orders': 'storefront-customer',
+  'GET /v1/customer/orders/:orderId': 'storefront-customer',
+  'GET /v1/checkout/orders/:orderId': 'storefront-public',
+  'GET /v1/staff/orders': 'staff-store-required',
+  'GET /v1/staff/orders/:orderId': 'staff-store-required',
+  'PATCH /v1/staff/orders/:orderId/fulfilment': 'staff-store-required',
   'GET /v1/health/live': 'global-health',
   'GET /v1/health/ready': 'global-health',
   'POST /v1/staff/auth/login': 'global-staff-login',
   'POST /v1/staff/auth/refresh': 'global-staff-refresh',
   'POST /v1/staff/auth/logout': 'global-staff-logout',
+  'POST /v1/checkout/orders': 'storefront-optional',
+  'POST /v1/cart': 'storefront-optional',
+  'GET /v1/cart': 'storefront-optional',
+  'POST /v1/cart/items': 'storefront-optional',
+  'PATCH /v1/cart/items/:itemId': 'storefront-optional',
+  'DELETE /v1/cart/items/:itemId': 'storefront-optional',
   'GET /v1/store': 'storefront-public',
   'GET /v1/storefront/categories': 'storefront-public',
   'GET /v1/storefront/products': 'storefront-public',
@@ -98,10 +111,12 @@ export function expected(group: Group, token: TokenKind, key: KeyKind): Cell {
     case 'storefront-refresh':
     case 'storefront-logout': // key required; Authorization header ignored
       return keyError(key) ?? OK;
+    case 'storefront-optional':
     case 'storefront-customer': {
       const e = keyError(key);
       if (e) return e;
-      if (token === 'none') return { status: 401, code: 'AUTH_REQUIRED' };
+      if (token === 'none')
+        return group === 'storefront-optional' ? OK : { status: 401, code: 'AUTH_REQUIRED' };
       const keyStore = key === 'own' ? 'A' : 'B';
       const tokenStore = token === 'customerA' ? 'A' : token === 'customerB' ? 'B' : null;
       return tokenStore === keyStore ? OK : { status: 401, code: 'INVALID_ACCESS_TOKEN' };

@@ -4,8 +4,10 @@ import { CatalogService } from './catalog.service.js';
 import { StorefrontCatalogController } from './storefront-catalog.controller.js';
 import { StorefrontCatalogService } from './storefront-catalog.service.js';
 
+import { CatalogPurchasingService } from './catalog-purchasing.service.js';
 @Module({
+  exports: [CatalogPurchasingService],
   controllers: [CatalogController, StorefrontCatalogController],
-  providers: [CatalogService, StorefrontCatalogService],
+  providers: [CatalogPurchasingService, CatalogService, StorefrontCatalogService],
 })
 export class CatalogModule {}

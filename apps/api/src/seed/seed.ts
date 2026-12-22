@@ -12,6 +12,9 @@ import { TenantContextService } from '../common/tenancy/tenant-context.js';
 import { TenantDbService } from '../infra/database/tenant-db.service.js';
 import type { PrismaService } from '../infra/database/prisma.service.js';
 import { demoCatalogs, demoImageUrl } from './demo-catalog.js';
+import { calculateCartTotals } from '../modules/cart/cart-totals.js';
+import { assertOrderConsistency } from '../modules/orders/order-consistency.js';
+import { createHash } from 'node:crypto';
 
 export const DEMO_STORE_KEYS = {
   'store-a': `pk_demo_store_a_${'0'.repeat(24)}`,
@@ -21,6 +24,7 @@ export const DEMO_STORE_KEYS = {
 const demoStores = [
   {
     slug: 'store-a',
+    freeShippingThreshold: 500000,
     name: 'Store A',
     host: 'store-a.localhost',
     primaryColor: '#3157A4',
@@ -29,6 +33,7 @@ const demoStores = [
   },
   {
     slug: 'store-b',
+    freeShippingThreshold: null,
     name: 'Store B',
     host: 'store-b.localhost',
     primaryColor: '#9B3D6B',
@@ -65,6 +70,7 @@ export interface DemoSeedResult {
   stores: DemoStoreSeedResult[];
   identities: DemoIdentitySeedResult[];
   catalogs: DemoCatalogSeedResult[];
+  orders: { storeSlug: string; created: number; skipped: boolean }[];
 }
 
 export async function seedDemoStores(prisma: PrismaClient): Promise<DemoSeedResult> {
@@ -106,14 +112,25 @@ export async function seedDemoStores(prisma: PrismaClient): Promise<DemoSeedResu
         },
         update: {},
       });
+      await transaction.orderCounter.upsert({
+        where: { storeId: store.id },
+        create: { storeId: store.id },
+        update: {},
+      });
+      const checkoutSettings = {
+        flatShippingAmount: 15000,
+        freeShippingThreshold: demoStore.freeShippingThreshold,
+        cashOnDeliveryEnabled: true,
+      };
       await transaction.storeSettings.upsert({
         where: { storeId: store.id },
         create: {
           storeId: store.id,
           contactEmail: demoStore.contactEmail,
           primaryColor: demoStore.primaryColor,
+          ...checkoutSettings,
         },
-        update: {},
+        update: checkoutSettings,
       });
       await transaction.storeApiKey.upsert({
         where: { keyHash },
@@ -134,7 +151,210 @@ export async function seedDemoStores(prisma: PrismaClient): Promise<DemoSeedResu
 
   const catalogs = await seedDemoCatalogs(prisma);
   const identities = await seedDemoIdentities(prisma);
-  return { stores: results, identities, catalogs };
+  const orders = await seedDemoOrders(prisma);
+  return { stores: results, identities, catalogs, orders };
+}
+
+const orderPaths = [
+  [] as const,
+  ['PROCESSING'] as const,
+  ['PROCESSING', 'SHIPPED'] as const,
+  ['PROCESSING', 'SHIPPED', 'DELIVERED'] as const,
+  ['PROCESSING', 'CANCELLED'] as const,
+];
+
+async function seedDemoOrders(prisma: PrismaClient): Promise<DemoSeedResult['orders']> {
+  const results: DemoSeedResult['orders'] = [];
+  for (const slug of ['store-a', 'store-b'] as const) {
+    const store = await prisma.store.findUnique({
+      where: { slug },
+      select: { id: true, currency: true },
+    });
+    if (!store) throw new Error(`Demo order seed could not find ${slug}.`);
+    const existing = await prisma.order.count({ where: { storeId: store.id } });
+    if (existing > 0) {
+      results.push({ storeSlug: slug, created: 0, skipped: true });
+      continue;
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.orderCounter.update({ where: { storeId: store.id }, data: { lastNumber: 1000 } });
+      const customer = await tx.customer.findUnique({
+        where: { storeId_email: { storeId: store.id, email: 'customer@example.test' } },
+        select: { id: true },
+      });
+      if (!customer) throw new Error(`Demo customer missing for ${slug}.`);
+      const variants = await tx.variant.findMany({
+        where: { storeId: store.id, status: 'ACTIVE', product: { status: 'ACTIVE' } },
+        orderBy: { sku: 'asc' },
+        take: 4,
+        select: {
+          id: true,
+          title: true,
+          sku: true,
+          priceAmount: true,
+          trackStock: true,
+          product: {
+            select: {
+              title: true,
+              images: {
+                orderBy: [{ position: 'asc' }, { id: 'asc' }],
+                take: 1,
+                select: { url: true },
+              },
+            },
+          },
+          inventoryLevel: { select: { quantityOnHand: true } },
+        },
+      });
+      if (variants.length < 2) throw new Error(`Demo catalog has too few variants for ${slug}.`);
+      const settings = await tx.storeSettings.findUniqueOrThrow({
+        where: { storeId: store.id },
+        select: { flatShippingAmount: true, freeShippingThreshold: true },
+      });
+      const stock = new Map(variants.map((v) => [v.id, v.inventoryLevel?.quantityOnHand ?? 0]));
+      for (let index = 0; index < orderPaths.length; index += 1) {
+        const path = orderPaths[index]!;
+        const lines = [
+          { variant: variants[index % variants.length]!, quantity: 1 + (index % 2) },
+          ...(index % 2 === 0
+            ? [{ variant: variants[(index + 1) % variants.length]!, quantity: 1 }]
+            : []),
+        ];
+        const priced = lines.map(({ variant, quantity }) => ({
+          variantId: variant.id,
+          quantity,
+          productTitle: variant.product.title,
+          variantTitle: variant.title,
+          sku: variant.sku,
+          imageUrl: variant.product.images[0]?.url ?? null,
+          unitPriceAmount: variant.priceAmount,
+          lineTotalAmount: variant.priceAmount * quantity,
+          taxAmount: 0,
+          trackStock: variant.trackStock,
+        }));
+        const totals = calculateCartTotals(priced, settings);
+        assertOrderConsistency(priced, totals);
+        const now = new Date();
+        const cart = await tx.cart.create({
+          data: {
+            storeId: store.id,
+            customerId: index < 3 ? customer.id : null,
+            tokenHash: createHash('sha256').update(`${slug}:seed-cart:${index}`).digest('hex'),
+            currency: store.currency,
+            status: 'CONVERTED',
+            expiresAt: new Date(now.getTime() + 86_400_000),
+            convertedAt: now,
+          },
+        });
+        const counter = await tx.orderCounter.update({
+          where: { storeId: store.id },
+          data: { lastNumber: { increment: 1 } },
+          select: { lastNumber: true },
+        });
+        const order = await tx.order.create({
+          data: {
+            storeId: store.id,
+            cartId: cart.id,
+            customerId: index < 3 ? customer.id : null,
+            orderNumber: counter.lastNumber,
+            contactEmail: index < 3 ? 'customer@example.test' : `guest-${index + 1}@example.test`,
+            contactName: index < 3 ? 'Demo Customer' : `Demo Guest ${index + 1}`,
+            contactPhone: '9800000000',
+            shippingAddressLine1: '1 Demo Street',
+            shippingCity: 'Kathmandu',
+            shippingCountryCode: 'NP',
+            paymentMethod: 'CASH_ON_DELIVERY',
+            paymentStatus: 'UNPAID',
+            fulfilmentStatus: path.at(-1) ?? 'PENDING',
+            currency: store.currency,
+            subtotalAmount: totals.subtotal,
+            shippingAmount: totals.shipping,
+            taxAmount: totals.tax,
+            totalAmount: totals.total,
+            placedAt: now,
+            cancelledAt: path.at(-1) === 'CANCELLED' ? now : null,
+          },
+        });
+        await tx.orderItem.createMany({
+          data: priced.map(({ trackStock: _trackStock, ...line }) => ({
+            ...line,
+            storeId: store.id,
+            orderId: order.id,
+          })),
+        });
+        await tx.orderEvent.create({
+          data: {
+            storeId: store.id,
+            orderId: order.id,
+            type: 'PLACED',
+            toFulfilmentStatus: 'PENDING',
+            actorType: index < 3 ? 'CUSTOMER' : 'SYSTEM',
+            actorId: index < 3 ? customer.id : null,
+          },
+        });
+        let from: 'PENDING' | 'PROCESSING' | 'SHIPPED' = 'PENDING';
+        for (const status of path) {
+          await tx.orderEvent.create({
+            data: {
+              storeId: store.id,
+              orderId: order.id,
+              type: 'STATUS_CHANGED',
+              fromFulfilmentStatus: from,
+              toFulfilmentStatus: status,
+              actorType: 'SYSTEM',
+              note: null,
+            },
+          });
+          from = status as typeof from;
+        }
+        if (path.at(-1) !== 'CANCELLED') {
+          for (const line of priced)
+            if (line.trackStock) {
+              const available = stock.get(line.variantId) ?? 0;
+              if (available < line.quantity)
+                throw new Error(`Insufficient demo stock for ${slug}/${line.sku}.`);
+              stock.set(line.variantId, available - line.quantity);
+              const changed = await tx.inventoryLevel.updateMany({
+                where: { variantId: line.variantId, quantityOnHand: { gte: line.quantity } },
+                data: { quantityOnHand: { decrement: line.quantity } },
+              });
+              if (changed.count !== 1)
+                throw new Error(`Demo stock update failed for ${slug}/${line.sku}.`);
+            }
+        }
+      }
+    });
+    results.push({ storeSlug: slug, created: 5, skipped: false });
+  }
+  return results;
+}
+
+export async function resetDemoOrders(prisma: PrismaClient): Promise<void> {
+  if (process.env.NODE_ENV === 'production')
+    throw new SeedSafetyError('Demo order reset is refused when NODE_ENV is production.');
+  await prisma.$transaction(async (tx) => {
+    const stores = await tx.store.findMany({
+      where: { slug: { in: ['store-a', 'store-b'] } },
+      select: { id: true, slug: true },
+    });
+    for (const store of stores) {
+      await tx.checkoutIdempotency.deleteMany({ where: { storeId: store.id } });
+      await tx.orderEvent.deleteMany({ where: { storeId: store.id } });
+      await tx.orderItem.deleteMany({ where: { storeId: store.id } });
+      await tx.order.deleteMany({ where: { storeId: store.id } });
+      await tx.cartItem.deleteMany({ where: { storeId: store.id } });
+      await tx.cart.deleteMany({ where: { storeId: store.id } });
+      await tx.orderCounter.update({ where: { storeId: store.id }, data: { lastNumber: 1000 } });
+      const definitions = demoCatalogs[store.slug as 'store-a' | 'store-b'];
+      for (const product of definitions.products)
+        for (const variant of product.variants) {
+          await tx.inventoryLevel.updateMany({
+            where: { storeId: store.id, variant: { sku: variant.sku } },
+            data: { quantityOnHand: variant.quantityOnHand ?? 8 },
+          });
+        }
+    }
+  });
 }
 
 async function seedDemoCatalogs(prisma: PrismaClient): Promise<DemoCatalogSeedResult[]> {
@@ -451,6 +671,7 @@ async function runSeedCommand(): Promise<void> {
   });
 
   try {
+    if (process.argv.includes('--reset-orders')) await resetDemoOrders(prisma);
     const results = await seedDemoStores(prisma);
     console.log('Store slug | Domain | Key prefix | Status');
     for (const result of results.stores) {
@@ -469,6 +690,10 @@ async function runSeedCommand(): Promise<void> {
         `${catalog.storeSlug} | ${catalog.categories} | ${catalog.products.draft} | ${catalog.products.active} | ${catalog.products.archived} | ${catalog.variants} | ${catalog.images}`,
       );
     }
+    console.log('Orders');
+    console.log('Store | Created | Skipped');
+    for (const order of results.orders)
+      console.log(`${order.storeSlug} | ${order.created} | ${order.skipped}`);
   } finally {
     await prisma.$disconnect();
   }

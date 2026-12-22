@@ -7,6 +7,7 @@ import { assertTestDatabaseUrl } from './support/database-url-guard.js';
 loadEnv({ path: resolve(process.cwd(), '../../.env'), quiet: true });
 
 process.env.NODE_ENV = 'test';
+process.env.ORDER_CONFIRMATION_SECRET = 'fake-throwaway-test-order-confirmation-000000';
 process.env.LOG_LEVEL = 'error';
 process.env.RATE_LIMIT_MAX = '1000000';
 process.env.AUTH_RATE_LIMIT_MAX = '1000000';

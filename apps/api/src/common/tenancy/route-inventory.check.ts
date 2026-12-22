@@ -17,7 +17,7 @@ export interface ControllerRoute {
   method: string;
   path: string;
   scope: RouteScopeType | undefined;
-  customerAuth: boolean;
+  customerAuth: boolean | 'optional';
   staffPermissionProtected: boolean;
   platformPermissionProtected: boolean;
   requiredPermission?: string;
@@ -66,8 +66,10 @@ export function listControllerRoutes(
             path: `${RequestMethod[requestMethod]} ${fullPath}`,
             scope,
             customerAuth:
-              reflector.getAllAndOverride<boolean>(CUSTOMER_AUTH_METADATA, [handler, controller]) ??
-              false,
+              reflector.getAllAndOverride<boolean | 'optional'>(CUSTOMER_AUTH_METADATA, [
+                handler,
+                controller,
+              ]) ?? false,
             staffPermissionProtected:
               reflector.getAllAndOverride<string>(REQUIRED_PERMISSION_METADATA, [
                 handler,

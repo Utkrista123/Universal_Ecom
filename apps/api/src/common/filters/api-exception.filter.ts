@@ -13,7 +13,26 @@ import { isValidRequestId, requestIdFromHeader } from '../request-id.js';
 import type { ValidationDetail } from '../validation/validation-details.js';
 import { scrubErrorForLog } from '../logging/error-log-scrubber.js';
 
+import { PurchasingError, lineIssue, type LineIssue } from '../purchasing-error.js';
 type ErrorCode =
+  | 'ORDER_NOT_FOUND'
+  | 'INVALID_CURSOR'
+  | 'INVALID_ORDER_TRANSITION'
+  | 'ORDER_STATE_CHANGED'
+  | 'RESTOCK_FAILED'
+  | 'IDEMPOTENCY_KEY_REQUIRED'
+  | 'IDEMPOTENCY_KEY_REUSED'
+  | 'CART_ALREADY_CHECKED_OUT'
+  | 'CART_EMPTY'
+  | 'CART_CURRENCY_MISMATCH'
+  | 'PAYMENT_METHOD_UNAVAILABLE'
+  | 'CART_NOT_FOUND'
+  | 'CART_TOTAL_EXCEEDED'
+  | 'CART_LINE_LIMIT'
+  | 'CART_QUANTITY_LIMIT'
+  | 'UNAVAILABLE'
+  | 'OUT_OF_STOCK'
+  | 'INSUFFICIENT_STOCK'
   | 'VALIDATION_ERROR'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
@@ -44,6 +63,24 @@ const errorCodeByStatus: Partial<Record<number, ErrorCode>> = {
 };
 
 const errorMessageByCode: Record<ErrorCode, string> = {
+  ORDER_NOT_FOUND: 'Order not found.',
+  INVALID_CURSOR: 'The pagination cursor is not valid.',
+  INVALID_ORDER_TRANSITION: 'The requested fulfilment transition is not allowed.',
+  ORDER_STATE_CHANGED: 'The order changed. Reload it before trying again.',
+  RESTOCK_FAILED: 'Stock could not be restored. The order was not cancelled.',
+  CART_NOT_FOUND: 'Cart not found.',
+  CART_TOTAL_EXCEEDED: 'Cart total exceeds the maximum allowed amount.',
+  CART_LINE_LIMIT: 'A cart can contain up to 20 lines.',
+  CART_QUANTITY_LIMIT: 'A line can contain up to 10 units.',
+  UNAVAILABLE: 'This item is unavailable.',
+  OUT_OF_STOCK: 'This item is out of stock.',
+  INSUFFICIENT_STOCK: 'The requested quantity is unavailable.',
+  IDEMPOTENCY_KEY_REQUIRED: 'An Idempotency-Key header is required.',
+  IDEMPOTENCY_KEY_REUSED: 'This idempotency key was used for a different request.',
+  CART_ALREADY_CHECKED_OUT: 'This cart has already been checked out.',
+  CART_EMPTY: 'The cart is empty.',
+  CART_CURRENCY_MISMATCH: 'Cart currency does not match the store.',
+  PAYMENT_METHOD_UNAVAILABLE: 'This payment method is unavailable.',
   VALIDATION_ERROR: 'Request validation failed.',
   UNAUTHORIZED: 'Authentication is required.',
   FORBIDDEN: 'You do not have permission to perform this action.',
@@ -133,7 +170,11 @@ export class ApiExceptionFilter implements ExceptionFilter {
       response.setHeader('Retry-After', this.config.settings.RATE_LIMIT_TTL_SECONDS);
     }
 
-    if (!(exception instanceof HttpException) || status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+    // RESTOCK_FAILED is already logged with only order and variant identifiers.
+    if (
+      code !== 'RESTOCK_FAILED' &&
+      (!(exception instanceof HttpException) || status >= HttpStatus.INTERNAL_SERVER_ERROR)
+    ) {
       this.logger.error({ err: scrubErrorForLog(exception), requestId }, 'Unhandled request error');
     }
 
@@ -141,7 +182,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
       code: ErrorCode;
       message: string;
       requestId: string;
-      details?: ValidationDetail[];
+      details?: ValidationDetail[] | LineIssue[];
     } = {
       code,
       message: errorMessageByCode[code],
@@ -153,6 +194,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
       if (details) error.details = details;
     }
 
+    if (exception instanceof PurchasingError) {
+      const checked = lineIssue.array().safeParse(exception.details);
+      if (checked.success) error.details = checked.data;
+    }
     response.status(status).json({ error });
   }
 }

@@ -10,6 +10,8 @@ export enum RouteScope {
 
 export const ROUTE_SCOPE_METADATA = 'route_scope';
 export const CUSTOMER_AUTH_METADATA = 'customer_auth';
+export const OptionalCustomerAuth = (): MethodDecorator & ClassDecorator =>
+  SetMetadata(CUSTOMER_AUTH_METADATA, 'optional');
 export const CustomerAuth = (): MethodDecorator & ClassDecorator =>
   SetMetadata(CUSTOMER_AUTH_METADATA, true);
 

@@ -1,3 +1,5 @@
+import { PrismaService } from '../../src/infra/database/prisma.service.js';
+import { createOrderFixture } from '../support/order-fixtures.js';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -44,6 +46,9 @@ function routeBody(path: string): {
   body?: Record<string, unknown>;
   intentionallyMinimal: boolean;
 } {
+  if (path === 'PATCH /v1/staff/orders/:orderId/fulfilment')
+    return { body: { status: 'PROCESSING' }, intentionallyMinimal: false };
+  if (path === 'POST /v1/checkout/orders') return { body: {}, intentionallyMinimal: true };
   if (path === 'POST /v1/staff/auth/login') return { body: {}, intentionallyMinimal: true };
   if (path === 'POST /v1/staff/auth/refresh' || path === 'POST /v1/staff/auth/logout')
     return { body: {}, intentionallyMinimal: true };
@@ -143,9 +148,23 @@ describe('auth matrix', () => {
         ? await fixture.createCatalogFixture('A', route)
         : undefined;
     try {
+      const disposablePrincipal =
+        token === 'customerA' || token === 'customerB'
+          ? await fixture.freshCustomerPrincipal(token === 'customerA' ? 'A' : 'B')
+          : undefined;
+      const order =
+        route.includes(':orderId') && !route.includes('/checkout/') && 'ok' in result
+          ? await createOrderFixture(
+              app.get(PrismaService),
+              fixture.ids.stores[token === 'customerB' ? 1 : 0]!,
+              disposablePrincipal?.customerId ?? null,
+            )
+          : undefined;
       const [method, pathTemplate] = route.split(' ', 2) as [string, string];
       const path = pathTemplate
         .replaceAll(':storeId', fixture.ids.stores[0]!)
+        .replaceAll(':orderId', order?.id ?? randomUUID())
+        .replaceAll(':itemId', randomUUID())
         .replaceAll(':domainId', randomUUID())
         .replaceAll(':keyId', randomUUID())
         .replaceAll(':categoryId', catalogFixture?.categoryId ?? randomUUID())
@@ -167,10 +186,6 @@ describe('auth matrix', () => {
       const ip = `198.51.100.${1 + Math.floor(Math.random() * 200)}`;
       test.set('X-Forwarded-For', ip);
       const group = ROUTE_GROUPS[route]!;
-      const disposablePrincipal =
-        token === 'customerA' || token === 'customerB'
-          ? await fixture.freshCustomerPrincipal(token === 'customerA' ? 'A' : 'B')
-          : undefined;
       const tokenValue = disposablePrincipal?.token ?? fixture.tokens[token];
       const keyValue = fixture.keys[key];
       if (tokenValue) test.set('Authorization', `Bearer ${tokenValue}`);
@@ -184,6 +199,10 @@ describe('auth matrix', () => {
       if ('status' in result) {
         expect(response.status).toBe(result.status);
         expect(response.body?.error?.code).toBe(result.code);
+      } else if (route === 'POST /v1/checkout/orders') {
+        // All 30 auth cells share the checkout throttle. Assert validation directly without extra baseline requests.
+        expect(response.status).toBe(400);
+        expect(response.body.error.code).toBe('VALIDATION_ERROR');
       } else if (group.startsWith('global-')) {
         const baseline = await sendRequest(route, null, null);
         expect(baseline.status, `${route} no-token/no-key baseline was rate limited`).not.toBe(429);
@@ -239,7 +258,9 @@ describe('auth matrix', () => {
   async function sendRequest(route: string, token: string | null, key: string | null) {
     const [method, pathTemplate] = route.split(' ', 2) as [string, string];
     const path = pathTemplate
+      .replaceAll(':orderId', randomUUID())
       .replaceAll(':storeId', fixture.ids.stores[0]!)
+      .replaceAll(':itemId', randomUUID())
       .replaceAll(':domainId', randomUUID())
       .replaceAll(':keyId', randomUUID())
       .replaceAll(':categoryId', randomUUID())
@@ -262,6 +283,43 @@ describe('auth matrix', () => {
     if (body.body) requestBuilder.send(body.body);
     return requestBuilder;
   }
+
+  it('keeps guest carts unbound and rejects supplied invalid credentials', async () => {
+    const key = fixture.keys.own!;
+    const client = request(app.getHttpServer());
+    const created = await client.post('/v1/cart').set('X-Store-Key', key).expect(201);
+    const read = () =>
+      client.get('/v1/cart').set('X-Store-Key', key).set('X-Cart-Token', created.body.cartToken);
+    await read()
+      .set('Authorization', 'Bearer ' + (await fixture.freshCustomerToken('A')))
+      .expect(200);
+    await read().set('Authorization', 'malformed').expect(401);
+    await read()
+      .set('Authorization', 'Bearer ' + (await fixture.freshCustomerToken('B')))
+      .expect(401);
+    await read().expect(200);
+  });
+
+  it('binds a new customer cart and hides it from guests and other customers', async () => {
+    const key = fixture.keys.own!;
+    const owner = await fixture.freshCustomerToken('A');
+    const { token: other } = await fixture.freshCustomerPrincipal('A');
+    const client = request(app.getHttpServer());
+    const created = await client
+      .post('/v1/cart')
+      .set('X-Store-Key', key)
+      .set('Authorization', 'Bearer ' + owner)
+      .expect(201);
+    const read = () =>
+      client.get('/v1/cart').set('X-Store-Key', key).set('X-Cart-Token', created.body.cartToken);
+    await read().expect(404);
+    await read()
+      .set('Authorization', 'Bearer ' + other)
+      .expect(404);
+    await read()
+      .set('Authorization', 'Bearer ' + owner)
+      .expect(200);
+  });
 
   it('returns 404 when Store B staff requests a Store A catalog id', async () => {
     const catalog = await fixture.createCatalogFixture(

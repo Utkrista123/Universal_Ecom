@@ -130,7 +130,9 @@ describe('forged and malformed access tokens', () => {
     if (!route) throw new Error(`No GET route declared for expectation group ${group}`);
     return route.slice(4);
   };
-  const customerRoute = routeFor('storefront-customer');
+  // Keep principal assertions on the profile response. The group also contains
+  // order-list routes, whose response intentionally has no top-level customer id.
+  const customerRoute = '/v1/customer/me';
   const staffRoute = routeFor('staff-any-store');
   const platformRoute = routeFor('platform');
 

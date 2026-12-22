@@ -83,7 +83,13 @@ describe('platform administration', () => {
     const slug = `e2e-${marker()}`;
     const key = generateStoreKey();
     const store = await prisma.store.create({
-      data: { slug, name: `Platform ${slug}`, currency: 'NPR', timezone: 'Asia/Kathmandu' },
+      data: {
+        orderCounter: { create: {} },
+        slug,
+        name: `Platform ${slug}`,
+        currency: 'NPR',
+        timezone: 'Asia/Kathmandu',
+      },
     });
     const domain = await prisma.storeDomain.create({
       data: { storeId: store.id, host: `${slug}.localhost`, isPrimary: true },
@@ -412,7 +418,13 @@ describe('platform administration', () => {
     expect(second.body.host).toBe(sharedHost);
     const emptySlug = `e2e-${marker()}`;
     const emptyStore = await prisma.store.create({
-      data: { slug: emptySlug, name: emptySlug, currency: 'NPR', timezone: 'Asia/Kathmandu' },
+      data: {
+        orderCounter: { create: {} },
+        slug: emptySlug,
+        name: emptySlug,
+        currency: 'NPR',
+        timezone: 'Asia/Kathmandu',
+      },
     });
     const firstDomain = await platform(user.token)
       .post(`/v1/platform/stores/${emptyStore.id}/domains`)

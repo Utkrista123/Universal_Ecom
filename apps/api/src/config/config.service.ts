@@ -54,6 +54,9 @@ export class AppConfigService {
         infer: true,
       }),
       JWT_ACCESS_SECRET_STAFF: this.config.getOrThrow('JWT_ACCESS_SECRET_STAFF', { infer: true }),
+      ORDER_CONFIRMATION_SECRET: this.config.getOrThrow('ORDER_CONFIRMATION_SECRET', {
+        infer: true,
+      }),
       REFRESH_TOKEN_PEPPER: this.config.getOrThrow('REFRESH_TOKEN_PEPPER', { infer: true }),
       ACCESS_TOKEN_TTL_MINUTES: this.config.getOrThrow('ACCESS_TOKEN_TTL_MINUTES', {
         infer: true,

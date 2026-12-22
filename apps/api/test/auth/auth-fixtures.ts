@@ -36,7 +36,13 @@ export async function createAuthStoreFixture(prisma: PrismaService): Promise<Aut
   const host = `t-${marker}.localhost`;
   const key = generateStoreKey();
   const store = await prisma.store.create({
-    data: { slug, name: `Auth test ${marker}`, currency: 'NPR', timezone: 'Asia/Kathmandu' },
+    data: {
+      orderCounter: { create: {} },
+      slug,
+      name: `Auth test ${marker}`,
+      currency: 'NPR',
+      timezone: 'Asia/Kathmandu',
+    },
     select: { id: true },
   });
   const fixture = { id: store.id, slug, host, key: key.key };

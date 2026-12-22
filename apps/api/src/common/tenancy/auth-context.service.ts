@@ -11,6 +11,14 @@ export interface CustomerPrincipal {
 export class AuthContextService {
   constructor(private readonly tenantContext: TenantContextService) {}
 
+  requireStaff(): ReturnType<TenantContextService['requireStaff']> {
+    return this.tenantContext.requireStaff();
+  }
+
+  currentCustomer(): CustomerPrincipal | undefined {
+    return this.tenantContext.currentCustomer();
+  }
+
   requireCustomer(): CustomerPrincipal {
     return this.tenantContext.requireCustomer();
   }

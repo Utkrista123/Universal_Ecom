@@ -48,6 +48,9 @@ export interface StaffGuardSnapshot {
       primaryColor: string | null;
       logoUrl: string | null;
       supportedLocales: string[];
+      flatShippingAmount: number;
+      freeShippingThreshold: number | null;
+      cashOnDeliveryEnabled: boolean;
     } | null;
   } | null;
 }
@@ -233,6 +236,9 @@ export class StaffIdentityRepository {
                   primaryColor: true,
                   logoUrl: true,
                   supportedLocales: true,
+                  flatShippingAmount: true,
+                  freeShippingThreshold: true,
+                  cashOnDeliveryEnabled: true,
                 },
               },
             },

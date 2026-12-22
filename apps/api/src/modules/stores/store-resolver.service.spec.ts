@@ -19,6 +19,9 @@ const baseProfile: StoreProfile = {
     primaryColor: null,
     logoUrl: null,
     supportedLocales: ['en'],
+    flatShippingAmount: 0,
+    freeShippingThreshold: null,
+    cashOnDeliveryEnabled: false,
   },
 };
 

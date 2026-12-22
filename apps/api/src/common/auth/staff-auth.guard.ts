@@ -124,6 +124,9 @@ export class StaffAuthGuard implements CanActivate {
           primaryColor: null,
           logoUrl: null,
           supportedLocales: ['en'],
+          flatShippingAmount: 0,
+          freeShippingThreshold: null,
+          cashOnDeliveryEnabled: false,
         },
       });
       this.requestLogger.assign({ storeSlug: snapshot.store.slug });

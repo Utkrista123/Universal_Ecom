@@ -21,6 +21,8 @@ import { StaffAuthGuard } from './common/auth/staff-auth.guard.js';
 import { PermissionGuard } from './common/auth/permission.guard.js';
 import { StaffAuthModule } from './modules/staff-auth/staff-auth.module.js';
 import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module.js';
+import { OrdersModule } from './modules/orders/orders.module.js';
+import { CartModule } from './modules/cart/cart.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { PlatformAuthGuard } from './common/auth/platform-auth.guard.js';
 import {
@@ -103,6 +105,8 @@ import {
     StaffAuthModule,
     PlatformAdminModule,
     CatalogModule,
+    CartModule,
+    OrdersModule,
   ],
   providers: [
     // Nest runs global guards in registration order: rate limiting must precede key resolution.

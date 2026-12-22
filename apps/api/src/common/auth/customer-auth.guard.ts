@@ -30,17 +30,16 @@ export class CustomerAuthGuard implements CanActivate {
       ]) === RouteScope.PLATFORM
     )
       return true;
-    if (
-      !this.reflector.getAllAndOverride<boolean>(CUSTOMER_AUTH_METADATA, [
-        execution.getHandler(),
-        execution.getClass(),
-      ])
-    )
-      return true;
+    const mode = this.reflector.getAllAndOverride<boolean | 'optional'>(CUSTOMER_AUTH_METADATA, [
+      execution.getHandler(),
+      execution.getClass(),
+    ]);
+    if (!mode) return true;
     const request = execution.switchToHttp().getRequest<Request>();
     // Node keeps only one duplicate Authorization value in headers; rawHeaders preserves each field.
     if (hasDuplicateAuthorizationHeader(request.rawHeaders)) throw this.invalidToken();
     const parsed = parseBearerHeader(request.headers.authorization);
+    if (mode === 'optional' && parsed.kind === 'missing') return true;
     if (parsed.kind === 'missing')
       throw new UnauthorizedException('Authentication is required.', {
         errorCode: 'AUTH_REQUIRED',

@@ -56,6 +56,7 @@ const environmentSchema = z
     REDIS_URL: z.string().min(1),
     JWT_ACCESS_SECRET_CUSTOMER: z.string().min(16),
     JWT_ACCESS_SECRET_STAFF: z.string().min(16),
+    ORDER_CONFIRMATION_SECRET: z.string().min(32),
     REFRESH_TOKEN_PEPPER: z.string().min(16),
     ACCESS_TOKEN_TTL_MINUTES: defaultedNumber(15),
     REFRESH_TOKEN_TTL_DAYS: defaultedNumber(30),
@@ -91,6 +92,7 @@ const environmentSchema = z
     const secretNames = [
       'JWT_ACCESS_SECRET_CUSTOMER',
       'JWT_ACCESS_SECRET_STAFF',
+      'ORDER_CONFIRMATION_SECRET',
       'REFRESH_TOKEN_PEPPER',
     ] as const;
     const secrets = secretNames.map((name) => environment[name]);

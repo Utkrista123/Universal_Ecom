@@ -26,7 +26,9 @@ describe('tenancy database constraints', () => {
   }
 
   async function createStore(slug: string, currency = 'NPR') {
-    return prisma.store.create({ data: { slug, name: slug, currency } });
+    return prisma.store.create({
+      data: { orderCounter: { create: {} }, slug, name: slug, currency },
+    });
   }
 
   it.each(['Uppercase', 'ab', '-leading-hyphen'])(

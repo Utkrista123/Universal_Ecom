@@ -122,6 +122,12 @@ Run lint, typecheck and relevant tests after every change and report the results
 
 ## Current status
 
-- Phase: Phase 5 chunk 5b complete (customer authentication). Next: chunk 5c (staff authentication)
-- Completed: Phase 3 chunk 1 (API scaffold and config)
-- Known issues or decisions pending: None
+- Phase 8d adds customer-owned order lists/details, guest confirmation reads via X-Order-Token, and staff lists/details/fulfilment changes under orders.fulfil. See docs/SPEC.md for route and response contracts and pending live database checks. Placement/replay receipts retain initial UNPAID/PENDING; read routes show live statuses.
+- Fulfilment changes must use order-state-machine.ts. PENDING -> PROCESSING/CANCELLED, PROCESSING -> SHIPPED/CANCELLED, SHIPPED -> DELIVERED; DELIVERED and CANCELLED are final. Never change payment status through fulfilment.
+- Cancellation transaction order: read and validate, conditionally update old status, restock through CatalogPurchasingService in ascending variant ID order, write the STAFF event, return live detail. A lost update returns ORDER_STATE_CHANGED before restock. Invalid transitions return INVALID_ORDER_TRANSITION. Missing tracked inventory returns RESTOCK_FAILED and rolls back everything; log only orderId and variantId as business fields.
+- Restock uses CURRENT trackStock, not purchase-time tracking. Skip null variant links and currently untracked variants, aggregate repeated variants, and atomically increment each tracked row once. Event ordering is createdAt ASC, id ASC. List itemCount means total units.
+- Lists order by createdAt DESC, id ASC. Use the tenant-bound Prisma composite cursor to retain database timestamp precision. Signed, audience-bound cursors reject tampering with INVALID_CURSOR. Never put X-Order-Token in URLs or logs. All order reads and fulfilment changes send no-store and the documented Vary headers.
+- Phase 8e is complete for the local demo. `pnpm db:seed -- --reset-orders` resets only demo-store checkout data, counters and catalog inventory, then seeds five valid orders per store. The focused live safety file is `apps/api/test/phase8e-order-safety.e2e-spec.ts`; it requires `commerce_test` and is not run in static verification here.
+- Deferred Phase 8 gaps are guest cart merge, cart expiry cleanup, unpaid-order expiry, mark-COD-paid policy, cancellation's current-`trackStock` limitation, and cursor invalidation after secret rotation.
+- Keep the transaction lock order fixed. Claim the idempotency key, convert the cart, validate and price lines, decrement tracked inventory in ascending variant ID order, increment the store counter, write the order, lines and event, then complete the claim.
+- Replay matching store, key, cart, customer and normalized request with original UNPAID/PENDING statuses. Recover unique races outside the transaction. Derive confirmation tokens with ORDER_CONFIRMATION_SECRET and a store/order HMAC. Never persist or log tokens.

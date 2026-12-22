@@ -25,6 +25,7 @@ export interface MatrixFixtures {
     platformNull: string;
     platformStoreA: string;
   };
+  freshStaffToken(role: 'OWNER' | 'ADMIN' | 'STAFF'): Promise<string>;
   freshCustomerToken(store: 'A' | 'B'): Promise<string>;
   freshCustomerPrincipal(store: 'A' | 'B'): Promise<{ customerId: string; token: string }>;
   createCatalogFixture(
@@ -54,7 +55,13 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
     const generated = generateStoreKey();
     const slug = `matrix-${marker}-${label}`;
     const row = await prisma.store.create({
-      data: { slug, name: slug, currency: 'NPR', timezone: 'Asia/Kathmandu' },
+      data: {
+        orderCounter: { create: {} },
+        slug,
+        name: slug,
+        currency: 'NPR',
+        timezone: 'Asia/Kathmandu',
+      },
       select: { id: true },
     });
     const key = await prisma.storeApiKey.create({
@@ -181,6 +188,7 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
     isPlatform: boolean,
     activeStoreId: string | null,
     membershipStore?: MatrixStore,
+    role: 'OWNER' | 'ADMIN' | 'STAFF' = 'OWNER',
   ) => {
     const user = await prisma.user.create({
       data: {
@@ -194,7 +202,7 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
     users.push(user.id);
     if (membershipStore)
       await prisma.membership.create({
-        data: { userId: user.id, storeId: membershipStore.id, role: 'OWNER' },
+        data: { userId: user.id, storeId: membershipStore.id, role },
       });
     const pair = await staffSessions.create(user.id, activeStoreId);
     return { userId: user.id, accessToken: pair.accessToken };
@@ -207,11 +215,12 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
   const createCatalogFixture = async (storeLabel: 'A' | 'B', route: string) => {
     const store = storeLabel === 'A' ? storeA : storeB;
     const catalogMarker = randomUUID().replaceAll('-', '');
-    const productStatus = route.endsWith('/unpublish')
-      ? 'ACTIVE'
-      : route.endsWith('/unarchive')
-        ? 'ARCHIVED'
-        : 'DRAFT';
+    const productStatus =
+      route === 'phase8e-active' || route.endsWith('/unpublish')
+        ? 'ACTIVE'
+        : route.endsWith('/unarchive')
+          ? 'ARCHIVED'
+          : 'DRAFT';
     const archivedAt = productStatus === 'ARCHIVED' ? new Date() : null;
     let categoryId: string | undefined;
     let productId: string | undefined;
@@ -308,6 +317,8 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
       platformNull: platformNull.userId,
       platformStoreA: platformStoreA.userId,
     },
+    freshStaffToken: async (role) =>
+      (await createStaff(false, storeA.id, storeA, role)).accessToken,
     freshCustomerToken,
     freshCustomerPrincipal,
     createCatalogFixture,
@@ -316,7 +327,7 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
       await prisma.staffSession.deleteMany({ where: { userId: { in: users } } });
       await prisma.membership.deleteMany({ where: { userId: { in: users } } });
       await prisma.user.deleteMany({ where: { id: { in: users } } });
-      await prisma.customer.deleteMany({ where: { id: { in: customers } } });
+      // Shared cleanup removes customer-bound carts before deleting their customers.
       const storeIds = stores.map(({ id }) => id);
       await cleanupStoresById(prisma, storeIds);
     },

@@ -55,6 +55,14 @@ export class StoresController {
 
     const { slug, name, currency, timezone, defaultLocale, settings } =
       this.tenantContext.requireStore();
-    return { slug, name, currency, timezone, defaultLocale, settings };
+    const { contactEmail, contactPhone, primaryColor, logoUrl, supportedLocales } = settings;
+    return {
+      slug,
+      name,
+      currency,
+      timezone,
+      defaultLocale,
+      settings: { contactEmail, contactPhone, primaryColor, logoUrl, supportedLocales },
+    };
   }
 }

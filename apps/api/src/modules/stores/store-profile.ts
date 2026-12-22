@@ -12,5 +12,8 @@ export interface StoreProfile {
     primaryColor: string | null;
     logoUrl: string | null;
     supportedLocales: string[];
+    flatShippingAmount: number;
+    freeShippingThreshold: number | null;
+    cashOnDeliveryEnabled: boolean;
   };
 }

@@ -40,6 +40,7 @@ describe('staff session service (test database)', () => {
     const marker = randomUUID().replaceAll('-', '').slice(0, 16);
     const store = await testApp.prisma.store.create({
       data: {
+        orderCounter: { create: {} },
         slug: `staffsess-${marker}`,
         name: 'Staff session',
         currency: 'NPR',
@@ -141,6 +142,7 @@ describe('staff session service (test database)', () => {
     const { userId, storeId } = await fixture();
     const secondStore = await testApp.prisma.store.create({
       data: {
+        orderCounter: { create: {} },
         slug: `staffswitch-${randomUUID().slice(0, 8)}`,
         name: 'Switch target',
         currency: 'NPR',
@@ -250,6 +252,7 @@ describe('staff session service (test database)', () => {
     });
     const suspended = await testApp.prisma.store.create({
       data: {
+        orderCounter: { create: {} },
         slug: `platform-susp-${randomUUID().slice(0, 8)}`,
         name: 'Suspended',
         status: 'SUSPENDED',
