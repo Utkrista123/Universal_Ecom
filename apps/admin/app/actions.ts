@@ -2,7 +2,6 @@
 
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { createStaffClient } from '@repo/sdk';
 import {
   ACCESS_COOKIE,
   PROFILE_COOKIE,
@@ -12,6 +11,7 @@ import {
   encodeProfile,
   profileFromMe,
 } from '../lib/session';
+import { createStaffClient } from '@repo/sdk';
 
 export async function login(formData: FormData) {
   const email = String(formData.get('email') ?? '');
@@ -34,7 +34,32 @@ export async function login(formData: FormData) {
     ...cookieOptions(),
     maxAge: 60 * 60 * 24 * 30,
   });
-  redirect('/');
+  redirect('/orders');
+}
+
+export async function changeFulfilment(orderId: string, status: string, note: string | undefined) {
+  const jar = await cookies();
+  const accessToken = jar.get(ACCESS_COOKIE)?.value;
+  if (!accessToken) redirect('/login');
+  const result = await createStaffClient(apiUrl(), accessToken).PATCH(
+    '/v1/staff/orders/{orderId}/fulfilment',
+    { params: { path: { orderId } }, body: { status: status as never, ...(note ? { note } : {}) } },
+  );
+  if (result.response?.status === 401) {
+    jar.delete(ACCESS_COOKIE);
+    jar.delete(REFRESH_COOKIE);
+    jar.delete(PROFILE_COOKIE);
+    redirect('/login');
+  }
+  return {
+    ok: Boolean(result.data),
+    code:
+      result.response?.status === 429
+        ? 'RATE_LIMITED'
+        : result.error && 'error' in result.error
+          ? (result.error as { error?: { code?: string } }).error?.code
+          : undefined,
+  };
 }
 
 export async function logout() {
@@ -79,5 +104,5 @@ export async function switchStore(formData: FormData) {
     ...cookieOptions(),
     maxAge: 60 * 60 * 24 * 30,
   });
-  redirect('/');
+  redirect('/orders');
 }
