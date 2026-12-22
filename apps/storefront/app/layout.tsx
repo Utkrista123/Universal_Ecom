@@ -1,11 +1,18 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Container } from '@repo/ui';
 import { createClient } from '@repo/sdk';
 import './globals.css';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const client = createClient(env('API_URL'), env('STORE_KEY'));
+  const { data } = await client.GET('/v1/store');
+  return { title: data ? `${data.name} | Storefront` : 'Storefront' };
+}
 
 type Theme = { className: string; fallbackPrimary: string };
 const themes: Record<string, Theme> = {

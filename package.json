@@ -4,6 +4,8 @@
   "version": "0.0.0",
   "scripts": {
     "dev": "turbo run dev",
+    "dev:store-a": "API_URL=http://localhost:4000 STORE_KEY=pk_demo_store_a_000000000000000000000000 STORE_SLUG=store-a STOREFRONT_DIST_DIR=.next-store-a pnpm --filter @repo/storefront dev --port 3000",
+    "dev:store-b": "API_URL=http://localhost:4000 STORE_KEY=pk_demo_store_b_000000000000000000000000 STORE_SLUG=store-b STOREFRONT_DIST_DIR=.next-store-b pnpm --filter @repo/storefront dev --port 3001",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
