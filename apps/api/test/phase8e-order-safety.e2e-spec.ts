@@ -42,10 +42,7 @@ describe('Phase 8e checkout and order safety', () => {
   });
 
   async function catalog(quantityOnHand = 8, trackStock = true) {
-    const fixture = await fixtures.createCatalogFixture(
-      'A',
-      'GET /v1/staff/catalog/products/:productId',
-    );
+    const fixture = await fixtures.createCatalogFixture('A', 'phase8e-active');
     await db.variant.update({ where: { id: fixture.variantId }, data: { trackStock } });
     await db.inventoryLevel.update({
       where: { storeId_variantId: { storeId, variantId: fixture.variantId } },
@@ -64,7 +61,11 @@ describe('Phase 8e checkout and order safety', () => {
       .set('X-Cart-Token', created.body.cartToken)
       .send({ variantId, quantity });
     if (customer) add = add.set('Authorization', `Bearer ${customerToken}`);
-    await add.expect(200);
+    const added = await add;
+    expect(
+      added.status,
+      `cart add failed: status=${added.status} body=${JSON.stringify(added.body)}`,
+    ).toBe(200);
     return created.body.cartToken as string;
   }
 
@@ -379,7 +380,7 @@ describe('Phase 8e checkout and order safety', () => {
 
   it('keeps the same idempotency key independent between stores and rejects reuse on another cart', async () => {
     const a = await catalog(4);
-    const b = await fixtures.createCatalogFixture('B', 'GET /v1/staff/catalog/products/:productId');
+    const b = await fixtures.createCatalogFixture('B', 'phase8e-active');
     await db.inventoryLevel.update({
       where: { storeId_variantId: { storeId: fixtures.ids.stores[1]!, variantId: b.variantId } },
       data: { quantityOnHand: 4 },

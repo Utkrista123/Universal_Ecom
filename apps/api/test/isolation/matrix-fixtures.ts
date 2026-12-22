@@ -215,11 +215,12 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
   const createCatalogFixture = async (storeLabel: 'A' | 'B', route: string) => {
     const store = storeLabel === 'A' ? storeA : storeB;
     const catalogMarker = randomUUID().replaceAll('-', '');
-    const productStatus = route.endsWith('/unpublish')
-      ? 'ACTIVE'
-      : route.endsWith('/unarchive')
-        ? 'ARCHIVED'
-        : 'DRAFT';
+    const productStatus =
+      route === 'phase8e-active' || route.endsWith('/unpublish')
+        ? 'ACTIVE'
+        : route.endsWith('/unarchive')
+          ? 'ARCHIVED'
+          : 'DRAFT';
     const archivedAt = productStatus === 'ARCHIVED' ? new Date() : null;
     let categoryId: string | undefined;
     let productId: string | undefined;
