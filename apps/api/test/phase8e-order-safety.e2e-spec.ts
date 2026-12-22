@@ -23,11 +23,13 @@ describe('Phase 8e checkout and order safety', () => {
   let storeId: string;
   let customerToken: string;
   let secret: string;
+  let requestSequence = 0;
 
   beforeAll(async () => {
+    process.env.TRUST_PROXY = 'true';
     process.env.RATE_LIMIT_MAX = '1000000';
     process.env.AUTH_RATE_LIMIT_MAX = '1000000';
-    app = await createTestApp();
+    app = await createTestApp({ beforeInit: (testApp) => testApp.set('trust proxy', true) });
     db = app.get(PrismaService);
     fixtures = await buildMatrixFixtures(app);
     storeKey = fixtures.keys.own!;
@@ -69,6 +71,33 @@ describe('Phase 8e checkout and order safety', () => {
     return response;
   }
 
+  function requestForTest() {
+    requestSequence += 1;
+    return request(app.getHttpServer()).set(
+      'X-Forwarded-For',
+      `198.51.100.${((requestSequence - 1) % 250) + 1}`,
+    );
+  }
+
+  function expectRace(responses: Response[], expectedStatuses: number[], label: string): void {
+    const details = responses.map((response) => ({
+      status: response.status,
+      error: response.body?.error?.code ?? null,
+    }));
+    const message = `${label}: ${JSON.stringify(details)}`;
+    expect(
+      details.map((detail) => detail.status).sort((a, b) => a - b),
+      message,
+    ).toEqual([...expectedStatuses].sort((a, b) => a - b));
+    expect(responses.filter((response) => response.status === 201).length, message).toBe(
+      expectedStatuses.filter((status) => status === 201).length,
+    );
+    expect(
+      responses.some((response) => response.status === 429),
+      message,
+    ).toBe(false);
+  }
+
   async function cleanupOrderRows(additionalStoreIds: string[] = []) {
     const where = { storeId: { in: [storeId, ...additionalStoreIds] } };
     await db.checkoutIdempotency.deleteMany({ where });
@@ -80,10 +109,10 @@ describe('Phase 8e checkout and order safety', () => {
   }
 
   async function cart(variantId: string, quantity = 1, customer = false) {
-    let call = request(app.getHttpServer()).post('/v1/cart').set('X-Store-Key', storeKey);
+    let call = requestForTest().post('/v1/cart').set('X-Store-Key', storeKey);
     if (customer) call = call.set('Authorization', `Bearer ${customerToken}`);
     const created = await expectStatus(call.send({}), 201, 'cart create');
-    let add = request(app.getHttpServer())
+    let add = requestForTest()
       .post('/v1/cart/items')
       .set('X-Store-Key', storeKey)
       .set('X-Cart-Token', created.body.cartToken)
@@ -97,15 +126,13 @@ describe('Phase 8e checkout and order safety', () => {
     token: string,
     key: string = randomUUID(),
     patch: Record<string, unknown> = {},
-    ip: string = randomUUID(),
     customer = false,
   ): Test {
-    let call = request(app.getHttpServer())
+    let call = requestForTest()
       .post('/v1/checkout/orders')
       .set('X-Store-Key', storeKey)
       .set('X-Cart-Token', token)
       .set('Idempotency-Key', key)
-      .set('X-Forwarded-For', ip)
       .send({ ...body, ...patch });
     if (customer) call = call.set('Authorization', `Bearer ${customerToken}`);
     return call;
@@ -114,12 +141,12 @@ describe('Phase 8e checkout and order safety', () => {
   async function cartInStore(selectedStore: 'A' | 'B', variantId: string, quantity = 1) {
     const key = selectedStore === 'A' ? storeKey : fixtures.keys.other!;
     const created = await expectStatus(
-      request(app.getHttpServer()).post('/v1/cart').set('X-Store-Key', key).send({}),
+      requestForTest().post('/v1/cart').set('X-Store-Key', key).send({}),
       201,
       `cart create ${selectedStore}`,
     );
     await expectStatus(
-      request(app.getHttpServer())
+      requestForTest()
         .post('/v1/cart/items')
         .set('X-Store-Key', key)
         .set('X-Cart-Token', created.body.cartToken)
@@ -132,12 +159,11 @@ describe('Phase 8e checkout and order safety', () => {
 
   function checkoutInStore(selectedStore: 'A' | 'B', token: string, key = randomUUID()) {
     const keyHeader = selectedStore === 'A' ? storeKey : fixtures.keys.other!;
-    return request(app.getHttpServer())
+    return requestForTest()
       .post('/v1/checkout/orders')
       .set('X-Store-Key', keyHeader)
       .set('X-Cart-Token', token)
       .set('Idempotency-Key', key)
-      .set('X-Forwarded-For', randomUUID())
       .send(body);
   }
 
@@ -150,7 +176,7 @@ describe('Phase 8e checkout and order safety', () => {
       const responses = await Promise.all(
         carts.map((token, index) => checkout(token, `last-unit-${round}-${index}`)),
       );
-      expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
+      expectRace(responses, [201, 409], 'last-unit race');
       expect(
         (
           await db.inventoryLevel.findUniqueOrThrow({
@@ -162,7 +188,7 @@ describe('Phase 8e checkout and order safety', () => {
         await db.order.count({
           where: { cart: { cartItems: { some: { variantId: product.variantId } } } },
         }),
-      ).toBe(round + 1);
+      ).toBe(1);
       await cleanupOrderRows();
       await product.cleanup();
     }
@@ -175,7 +201,7 @@ describe('Phase 8e checkout and order safety', () => {
       const [cartA, cartB] = await Promise.all([cart(a.variantId), cart(b.variantId)]);
       const add = async (token: string, first: string, second: string) => {
         await expectStatus(
-          request(app.getHttpServer())
+          requestForTest()
             .post('/v1/cart/items')
             .set('X-Store-Key', storeKey)
             .set('X-Cart-Token', token)
@@ -184,7 +210,7 @@ describe('Phase 8e checkout and order safety', () => {
           'overlap first cart add',
         );
         await expectStatus(
-          request(app.getHttpServer())
+          requestForTest()
             .post('/v1/cart/items')
             .set('X-Store-Key', storeKey)
             .set('X-Cart-Token', token)
@@ -201,7 +227,7 @@ describe('Phase 8e checkout and order safety', () => {
         checkout(cartA, `overlap-${round}-a`),
         checkout(cartB, `overlap-${round}-b`),
       ]);
-      expect(responses.filter((r) => r.status === 201).length).toBeLessThanOrEqual(2);
+      expectRace(responses, [201, 409], 'overlapping carts');
       for (const variantId of [a.variantId, b.variantId])
         expect(
           (
@@ -219,10 +245,10 @@ describe('Phase 8e checkout and order safety', () => {
   it('rolls back all stock and keeps the cart usable after a partial failure', async () => {
     for (let round = 0; round < 5; round += 1) {
       const a = await catalog(4);
-      const b = await catalog(0);
+      const b = await catalog(4);
       const token = await cart(a.variantId, 1);
       await expectStatus(
-        request(app.getHttpServer())
+        requestForTest()
           .post('/v1/cart/items')
           .set('X-Store-Key', storeKey)
           .set('X-Cart-Token', token)
@@ -233,6 +259,20 @@ describe('Phase 8e checkout and order safety', () => {
       const before = await db.inventoryLevel.findUniqueOrThrow({
         where: { storeId_variantId: { storeId, variantId: a.variantId } },
       });
+      const cartRow = await db.cart.findFirstOrThrow({
+        where: { storeId, tokenHash: hashCartToken(token) },
+        select: { id: true, status: true },
+      });
+      const secondItem = await db.cartItem.findFirstOrThrow({
+        where: { cartId: cartRow.id, variantId: b.variantId },
+      });
+      const orderCountBefore = await db.order.count({ where: { storeId } });
+      const idempotencyCountBefore = await db.checkoutIdempotency.count({ where: { storeId } });
+      const counterBefore = await db.orderCounter.findUniqueOrThrow({ where: { storeId } });
+      await db.inventoryLevel.update({
+        where: { storeId_variantId: { storeId, variantId: b.variantId } },
+        data: { quantityOnHand: 0 },
+      });
       const failed = await expectStatus(
         checkout(token, `rollback-${round}`),
         409,
@@ -242,17 +282,34 @@ describe('Phase 8e checkout and order safety', () => {
         failed.body.error.details?.some((d: { variantId?: string }) => d.variantId === b.variantId),
       ).toBe(true);
       expect(
+        failed.body.error.details?.find(
+          (d: { variantId?: string; issue?: string }) => d.variantId === b.variantId,
+        )?.issue,
+      ).toBe('OUT_OF_STOCK');
+      expect(
         (await db.inventoryLevel.findUniqueOrThrow({ where: { id: before.id } })).quantityOnHand,
       ).toBe(before.quantityOnHand);
+      expect(cartRow.status).toBe('ACTIVE');
       expect(
-        (
-          await db.cart.findFirstOrThrow({
-            where: { storeId, status: 'ACTIVE' },
-          })
-        ).status,
-      ).toBe('ACTIVE');
-      expect(await db.checkoutIdempotency.count({ where: { storeId, keyHash: { not: '' } } })).toBe(
-        0,
+        await db.cart.findUniqueOrThrow({ where: { storeId_id: { storeId, id: cartRow.id } } }),
+      ).toMatchObject({
+        status: 'ACTIVE',
+      });
+      await expectStatus(
+        requestForTest()
+          .patch(`/v1/cart/items/${secondItem.id}`)
+          .set('X-Store-Key', storeKey)
+          .set('X-Cart-Token', token)
+          .send({ quantity: 1 }),
+        200,
+        'rollback cart edit after failure',
+      );
+      expect(await db.order.count({ where: { storeId } })).toBe(orderCountBefore);
+      expect(await db.checkoutIdempotency.count({ where: { storeId } })).toBe(
+        idempotencyCountBefore,
+      );
+      expect((await db.orderCounter.findUniqueOrThrow({ where: { storeId } })).lastNumber).toBe(
+        counterBefore.lastNumber,
       );
       await db.inventoryLevel.update({
         where: { storeId_variantId: { storeId, variantId: b.variantId } },
@@ -273,7 +330,7 @@ describe('Phase 8e checkout and order safety', () => {
         checkout(token, `same-key-${round}`),
         checkout(token, `same-key-${round}`),
       ]);
-      expect(same.map((r) => r.status).sort()).toEqual([200, 201]);
+      expectRace(same, [200, 201], 'identical replay race');
       expect(same[0]!.body.id).toBe(same[1]!.body.id);
       expect(same[0]!.body.confirmationToken).toBe(same[1]!.body.confirmationToken);
       const other = await cart(product.variantId);
@@ -281,6 +338,7 @@ describe('Phase 8e checkout and order safety', () => {
         checkout(other, `different-${round}-a`),
         checkout(other, `different-${round}-b`),
       ]);
+      expectRace(different, [201, 409], 'different-key race');
       expect(different.map((r) => r.body.error?.code ?? '').sort()).toEqual([
         '',
         'CART_ALREADY_CHECKED_OUT',
@@ -294,11 +352,7 @@ describe('Phase 8e checkout and order safety', () => {
     const product = await catalog(5);
     const token = await cart(product.variantId, 1, true);
     const key = `store-local-${randomUUID()}`;
-    const first = await expectStatus(
-      checkout(token, key, {}, randomUUID(), true),
-      201,
-      'snapshot checkout',
-    );
+    const first = await expectStatus(checkout(token, key, {}, true), 201, 'snapshot checkout');
     const before = first.body.items[0];
     await db.variant.update({
       where: { id: product.variantId },
@@ -319,14 +373,10 @@ describe('Phase 8e checkout and order safety', () => {
       },
       data: { title: 'Changed product' },
     });
-    const replay = await expectStatus(
-      checkout(token, key, {}, 'snapshot-replay', true),
-      200,
-      'snapshot replay',
-    );
+    const replay = await expectStatus(checkout(token, key, {}, true), 200, 'snapshot replay');
     expect(replay.body).toEqual(first.body);
     const changed = await expectStatus(
-      checkout(token, key, { contact: body.contact, total: 1 }, 'tampered', true),
+      checkout(token, key, { contact: body.contact, total: 1 }, true),
       409,
       'changed idempotency request',
     );
@@ -341,7 +391,7 @@ describe('Phase 8e checkout and order safety', () => {
       where: { storeId_id: { storeId, id: cartId } },
       data: { expiresAt: new Date(Date.now() - 1000) },
     });
-    await expectStatus(checkout(token, key, {}, 'expired-replay', true), 200, 'expired replay');
+    await expectStatus(checkout(token, key, {}, true), 200, 'expired replay');
     const guest = await cart(product.variantId);
     const guestResult = await expectStatus(
       checkout(guest, `guest-email-${randomUUID()}`, {
@@ -371,7 +421,7 @@ describe('Phase 8e checkout and order safety', () => {
     ).toBe(before.quantityOnHand);
     const tokenValue = confirmationToken(secret, storeId, order.body.id);
     await expectStatus(
-      request(app.getHttpServer())
+      requestForTest()
         .get(`/v1/checkout/orders/${order.body.id}`)
         .set('X-Store-Key', storeKey)
         .set('X-Order-Token', tokenValue),
@@ -384,7 +434,7 @@ describe('Phase 8e checkout and order safety', () => {
       confirmationToken(secret, fixtures.ids.stores[1]!, order.body.id),
     ]) {
       const response = await expectStatus(
-        request(app.getHttpServer())
+        requestForTest()
           .get(`/v1/checkout/orders/${order.body.id}`)
           .set('X-Store-Key', storeKey)
           .set('X-Order-Token', supplied),
@@ -399,12 +449,13 @@ describe('Phase 8e checkout and order safety', () => {
 
   it('allocates consecutive order numbers and rejects tampered fields and disabled COD', async () => {
     const product = await catalog(10);
+    const counterBefore = await db.orderCounter.findUniqueOrThrow({ where: { storeId } });
     const carts = await Promise.all(Array.from({ length: 5 }, () => cart(product.variantId)));
     const results = await Promise.all(carts.map((token) => checkout(token)));
-    expect(results.every((result) => result.status === 201)).toBe(true);
-    expect(results.map((result) => result.body.orderNumber).sort((a, b) => a - b)).toEqual([
-      1001, 1002, 1003, 1004, 1005,
-    ]);
+    expectRace(results, [201, 201, 201, 201, 201], 'order-number concurrency');
+    expect(results.map((result) => result.body.orderNumber).sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 5 }, (_, index) => counterBefore.lastNumber + index + 1),
+    );
     const tampered = await expectStatus(
       checkout(await cart(product.variantId), randomUUID(), {
         unitPrice: 1,
@@ -435,17 +486,17 @@ describe('Phase 8e checkout and order safety', () => {
   it('cancels concurrently once and restores tracked stock once', async () => {
     const product = await catalog(3);
     const placed = await expectStatus(
-      checkout(await cart(product.variantId, 1, true), randomUUID(), {}, randomUUID(), true),
+      checkout(await cart(product.variantId, 1, true), randomUUID(), {}, true),
       201,
       'cancel checkout',
     );
     const cancel = () =>
-      request(app.getHttpServer())
+      requestForTest()
         .patch(`/v1/staff/orders/${placed.body.id}/fulfilment`)
         .set('Authorization', `Bearer ${fixtures.tokens.staffOwnerA}`)
         .send({ status: 'CANCELLED' });
     const responses = await Promise.all([cancel(), cancel()]);
-    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    expectRace(responses, [200, 409], 'concurrent cancellation');
     expect(
       (
         await db.inventoryLevel.findUniqueOrThrow({
@@ -490,13 +541,13 @@ describe('Phase 8e checkout and order safety', () => {
   it('hides another same-store customer order and preserves copied snapshots in reads', async () => {
     const product = await catalog(4);
     const placed = await expectStatus(
-      checkout(await cart(product.variantId, 1, true), randomUUID(), {}, randomUUID(), true),
+      checkout(await cart(product.variantId, 1, true), randomUUID(), {}, true),
       201,
       'customer checkout',
     );
     const other = await fixtures.freshCustomerPrincipal('A');
     const hidden = await expectStatus(
-      request(app.getHttpServer())
+      requestForTest()
         .get(`/v1/customer/orders/${placed.body.id}`)
         .set('X-Store-Key', storeKey)
         .set('Authorization', `Bearer ${other.token}`),
@@ -506,7 +557,7 @@ describe('Phase 8e checkout and order safety', () => {
     expect(hidden.body.error.code).toBe('ORDER_NOT_FOUND');
     const guestToken = confirmationToken(secret, storeId, placed.body.id);
     const guest = await expectStatus(
-      request(app.getHttpServer())
+      requestForTest()
         .get(`/v1/checkout/orders/${placed.body.id}`)
         .set('X-Store-Key', storeKey)
         .set('X-Order-Token', guestToken),
@@ -514,7 +565,7 @@ describe('Phase 8e checkout and order safety', () => {
       'guest snapshot read',
     );
     const staff = await expectStatus(
-      request(app.getHttpServer())
+      requestForTest()
         .get(`/v1/staff/orders/${placed.body.id}`)
         .set('Authorization', `Bearer ${fixtures.tokens.staffOwnerA}`),
       200,
@@ -533,7 +584,7 @@ describe('Phase 8e checkout and order safety', () => {
       data: { title: 'Post-purchase title' },
     });
     const reread = await expectStatus(
-      request(app.getHttpServer())
+      requestForTest()
         .get(`/v1/checkout/orders/${placed.body.id}`)
         .set('X-Store-Key', storeKey)
         .set('X-Order-Token', guestToken),
@@ -554,7 +605,7 @@ describe('Phase 8e checkout and order safety', () => {
     });
     const item = await db.cartItem.findFirstOrThrow({ where: { cartId: cartRow.id } });
     await expectStatus(
-      request(app.getHttpServer())
+      requestForTest()
         .patch(`/v1/cart/items/${item.id}`)
         .set('X-Store-Key', storeKey)
         .set('X-Cart-Token', token)
@@ -564,7 +615,7 @@ describe('Phase 8e checkout and order safety', () => {
     );
     const staff = `Bearer ${fixtures.tokens.staffOwnerA}`;
     await expectStatus(
-      request(app.getHttpServer())
+      requestForTest()
         .patch(`/v1/staff/orders/${placed.body.id}/fulfilment`)
         .set('Authorization', staff)
         .send({ status: 'PROCESSING' }),
@@ -572,7 +623,7 @@ describe('Phase 8e checkout and order safety', () => {
       'processing transition',
     );
     await expectStatus(
-      request(app.getHttpServer())
+      requestForTest()
         .patch(`/v1/staff/orders/${placed.body.id}/fulfilment`)
         .set('Authorization', staff)
         .send({ status: 'SHIPPED' }),
@@ -580,7 +631,7 @@ describe('Phase 8e checkout and order safety', () => {
       'shipped transition',
     );
     const cancelled = await expectStatus(
-      request(app.getHttpServer())
+      requestForTest()
         .patch(`/v1/staff/orders/${placed.body.id}/fulfilment`)
         .set('Authorization', staff)
         .send({ status: 'CANCELLED' }),
