@@ -1,6 +1,6 @@
 'use client';
 import { useActionState } from 'react';
-import { placeOrder, type CheckoutState, emptyValues } from '../app/checkout-actions';
+import { placeOrder, type CheckoutState } from '../app/checkout-actions';
 import { Price } from '@repo/ui';
 const fields = [
   ['email', 'Email', 'email'],
@@ -13,6 +13,19 @@ const fields = [
   ['province', 'Province', 'text'],
   ['postalCode', 'Postal code', 'text'],
 ] as const;
+const emptyValues = {
+  email: '',
+  name: '',
+  phone: '',
+  line1: '',
+  line2: '',
+  city: '',
+  district: '',
+  province: '',
+  postalCode: '',
+  countryCode: 'NP',
+  customerNote: '',
+};
 export function CheckoutForm({
   summary,
   locale,

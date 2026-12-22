@@ -34,7 +34,7 @@ export type CheckoutState = {
   values: Values;
   stockDetails?: string[];
 };
-export const emptyValues: Values = {
+const emptyValues: Values = {
   email: '',
   name: '',
   phone: '',
