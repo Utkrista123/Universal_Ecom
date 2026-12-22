@@ -1,0 +1,474 @@
+import { randomUUID } from 'node:crypto';
+import request, { type Test } from 'supertest';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AppConfigService } from '../src/config/config.service.js';
+import { PrismaService } from '../src/infra/database/prisma.service.js';
+import { confirmationToken } from '../src/modules/orders/order-confirmation.js';
+import { hashCartToken } from '../src/modules/cart/cart-token.js';
+import { createTestApp, closeTestApp } from './support/create-test-app.js';
+import { buildMatrixFixtures, type MatrixFixtures } from './isolation/matrix-fixtures.js';
+
+const body = {
+  contact: { email: 'buyer@example.test', name: 'Race Buyer', phone: '9800000000' },
+  shippingAddress: { line1: '1 Demo Street', city: 'Kathmandu', countryCode: 'NP' },
+  paymentMethod: 'CASH_ON_DELIVERY' as const,
+};
+
+describe('Phase 8e checkout and order safety', () => {
+  let app: NestExpressApplication;
+  let db: PrismaService;
+  let fixtures: MatrixFixtures;
+  let storeKey: string;
+  let storeId: string;
+  let customerToken: string;
+  let secret: string;
+
+  beforeAll(async () => {
+    process.env.RATE_LIMIT_MAX = '1000000';
+    process.env.AUTH_RATE_LIMIT_MAX = '1000000';
+    app = await createTestApp();
+    db = app.get(PrismaService);
+    fixtures = await buildMatrixFixtures(app);
+    storeKey = fixtures.keys.own!;
+    storeId = fixtures.ids.stores[0]!;
+    customerToken = fixtures.tokens.customerA!;
+    secret = app.get(AppConfigService).settings.ORDER_CONFIRMATION_SECRET;
+  });
+
+  afterAll(async () => {
+    if (fixtures) await fixtures.cleanup();
+    await closeTestApp(app);
+  });
+
+  async function catalog(quantityOnHand = 8, trackStock = true) {
+    const fixture = await fixtures.createCatalogFixture(
+      'A',
+      'GET /v1/staff/catalog/products/:productId',
+    );
+    await db.variant.update({ where: { id: fixture.variantId }, data: { trackStock } });
+    await db.inventoryLevel.update({
+      where: { storeId_variantId: { storeId, variantId: fixture.variantId } },
+      data: { quantityOnHand },
+    });
+    return fixture;
+  }
+
+  async function cart(variantId: string, quantity = 1, customer = false) {
+    let call = request(app.getHttpServer()).post('/v1/cart').set('X-Store-Key', storeKey);
+    if (customer) call = call.set('Authorization', `Bearer ${customerToken}`);
+    const created = await call.send({}).expect(201);
+    let add = request(app.getHttpServer())
+      .post('/v1/cart/items')
+      .set('X-Store-Key', storeKey)
+      .set('X-Cart-Token', created.body.cartToken)
+      .send({ variantId, quantity });
+    if (customer) add = add.set('Authorization', `Bearer ${customerToken}`);
+    await add.expect(200);
+    return created.body.cartToken as string;
+  }
+
+  function checkout(
+    token: string,
+    key: string = randomUUID(),
+    patch: Record<string, unknown> = {},
+    ip: string = randomUUID(),
+  ): Test {
+    return request(app.getHttpServer())
+      .post('/v1/checkout/orders')
+      .set('X-Store-Key', storeKey)
+      .set('X-Cart-Token', token)
+      .set('Idempotency-Key', key)
+      .set('X-Forwarded-For', ip)
+      .send({ ...body, ...patch });
+  }
+
+  async function cartInStore(selectedStore: 'A' | 'B', variantId: string, quantity = 1) {
+    const key = selectedStore === 'A' ? storeKey : fixtures.keys.other!;
+    const created = await request(app.getHttpServer())
+      .post('/v1/cart')
+      .set('X-Store-Key', key)
+      .send({})
+      .expect(201);
+    await request(app.getHttpServer())
+      .post('/v1/cart/items')
+      .set('X-Store-Key', key)
+      .set('X-Cart-Token', created.body.cartToken)
+      .send({ variantId, quantity })
+      .expect(200);
+    return created.body.cartToken as string;
+  }
+
+  function checkoutInStore(selectedStore: 'A' | 'B', token: string, key = randomUUID()) {
+    const keyHeader = selectedStore === 'A' ? storeKey : fixtures.keys.other!;
+    return request(app.getHttpServer())
+      .post('/v1/checkout/orders')
+      .set('X-Store-Key', keyHeader)
+      .set('X-Cart-Token', token)
+      .set('Idempotency-Key', key)
+      .set('X-Forwarded-For', randomUUID())
+      .send(body);
+  }
+
+  // Tier 1 safety cells below repeat five times to expose lock-order and replay races.
+
+  it('last-unit race makes one order and leaves stock at zero', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const product = await catalog(1);
+      const carts = await Promise.all([cart(product.variantId), cart(product.variantId)]);
+      const responses = await Promise.all(
+        carts.map((token, index) => checkout(token, `last-unit-${round}-${index}`)),
+      );
+      expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(
+        (
+          await db.inventoryLevel.findUniqueOrThrow({
+            where: { storeId_variantId: { storeId, variantId: product.variantId } },
+          })
+        ).quantityOnHand,
+      ).toBe(0);
+      expect(
+        await db.order.count({
+          where: { cart: { cartItems: { some: { variantId: product.variantId } } } },
+        }),
+      ).toBe(round + 1);
+      await product.cleanup();
+    }
+  });
+
+  it('overlapping carts in opposite line order do not oversell or deadlock', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const a = await catalog(4);
+      const b = await catalog(4);
+      const [cartA, cartB] = await Promise.all([cart(a.variantId), cart(b.variantId)]);
+      const add = async (token: string, first: string, second: string) => {
+        await request(app.getHttpServer())
+          .post('/v1/cart/items')
+          .set('X-Store-Key', storeKey)
+          .set('X-Cart-Token', token)
+          .send({ variantId: first, quantity: 2 })
+          .expect(200);
+        await request(app.getHttpServer())
+          .post('/v1/cart/items')
+          .set('X-Store-Key', storeKey)
+          .set('X-Cart-Token', token)
+          .send({ variantId: second, quantity: 2 })
+          .expect(200);
+      };
+      await Promise.all([
+        add(cartA, a.variantId, b.variantId),
+        add(cartB, b.variantId, a.variantId),
+      ]);
+      const responses = await Promise.all([
+        checkout(cartA, `overlap-${round}-a`),
+        checkout(cartB, `overlap-${round}-b`),
+      ]);
+      expect(responses.filter((r) => r.status === 201).length).toBeLessThanOrEqual(2);
+      for (const variantId of [a.variantId, b.variantId])
+        expect(
+          (
+            await db.inventoryLevel.findUniqueOrThrow({
+              where: { storeId_variantId: { storeId, variantId } },
+            })
+          ).quantityOnHand,
+        ).toBeGreaterThanOrEqual(0);
+      await a.cleanup();
+      await b.cleanup();
+    }
+  });
+
+  it('rolls back all stock and keeps the cart usable after a partial failure', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const a = await catalog(4);
+      const b = await catalog(0);
+      const token = await cart(a.variantId, 1);
+      await request(app.getHttpServer())
+        .post('/v1/cart/items')
+        .set('X-Store-Key', storeKey)
+        .set('X-Cart-Token', token)
+        .send({ variantId: b.variantId, quantity: 1 })
+        .expect(200);
+      const before = await db.inventoryLevel.findUniqueOrThrow({
+        where: { storeId_variantId: { storeId, variantId: a.variantId } },
+      });
+      const failed = await checkout(token, `rollback-${round}`).expect(409);
+      expect(
+        failed.body.error.details?.some((d: { variantId?: string }) => d.variantId === b.variantId),
+      ).toBe(true);
+      expect(
+        (await db.inventoryLevel.findUniqueOrThrow({ where: { id: before.id } })).quantityOnHand,
+      ).toBe(before.quantityOnHand);
+      expect(
+        (
+          await db.cart.findFirstOrThrow({
+            where: { storeId, status: 'ACTIVE' },
+          })
+        ).status,
+      ).toBe('ACTIVE');
+      expect(await db.checkoutIdempotency.count({ where: { storeId, keyHash: { not: '' } } })).toBe(
+        0,
+      );
+      await db.inventoryLevel.update({
+        where: { storeId_variantId: { storeId, variantId: b.variantId } },
+        data: { quantityOnHand: 1 },
+      });
+      await checkout(token, `rollback-${round}`).expect(201);
+      await a.cleanup();
+      await b.cleanup();
+    }
+  });
+
+  it('replays identical concurrent requests and rejects different keys on one cart', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const product = await catalog(5);
+      const token = await cart(product.variantId);
+      const same = await Promise.all([
+        checkout(token, `same-${round}`),
+        checkout(token, `same-${round}`),
+      ]);
+      expect(same.map((r) => r.status).sort()).toEqual([200, 201]);
+      expect(same[0]!.body.id).toBe(same[1]!.body.id);
+      expect(same[0]!.body.confirmationToken).toBe(same[1]!.body.confirmationToken);
+      const other = await cart(product.variantId);
+      const different = await Promise.all([
+        checkout(other, `different-${round}-a`),
+        checkout(other, `different-${round}-b`),
+      ]);
+      expect(different.map((r) => r.body.error?.code ?? '').sort()).toEqual([
+        '',
+        'CART_ALREADY_CHECKED_OUT',
+      ]);
+      await product.cleanup();
+    }
+  });
+
+  it('keeps idempotency keys store-local, rejects tampered money fields, and preserves snapshots', async () => {
+    const product = await catalog(5);
+    const token = await cart(product.variantId, 1, true);
+    const key = `store-local-${randomUUID()}`;
+    const first = await checkout(token, key).expect(201);
+    const before = first.body.items[0];
+    await db.variant.update({
+      where: { id: product.variantId },
+      data: {
+        priceAmount: before.unitPrice.amount + 99999,
+        sku: 'changed-sku',
+        title: 'Changed variant',
+      },
+    });
+    await db.product.update({
+      where: {
+        id: (
+          await db.variant.findUniqueOrThrow({
+            where: { id: product.variantId },
+            select: { productId: true },
+          })
+        ).productId,
+      },
+      data: { title: 'Changed product' },
+    });
+    const replay = await checkout(token, key, {}, 'snapshot-replay').expect(200);
+    expect(replay.body).toEqual(first.body);
+    const changed = await checkout(
+      token,
+      key,
+      { contact: body.contact, total: 1 },
+      'tampered',
+    ).expect(409);
+    expect(changed.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    const cartId = (
+      await db.cart.findUniqueOrThrow({
+        where: { storeId_tokenHash: { storeId, tokenHash: hashCartToken(token) } },
+        select: { id: true },
+      })
+    ).id;
+    await db.cart.update({
+      where: { storeId_id: { storeId, id: cartId } },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    expect((await checkout(token, key, {}, 'expired-replay')).status).toBe(200);
+    const guest = await cart(product.variantId);
+    const guestResult = await checkout(guest, `guest-email-${randomUUID()}`, {
+      contact: { ...body.contact, email: 'customer@example.test' },
+    }).expect(201);
+    expect(guestResult.body.customerId).toBeUndefined();
+    await product.cleanup();
+  });
+
+  it('returns the documented status and ownership behavior for COD, untracked stock and guest receipts', async () => {
+    const product = await catalog(0, false);
+    const token = await cart(product.variantId, 10);
+    const before = await db.inventoryLevel.findUniqueOrThrow({
+      where: { storeId_variantId: { storeId, variantId: product.variantId } },
+    });
+    const order = await checkout(token, `untracked-${randomUUID()}`).expect(201);
+    expect(
+      (await db.inventoryLevel.findUniqueOrThrow({ where: { id: before.id } })).quantityOnHand,
+    ).toBe(before.quantityOnHand);
+    const tokenValue = confirmationToken(secret, storeId, order.body.id);
+    await request(app.getHttpServer())
+      .get(`/v1/checkout/orders/${order.body.id}`)
+      .set('X-Store-Key', storeKey)
+      .set('X-Order-Token', tokenValue)
+      .expect(200);
+    for (const supplied of [
+      '',
+      'wrong',
+      confirmationToken(secret, fixtures.ids.stores[1]!, order.body.id),
+    ]) {
+      const response = await request(app.getHttpServer())
+        .get(`/v1/checkout/orders/${order.body.id}`)
+        .set('X-Store-Key', storeKey)
+        .set('X-Order-Token', supplied);
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe('ORDER_NOT_FOUND');
+    }
+    await product.cleanup();
+  });
+
+  it('allocates consecutive order numbers and rejects tampered fields and disabled COD', async () => {
+    const product = await catalog(10);
+    const carts = await Promise.all(Array.from({ length: 5 }, () => cart(product.variantId)));
+    const results = await Promise.all(carts.map((token) => checkout(token)));
+    expect(results.every((result) => result.status === 201)).toBe(true);
+    expect(results.map((result) => result.body.orderNumber).sort((a, b) => a - b)).toEqual([
+      1001, 1002, 1003, 1004, 1005,
+    ]);
+    const tampered = await checkout(await cart(product.variantId), randomUUID(), {
+      unitPrice: 1,
+      total: 1,
+      customerId: randomUUID(),
+      storeId,
+      paymentStatus: 'PAID',
+    });
+    expect(tampered.status).toBe(400);
+    await db.storeSettings.update({ where: { storeId }, data: { cashOnDeliveryEnabled: false } });
+    const disabled = await checkout(await cart(product.variantId)).expect(409);
+    expect(disabled.body.error.code).toBe('PAYMENT_METHOD_UNAVAILABLE');
+    expect((await db.cart.findFirstOrThrow({ where: { storeId, status: 'ACTIVE' } })).status).toBe(
+      'ACTIVE',
+    );
+    await db.storeSettings.update({ where: { storeId }, data: { cashOnDeliveryEnabled: true } });
+    await product.cleanup();
+  });
+
+  it('cancels concurrently once and restores tracked stock once', async () => {
+    const product = await catalog(3);
+    const placed = await checkout(await cart(product.variantId, 1, true)).expect(201);
+    const cancel = () =>
+      request(app.getHttpServer())
+        .patch(`/v1/staff/orders/${placed.body.id}/fulfilment`)
+        .set('Authorization', `Bearer ${fixtures.tokens.staffOwnerA}`)
+        .send({ status: 'CANCELLED' });
+    const responses = await Promise.all([cancel(), cancel()]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    expect(
+      (
+        await db.inventoryLevel.findUniqueOrThrow({
+          where: { storeId_variantId: { storeId, variantId: product.variantId } },
+        })
+      ).quantityOnHand,
+    ).toBe(3);
+    expect(
+      await db.orderEvent.count({
+        where: { orderId: placed.body.id, type: 'STATUS_CHANGED', toFulfilmentStatus: 'CANCELLED' },
+      }),
+    ).toBe(1);
+    await product.cleanup();
+  });
+
+  it('keeps the same idempotency key independent between stores and rejects reuse on another cart', async () => {
+    const a = await catalog(4);
+    const b = await fixtures.createCatalogFixture('B', 'GET /v1/staff/catalog/products/:productId');
+    await db.inventoryLevel.update({
+      where: { storeId_variantId: { storeId: fixtures.ids.stores[1]!, variantId: b.variantId } },
+      data: { quantityOnHand: 4 },
+    });
+    const key = randomUUID();
+    const [first, second] = await Promise.all([
+      checkoutInStore('A', await cart(a.variantId), key),
+      checkoutInStore('B', await cartInStore('B', b.variantId), key),
+    ]);
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    const reused = await checkout(await cart(a.variantId), key).expect(409);
+    expect(reused.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    await a.cleanup();
+    await b.cleanup();
+  });
+
+  it('hides another same-store customer order and preserves copied snapshots in reads', async () => {
+    const product = await catalog(4);
+    const placed = await checkout(await cart(product.variantId, 1, true)).expect(201);
+    const other = await fixtures.freshCustomerPrincipal('A');
+    const hidden = await request(app.getHttpServer())
+      .get(`/v1/customer/orders/${placed.body.id}`)
+      .set('X-Store-Key', storeKey)
+      .set('Authorization', `Bearer ${other.token}`)
+      .expect(404);
+    expect(hidden.body.error.code).toBe('ORDER_NOT_FOUND');
+    const guestToken = confirmationToken(secret, storeId, placed.body.id);
+    const guest = await request(app.getHttpServer())
+      .get(`/v1/checkout/orders/${placed.body.id}`)
+      .set('X-Store-Key', storeKey)
+      .set('X-Order-Token', guestToken)
+      .expect(200);
+    const staff = await request(app.getHttpServer())
+      .get(`/v1/staff/orders/${placed.body.id}`)
+      .set('Authorization', `Bearer ${fixtures.tokens.staffOwnerA}`)
+      .expect(200);
+    expect(guest.body.items[0].productTitle).toBe(staff.body.items[0].productTitle);
+    await db.product.update({
+      where: {
+        id: (
+          await db.variant.findUniqueOrThrow({
+            where: { id: product.variantId },
+            select: { productId: true },
+          })
+        ).productId,
+      },
+      data: { title: 'Post-purchase title' },
+    });
+    const reread = await request(app.getHttpServer())
+      .get(`/v1/checkout/orders/${placed.body.id}`)
+      .set('X-Store-Key', storeKey)
+      .set('X-Order-Token', guestToken)
+      .expect(200);
+    expect(reread.body.items[0].productTitle).not.toBe('Post-purchase title');
+    await product.cleanup();
+  });
+
+  it('rejects cart edits after conversion and cancellation from SHIPPED', async () => {
+    const product = await catalog(3);
+    const token = await cart(product.variantId);
+    const placed = await checkout(token).expect(201);
+    const cartRow = await db.cart.findUniqueOrThrow({
+      where: { storeId_tokenHash: { storeId, tokenHash: hashCartToken(token) } },
+    });
+    const item = await db.cartItem.findFirstOrThrow({ where: { cartId: cartRow.id } });
+    await request(app.getHttpServer())
+      .patch(`/v1/cart/items/${item.id}`)
+      .set('X-Store-Key', storeKey)
+      .set('X-Cart-Token', token)
+      .send({ quantity: 2 })
+      .expect(404);
+    const staff = `Bearer ${fixtures.tokens.staffOwnerA}`;
+    await request(app.getHttpServer())
+      .patch(`/v1/staff/orders/${placed.body.id}/fulfilment`)
+      .set('Authorization', staff)
+      .send({ status: 'PROCESSING' })
+      .expect(200);
+    await request(app.getHttpServer())
+      .patch(`/v1/staff/orders/${placed.body.id}/fulfilment`)
+      .set('Authorization', staff)
+      .send({ status: 'SHIPPED' })
+      .expect(200);
+    const cancelled = await request(app.getHttpServer())
+      .patch(`/v1/staff/orders/${placed.body.id}/fulfilment`)
+      .set('Authorization', staff)
+      .send({ status: 'CANCELLED' })
+      .expect(409);
+    expect(cancelled.body.error.code).toBe('INVALID_ORDER_TRANSITION');
+    await product.cleanup();
+  });
+});

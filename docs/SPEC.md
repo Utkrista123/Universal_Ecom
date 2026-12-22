@@ -196,6 +196,12 @@ Phase 8a establishes the schema and seed settings. Cart operations come in 8b, c
 - Known limitation: cancellation re-checks the variant's CURRENT `trackStock` flag, because purchase-time stock tracking is not snapshotted. A flag change between purchase and cancellation can change whether it is restocked. Null variant links are skipped.
 - Verification: lint, typecheck, build, OpenAPI export and pure specs can run without Postgres. Live checks remain for the new order isolation suite, the expanded auth/throttle/route inventories, microsecond and equal-timestamp pagination, concurrent cancellation, missing-inventory rollback, history ordering, CORS and log redaction. No new model fixtures, migrations or seed data are needed for 8d.
 
+### Phase 8e demo and safety verification
+
+- The development seed creates five orders per demo store only when that store has zero orders. It covers PENDING, PROCESSING, SHIPPED, DELIVERED and CANCELLED, uses converted carts, copied item snapshots, valid event paths, per-store order numbers starting at 1001, and decrements tracked inventory for non-cancelled orders. `pnpm db:seed -- --reset-orders` deletes only demo-store checkout rows in foreign-key order, resets counters and restores catalog stock before reseeding. It is refused in production.
+- The Phase 8e e2e inventory covers the Tier 1 checkout races, rollback, idempotency, store-local keys, server pricing, snapshots, COD settings, stock tracking, ownership, guest receipts and cancellation. Tier 2 restock-failure, pagination-mutation and log-hygiene cells remain deferred and are listed in the report; cart-edit versus checkout is included in the focused file. Run it with `pnpm --filter @repo/api test:e2e -- test/phase8e-order-safety.e2e-spec.ts` after services and `pnpm db:migrate:test` are available.
+- Phase 8 is complete for the local demo. Known gaps remain: guest-cart merge, cart-expiry cleanup jobs, unpaid-order expiry, a mark-COD-paid policy, the cancellation `trackStock` snapshot limitation, and cursor invalidation when `ORDER_CONFIRMATION_SECRET` rotates.
+
 ## 6. Data model (entities and relationships)
 
 Global tables (no `store_id`): Store, User (staff and admins), Membership (user + store + role), AppMeta (a tiny key-value table for system flags).
