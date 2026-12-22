@@ -1,4 +1,4 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createStaffClient, type StaffMeResponse } from '@repo/sdk';
 
@@ -20,17 +20,24 @@ export function cookieOptions() {
   };
 }
 
-export async function getSession(): Promise<{ accessToken: string; me: StaffMeResponse } | null> {
+type SessionResult =
+  | { kind: 'ok'; accessToken: string; me: StaffMeResponse }
+  | { kind: 'auth' }
+  | { kind: 'transient' };
+
+export async function getSession(): Promise<SessionResult> {
   const jar = await cookies();
   const accessToken = jar.get(ACCESS_COOKIE)?.value;
-  if (!accessToken) return null;
+  if (!accessToken) return { kind: 'auth' };
   const client = createStaffClient(apiUrl(), accessToken);
-  const { data } = await client.GET('/v1/staff/auth/me');
-  return data ? { accessToken, me: data } : null;
+  const result = await client.GET('/v1/staff/auth/me');
+  if (result.data) return { kind: 'ok', accessToken, me: result.data };
+  if ((await headers()).get('x-admin-refresh-failed') === 'transient') return { kind: 'transient' };
+  return result.response?.status === 401 ? { kind: 'auth' } : { kind: 'transient' };
 }
 
 export async function requireSession() {
   const session = await getSession();
-  if (!session) redirect('/login');
+  if (session.kind === 'auth') redirect('/login');
   return session;
 }

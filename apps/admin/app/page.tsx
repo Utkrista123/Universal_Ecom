@@ -2,7 +2,18 @@ import { logout, switchStore } from './actions';
 import { requireSession } from '../lib/session';
 
 export default async function AdminHome() {
-  const { me } = await requireSession();
+  const session = await requireSession();
+  if (session.kind === 'transient') {
+    return (
+      <main className="mx-auto max-w-4xl p-8">
+        <section className="rounded-xl bg-white p-6 shadow">
+          <h1 className="text-xl font-semibold">Admin temporarily unavailable</h1>
+          <p className="mt-2 text-slate-600">Your session is still active. Please try again.</p>
+        </section>
+      </main>
+    );
+  }
+  const { me } = session;
   const needsSelection = !me.activeStore || me.memberships.length > 1;
   return (
     <main className="mx-auto max-w-4xl p-8">

@@ -3,7 +3,8 @@ import { createStaffClient } from '@repo/sdk';
 import { ACCESS_COOKIE, REFRESH_COOKIE } from './lib/session';
 
 type Cached = { accessToken: string; refreshToken: string; expiresAt: number };
-const refreshes = new Map<string, Promise<Cached | null>>();
+type RefreshResult = { result: Cached | null; status: number | null };
+const refreshes = new Map<string, Promise<RefreshResult>>();
 
 function decodeExpiry(token: string): number | null {
   try {
@@ -28,39 +29,45 @@ export default async function proxy(request: NextRequest) {
   if (!pending) {
     pending = createStaffClient(process.env.API_URL ?? 'http://localhost:4000')
       .POST('/v1/staff/auth/refresh', { body: { refreshToken: refresh } })
-      .then(({ data }) =>
-        data
+      .then(({ data, response }) => ({
+        result: data
           ? {
               accessToken: data.accessToken,
               refreshToken: data.refreshToken,
               expiresAt: Date.now() + 10_000,
             }
           : null,
-      )
-      .catch(() => null);
+        status: response?.status ?? null,
+      }))
+      .catch(() => ({ result: null, status: null }));
     refreshes.set(refresh, pending);
     void pending.finally(() => setTimeout(() => refreshes.delete(refresh), 10_000));
   }
   const result = await pending;
-  if (!result) {
+  if (!result.result && result.status === 401) {
     const response = NextResponse.redirect(new URL('/login', request.url));
     response.cookies.delete(ACCESS_COOKIE);
     response.cookies.delete(REFRESH_COOKIE);
     return response;
   }
+  if (!result.result) {
+    const headers = new Headers(request.headers);
+    headers.set('x-admin-refresh-failed', 'transient');
+    return NextResponse.next({ request: { headers } });
+  }
   const headers = new Headers(request.headers);
   headers.set(
     'cookie',
-    `${ACCESS_COOKIE}=${result.accessToken}; ${REFRESH_COOKIE}=${result.refreshToken}`,
+    `${ACCESS_COOKIE}=${result.result.accessToken}; ${REFRESH_COOKIE}=${result.result.refreshToken}`,
   );
   const response = NextResponse.next({ request: { headers } });
-  response.cookies.set(ACCESS_COOKIE, result.accessToken, {
+  response.cookies.set(ACCESS_COOKIE, result.result.accessToken, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
   });
-  response.cookies.set(REFRESH_COOKIE, result.refreshToken, {
+  response.cookies.set(REFRESH_COOKIE, result.result.refreshToken, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
