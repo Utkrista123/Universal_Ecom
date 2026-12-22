@@ -1,0 +1,22 @@
+@import '@repo/ui/styles.css';
+@source '../../../packages/ui/src';
+
+.theme-store-a {
+  --font-heading-family: 'Bricolage Grotesque', Arial, sans-serif;
+  --font-body-family: 'Instrument Sans', Arial, sans-serif;
+  --color-page-value: #ffffff;
+  --color-surface-value: #eef1f7;
+  --color-ink-value: #1b2240;
+  --color-muted-value: #59627a;
+  --color-line-value: #d9deea;
+}
+
+.theme-store-b {
+  --font-heading-family: Archivo, Arial, sans-serif;
+  --font-body-family: 'IBM Plex Sans', Arial, sans-serif;
+  --color-page-value: #f3f5f4;
+  --color-surface-value: #e8edeb;
+  --color-ink-value: #101820;
+  --color-muted-value: #53605f;
+  --color-line-value: #d2dbd8;
+}

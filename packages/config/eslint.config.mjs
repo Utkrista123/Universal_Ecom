@@ -8,6 +8,8 @@ export default tseslint.config(
       '**/dist/**',
       '**/build/**',
       '**/.next/**',
+      '**/.next-store-a/**',
+      '**/.next-store-b/**',
       '**/coverage/**',
       '**/.turbo/**',
       'apps/api/src/generated/**',

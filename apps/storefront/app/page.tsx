@@ -1,23 +1,12 @@
-import { createClient } from '@repo/sdk';
+import { Container } from '@repo/ui';
 
-export const dynamic = 'force-dynamic';
-
-function environment(name: 'API_URL' | 'STORE_KEY' | 'STORE_SLUG'): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`Missing required storefront environment variable: ${name}`);
-  return value;
-}
-
-export default async function HomePage() {
-  const client = createClient(environment('API_URL'), environment('STORE_KEY'));
-  const { data, error } = await client.GET('/v1/store');
-  if (error || !data) throw new Error('Store profile could not be loaded.');
-
+export default function HomePage() {
   return (
     <main>
-      <p>{environment('STORE_SLUG')}</p>
-      <h1>{data.name}</h1>
-      <p>Currency: {data.currency}</p>
+      <Container className="py-16">
+        <p className="text-muted">Welcome</p>
+        <h1 className="mt-3 font-heading text-4xl font-bold">Discover something you’ll love.</h1>
+      </Container>
     </main>
   );
 }
