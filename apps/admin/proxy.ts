@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createStaffClient } from '@repo/sdk';
-import { ACCESS_COOKIE, REFRESH_COOKIE } from './lib/session';
+import { ACCESS_COOKIE, PROFILE_COOKIE, REFRESH_COOKIE } from './lib/session';
 
 type Cached = { accessToken: string; refreshToken: string; expiresAt: number };
 type RefreshResult = { result: Cached | null; status: number | null };
@@ -48,6 +48,7 @@ export default async function proxy(request: NextRequest) {
     const response = NextResponse.redirect(new URL('/login', request.url));
     response.cookies.delete(ACCESS_COOKIE);
     response.cookies.delete(REFRESH_COOKIE);
+    response.cookies.delete(PROFILE_COOKIE);
     return response;
   }
   if (!result.result) {

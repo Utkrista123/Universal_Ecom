@@ -6,10 +6,16 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { error } = await searchParams;
+  const message =
+    error === 'rate-limited'
+      ? 'Too many requests. Wait a minute and try again.'
+      : error
+        ? 'Invalid email or password.'
+        : null;
   return (
     <main className="mx-auto mt-24 max-w-sm rounded-xl bg-white p-8 shadow">
       <h1 className="mb-6 text-2xl font-bold">Merchant admin</h1>
-      {error && <p className="mb-4 text-red-700">Invalid email or password.</p>}
+      {message && <p className="mb-4 text-red-700">{message}</p>}
       <form action={login} className="grid gap-4">
         <label>
           Email
