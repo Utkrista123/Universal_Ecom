@@ -6,6 +6,8 @@ node_modules/
 dist/
 build/
 .next/
+apps/storefront/.next-store-a/
+apps/storefront/.next-store-b/
 coverage/
 .DS_Store
 Thumbs.db
