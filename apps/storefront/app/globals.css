@@ -2,6 +2,7 @@
 @source '../../../packages/ui/src';
 
 .theme-store-a {
+  --product-image-ratio: 4 / 5;
   --font-heading-family: 'Bricolage Grotesque', Arial, sans-serif;
   --font-body-family: 'Instrument Sans', Arial, sans-serif;
   --color-page-value: #ffffff;
@@ -12,6 +13,7 @@
 }
 
 .theme-store-b {
+  --product-image-ratio: 1 / 1;
   --font-heading-family: Archivo, Arial, sans-serif;
   --font-body-family: 'IBM Plex Sans', Arial, sans-serif;
   --color-page-value: #f3f5f4;
