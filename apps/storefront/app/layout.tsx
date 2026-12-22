@@ -14,10 +14,25 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: data ? `${data.name} | Storefront` : 'Storefront' };
 }
 
-type Theme = { className: string; fallbackPrimary: string };
+type Theme = {
+  className: string;
+  fallbackPrimary: string;
+  description: string;
+  shoppingWithUs: string[];
+};
 const themes: Record<string, Theme> = {
-  'store-a': { className: 'theme-store-a', fallbackPrimary: '#3157A4' },
-  'store-b': { className: 'theme-store-b', fallbackPrimary: '#37685B' },
+  'store-a': {
+    className: 'theme-store-a',
+    fallbackPrimary: '#3157A4',
+    description: 'Everyday pieces, thoughtfully chosen for your next chapter.',
+    shoppingWithUs: ['Cash on Delivery', 'Flat Rs 150 shipping', 'Free shipping over Rs 5,000'],
+  },
+  'store-b': {
+    className: 'theme-store-b',
+    fallbackPrimary: '#37685B',
+    description: 'Useful goods with a clean look for everyday living.',
+    shoppingWithUs: ['Cash on Delivery', 'Flat Rs 150 shipping'],
+  },
 };
 
 function env(name: 'API_URL' | 'STORE_KEY' | 'STORE_SLUG'): string {
@@ -90,10 +105,81 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         </header>
         {children}
         <footer className="mt-16 border-t border-line bg-surface">
-          <Container className="py-8 text-sm text-muted">
-            <p className="font-heading text-lg font-bold text-ink">{store.name}</p>
-            {store.settings.contactEmail && <p className="mt-2">{store.settings.contactEmail}</p>}
-            {store.settings.contactPhone && <p>{store.settings.contactPhone}</p>}
+          <Container className="grid grid-cols-1 gap-8 py-10 text-sm text-muted md:grid-cols-4">
+            <div>
+              <Link
+                href="/"
+                className="inline-block rounded font-heading text-lg font-bold text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+              >
+                {store.settings.logoUrl ? (
+                  <Image src={store.settings.logoUrl} alt={store.name} width={120} height={40} />
+                ) : (
+                  store.name
+                )}
+              </Link>
+              <p className="mt-3 max-w-xs">{theme.description}</p>
+            </div>
+            <div>
+              <h2 className="font-heading font-bold text-ink">Shop</h2>
+              <ul className="mt-3 space-y-2">
+                <li>
+                  <Link
+                    href="/products"
+                    className="rounded hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    All products
+                  </Link>
+                </li>
+                {categories.map((category) => (
+                  <li key={category.slug}>
+                    <Link
+                      href={`/products?category=${category.slug}`}
+                      className="rounded hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      {category.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h2 className="font-heading font-bold text-ink">Contact</h2>
+              <address className="mt-3 space-y-2 not-italic">
+                {store.settings.contactEmail && (
+                  <p>
+                    <span className="font-semibold text-ink">Email:</span>{' '}
+                    <a
+                      href={`mailto:${store.settings.contactEmail}`}
+                      className="rounded hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      {store.settings.contactEmail}
+                    </a>
+                  </p>
+                )}
+                {store.settings.contactPhone && (
+                  <p>
+                    <span className="font-semibold text-ink">Phone:</span>{' '}
+                    <a
+                      href={`tel:${store.settings.contactPhone}`}
+                      className="rounded hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      {store.settings.contactPhone}
+                    </a>
+                  </p>
+                )}
+              </address>
+            </div>
+            <div>
+              <h2 className="font-heading font-bold text-ink">Shopping with us</h2>
+              <ul className="mt-3 space-y-2">
+                {theme.shoppingWithUs.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+            <p className="border-t border-line pt-5 text-xs md:col-span-4">
+              © {new Date().getFullYear()} {store.name}
+            </p>
           </Container>
         </footer>
       </body>
