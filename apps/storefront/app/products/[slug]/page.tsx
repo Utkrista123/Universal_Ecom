@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
-import { Container, Price } from '@repo/ui';
+import { Container } from '@repo/ui';
 import { AddToCartForm } from '../../../components/cart-forms';
+import { ProductGallery } from '../../../components/storefront-interactions';
 import { storefrontClient, storefrontLocale } from '../../../lib/storefront-api';
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -26,44 +27,18 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <span>{product.title}</span>
         </nav>
         <div className="mt-8 grid gap-10 md:grid-cols-2">
-          <div className="grid grid-cols-2 gap-3">
-            {product.images.map((image) => (
-              <div
-                key={image.url}
-                className="relative aspect-[var(--product-image-ratio)] overflow-hidden rounded-lg bg-surface"
-              >
-                <img
-                  src={image.url}
-                  alt={image.altText ?? product.title}
-                  className="h-full w-full object-cover"
-                />
-              </div>
-            ))}
-          </div>
+          <ProductGallery images={product.images} title={product.title} />
           <div>
             <h1 className="font-heading text-4xl font-bold">{product.title}</h1>
             <p className="mt-5 whitespace-pre-line text-muted">{product.description}</p>
-            <div className="mt-8 space-y-3">
-              {product.variants.map((variant) => (
-                <div
-                  key={variant.id}
-                  className={`rounded-lg border p-4 ${selected?.id === variant.id ? 'border-primary' : 'border-line'}`}
-                >
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="font-semibold">{variant.title}</span>
-                    <Price
-                      amount={variant.price.amount}
-                      currency={variant.price.currency}
-                      locale={locale}
-                    />
-                  </div>
-                  <p className="mt-1 text-sm text-muted">
-                    {variant.inStock ? 'In stock' : 'Sold out'}
-                  </p>
-                </div>
-              ))}
-            </div>
-            {selected && <AddToCartForm variantId={selected.id} disabled={!selected.inStock} />}
+            {selected && (
+              <AddToCartForm
+                variantId={selected.id}
+                disabled={!selected.inStock}
+                variants={product.variants}
+                locale={locale}
+              />
+            )}
           </div>
         </div>
       </Container>

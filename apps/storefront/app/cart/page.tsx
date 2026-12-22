@@ -26,7 +26,7 @@ export default async function CartPage() {
           <EmptyCart />
         ) : (
           <>
-            <div className="mt-8 space-y-5">
+            <div className="mt-8 space-y-5 rounded-lg border border-line p-4 md:p-6">
               {cart.items.map((item) => (
                 <article
                   key={item.id}
@@ -57,7 +57,7 @@ export default async function CartPage() {
                 </article>
               ))}
             </div>
-            <aside className="mt-10 max-w-md rounded-lg bg-surface p-5">
+            <aside className="mt-10 max-w-md rounded-lg border border-line bg-surface p-6 shadow-sm">
               <dl className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <dt>Subtotal</dt>

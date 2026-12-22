@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Container } from '@repo/ui';
 import { createClient } from '@repo/sdk';
 import './globals.css';
+import { CategoryNav } from '../components/storefront-interactions';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,7 +76,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           } as React.CSSProperties
         }
       >
-        <header className="border-b border-line bg-page">
+        <header className="sticky top-0 z-20 border-b border-line bg-page/95 backdrop-blur">
           <Container className="flex min-h-16 items-center justify-between gap-4">
             <Link href="/" className="font-heading text-xl font-bold">
               {store.settings.logoUrl ? (
@@ -85,19 +86,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               )}
             </Link>
             <nav aria-label="Categories" className="hidden gap-5 text-sm md:flex">
-              {categories.map((category) => (
-                <Link
-                  key={category.slug}
-                  href={`/products?category=${category.slug}`}
-                  className="rounded py-2 hover:text-primary"
-                >
-                  {category.name}
-                </Link>
-              ))}
+              <CategoryNav categories={categories} />
             </nav>
             <Link
               href="/cart"
-              className="rounded-lg border border-line px-3 py-2 text-sm font-semibold hover:border-primary"
+              className="rounded-lg border border-line px-4 py-2 text-sm font-semibold transition hover:border-primary hover:bg-surface active:scale-95"
             >
               Cart
             </Link>
