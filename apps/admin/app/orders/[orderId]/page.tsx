@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireProfile } from '../../../lib/profile';
 import { staffClient, errorCode, formatDate } from '../../../lib/orders';
 import { OrderActions } from '../order-actions';
+import { StatusBadge } from '../../components/status-badge';
 
 export default async function OrderDetail({ params }: { params: Promise<{ orderId: string }> }) {
   await requireProfile();
@@ -38,10 +39,10 @@ export default async function OrderDetail({ params }: { params: Promise<{ orderI
         <section className="rounded bg-white p-5 shadow lg:col-span-2">
           <h2 className="mb-3 text-lg font-semibold">Status</h2>
           <p>
-            Fulfilment: <b>{order.fulfilmentStatus}</b>
+            Fulfilment: <StatusBadge status={order.fulfilmentStatus} />
           </p>
           <p>
-            Payment: <b>{order.paymentStatus}</b>
+            Payment: <StatusBadge status={order.paymentStatus} />
           </p>
           <div className="mt-4">
             <OrderActions orderId={order.id} status={order.fulfilmentStatus} />

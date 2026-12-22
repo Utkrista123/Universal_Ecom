@@ -38,6 +38,27 @@ Show the flow in this order:
 
 The demo does not include online payment, tax engine, jobs, emails or COD payment capture.
 
+## Merchant admin demo
+
+Start the admin in another terminal after the API is running:
+
+```bash
+pnpm dev:admin # http://localhost:3002
+```
+
+Use the merchant accounts documented above: `owner-a@example.test`, `staff-a@example.test` or
+`owner-b@example.test`, all with the same local demo password. Staff login and refresh are limited
+to 5 requests per minute, so avoid repeatedly logging in and out during the demo.
+
+The shortest end-to-end story is:
+
+1. The shopper places a Cash on Delivery order on Store A at `http://localhost:3000`.
+2. The Store A merchant opens `http://localhost:3002`, signs in, selects Store A and opens Orders.
+3. The merchant opens the new order and moves it from `PENDING` to `PROCESSING`, then to `SHIPPED`.
+4. The order timeline shows both fulfilment events. Payment remains `UNPAID`.
+5. Sign in as the Store B owner and confirm that Store A's order is not visible; staff access is
+   limited to the authenticated active store.
+
 ## Storefront demo
 
 Start the API and local services first, then seed the demo data:

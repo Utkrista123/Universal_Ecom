@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireProfile } from '../../lib/profile';
 import { staffClient, errorCode, formatDate } from '../../lib/orders';
+import { StatusBadge } from '../components/status-badge';
 
 export default async function OrdersPage({
   searchParams,
@@ -71,8 +72,8 @@ export default async function OrdersPage({
         </select>
         <button className="rounded bg-slate-900 px-4 py-2 text-white">Apply filters</button>
       </form>
-      <div className="overflow-hidden rounded bg-white shadow">
-        <table className="w-full text-left text-sm">
+      <div className="overflow-x-auto rounded bg-white shadow">
+        <table className="min-w-[700px] w-full text-left text-sm">
           <thead>
             <tr className="border-b">
               <th className="p-3">Order</th>
@@ -99,13 +100,20 @@ export default async function OrdersPage({
                   <br />
                   <span className="text-slate-500">{order.contactEmail}</span>
                 </td>
-                <td className="p-3">{order.fulfilmentStatus}</td>
-                <td className="p-3">{order.paymentStatus}</td>
+                <td className="p-3">
+                  <StatusBadge status={order.fulfilmentStatus} />
+                </td>
+                <td className="p-3">
+                  <StatusBadge status={order.paymentStatus} />
+                </td>
                 <td className="p-3">{formatDate(order.placedAt)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        {!result.data?.items.length && !message && (
+          <p className="p-8 text-center text-slate-600">No orders match these filters.</p>
+        )}
       </div>
       <nav className="mt-6 flex gap-3">
         {params.cursor && (
