@@ -1,4 +1,4 @@
-# Pre-frontend demo runbook
+# Demo runbook
 
 This is the API-only demo for Phase 8. Start local services, migrate the local database, then seed the two demo stores:
 
@@ -36,4 +36,39 @@ Show the flow in this order:
 7. Log in as a merchant, call `GET /v1/staff/orders`, open the detail route and move the order through `PROCESSING`, `SHIPPED` and `DELIVERED` with `PATCH /v1/staff/orders/:orderId/fulfilment`.
 8. Use the seeded `CANCELLED` order to show the cancellation event and restored tracked stock. Payment remains `UNPAID`; fulfilment never changes payment.
 
-The demo does not include a frontend, online payment, tax engine, jobs, emails or COD payment capture.
+The demo does not include online payment, tax engine, jobs, emails or COD payment capture.
+
+## Storefront demo
+
+Start the API and local services first, then seed the demo data:
+
+```bash
+pnpm dev:services
+pnpm db:migrate
+pnpm db:seed
+```
+
+Run each storefront from the repository root in its own terminal. The scripts pass `--port` directly to Next and use separate build directories, so both can run at once:
+
+```bash
+pnpm dev:store-a # http://localhost:3000
+pnpm dev:store-b # http://localhost:3001
+```
+
+To restore the demo orders and tracked inventory, use the development-only reset:
+
+```bash
+pnpm db:seed -- --reset-orders
+```
+
+### Browser walkthrough
+
+1. Open Store A at `http://localhost:3000` and browse the home page and categories.
+2. Open `/products`, try search, category, stock and rupee price filters, then move to the next page if available.
+3. Open a product, select an available variant, choose a quantity and add it to the cart. Use the success message to open the cart.
+4. Change a quantity or remove a line, then choose Checkout.
+5. Enter contact and delivery details, confirm Cash on Delivery and place the order.
+6. Review the confirmation page with the order number, copied lines, totals, address and live statuses.
+7. Open Store B at `http://localhost:3001` and repeat the browse flow. Its theme, copy, image shape and layout direction are intentionally different, while its cart cookie is separate from Store A.
+
+If the API is stopped, both storefronts show a readable “couldn’t load this store” error page rather than exposing an exception. Restart the API and use the page’s retry action.
