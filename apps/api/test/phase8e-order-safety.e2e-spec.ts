@@ -371,11 +371,51 @@ describe('Phase 8e checkout and order safety', () => {
     const replay = await expectStatus(checkout(token, key, {}, true), 200, 'snapshot replay');
     expect(replay.body).toEqual(first.body);
     const changed = await expectStatus(
-      checkout(token, key, { contact: body.contact, total: 1 }, true),
+      checkout(token, key, { shippingAddress: { ...body.shippingAddress, city: 'Pokhara' } }, true),
       409,
       'changed idempotency request',
     );
     expect(changed.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+
+    const inventoryBeforeValidation = await db.inventoryLevel.findUniqueOrThrow({
+      where: { storeId_variantId: { storeId, variantId: product.variantId } },
+    });
+    const orderCountBeforeValidation = await db.order.count({ where: { storeId } });
+    const idempotencyCountBeforeValidation = await db.checkoutIdempotency.count({
+      where: { storeId },
+    });
+    const tamperedFields: Array<{ label: string; patch: Record<string, unknown> }> = [
+      { label: 'tampered total', patch: { total: 1 } },
+      { label: 'tampered unitPrice', patch: { unitPrice: 1 } },
+      { label: 'tampered customerId', patch: { customerId: randomUUID() } },
+      { label: 'tampered storeId', patch: { storeId: randomUUID() } },
+      { label: 'tampered paymentStatus', patch: { paymentStatus: 'PAID' } },
+    ];
+    for (const { label, patch } of tamperedFields) {
+      const tampered = await expectStatus(
+        checkout(token, `validation-${randomUUID()}`, patch, true),
+        400,
+        label,
+      );
+      expect(tampered.body.error.code).toBe('VALIDATION_ERROR');
+      expect(await db.order.count({ where: { storeId } })).toBe(orderCountBeforeValidation);
+      expect(await db.checkoutIdempotency.count({ where: { storeId } })).toBe(
+        idempotencyCountBeforeValidation,
+      );
+      expect(
+        (
+          await db.inventoryLevel.findUniqueOrThrow({
+            where: { storeId_variantId: { storeId, variantId: product.variantId } },
+          })
+        ).quantityOnHand,
+      ).toBe(inventoryBeforeValidation.quantityOnHand);
+    }
+    const tamperedReuse = await expectStatus(
+      checkout(token, key, { total: 1 }, true),
+      400,
+      'tampered reused idempotency request',
+    );
+    expect(tamperedReuse.body.error.code).toBe('VALIDATION_ERROR');
     const cartId = (
       await db.cart.findUniqueOrThrow({
         where: { storeId_tokenHash: { storeId, tokenHash: hashCartToken(token) } },
