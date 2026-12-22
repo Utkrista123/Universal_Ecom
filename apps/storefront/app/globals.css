@@ -5,20 +5,31 @@
   --product-image-ratio: 4 / 5;
   --font-heading-family: 'Bricolage Grotesque', Arial, sans-serif;
   --font-body-family: 'Instrument Sans', Arial, sans-serif;
-  --color-page-value: #ffffff;
-  --color-surface-value: #eef1f7;
-  --color-ink-value: #1b2240;
-  --color-muted-value: #59627a;
-  --color-line-value: #d9deea;
+  --color-page-value: #fff9fb;
+  --color-surface-value: #f7e8ef;
+  --color-ink-value: #2e1426;
+  --color-muted-value: #704b60;
+  --color-line-value: #e4bfd0;
+  --color-primary-value: #8c2f5e;
+  --color-primary-foreground-value: #ffffff;
+  --color-focus-value: #8c2f5e;
+  --color-danger-value: #a32145;
+  --color-success-value: #176b4d;
 }
 
 .theme-store-b {
   --product-image-ratio: 1 / 1;
   --font-heading-family: Archivo, Arial, sans-serif;
   --font-body-family: 'IBM Plex Sans', Arial, sans-serif;
-  --color-page-value: #f3f5f4;
-  --color-surface-value: #e8edeb;
-  --color-ink-value: #101820;
-  --color-muted-value: #53605f;
-  --color-line-value: #d2dbd8;
+  --color-page-value: #0f1720;
+  --color-surface-value: #1a2633;
+  --color-ink-value: #e8eef4;
+  --color-muted-value: #a9bac8;
+  --color-line-value: #405263;
+  --color-primary-value: #2dd4bf;
+  --color-primary-foreground-value: #06241f;
+  --color-focus-value: #5eead4;
+  --color-danger-value: #ff8fa3;
+  --color-success-value: #6ee7b7;
+  color-scheme: dark;
 }

@@ -17,20 +17,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Theme = {
   className: string;
-  fallbackPrimary: string;
   description: string;
   shoppingWithUs: string[];
 };
 const themes: Record<string, Theme> = {
   'store-a': {
     className: 'theme-store-a',
-    fallbackPrimary: '#3157A4',
     description: 'Everyday pieces, thoughtfully chosen for your next chapter.',
     shoppingWithUs: ['Cash on Delivery', 'Flat Rs 150 shipping', 'Free shipping over Rs 5,000'],
   },
   'store-b': {
     className: 'theme-store-b',
-    fallbackPrimary: '#37685B',
     description: 'Useful goods with a clean look for everyday living.',
     shoppingWithUs: ['Cash on Delivery', 'Flat Rs 150 shipping'],
   },
@@ -40,15 +37,6 @@ function env(name: 'API_URL' | 'STORE_KEY' | 'STORE_SLUG'): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing required storefront environment variable: ${name}`);
   return value;
-}
-
-function readableForeground(hex: string): string {
-  const value = hex.replace('#', '');
-  if (!/^[0-9a-f]{6}$/i.test(value)) return '#ffffff';
-  const r = Number.parseInt(value.slice(0, 2), 16);
-  const g = Number.parseInt(value.slice(2, 4), 16);
-  const b = Number.parseInt(value.slice(4, 6), 16);
-  return r * 299 + g * 587 + b * 114 > 150000 ? '#101820' : '#ffffff';
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
@@ -64,18 +52,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   if (store.slug !== configuredSlug)
     throw new Error(`STORE_SLUG=${configuredSlug} does not match API store slug=${store.slug}.`);
   if (categoryError || !categories) throw new Error('The store categories could not be loaded.');
-  const primaryColor = store.settings.primaryColor ?? theme.fallbackPrimary;
   return (
     <html lang={store.defaultLocale}>
-      <body
-        className={theme.className}
-        style={
-          {
-            '--color-primary-value': primaryColor,
-            '--color-primary-foreground-value': readableForeground(primaryColor),
-          } as React.CSSProperties
-        }
-      >
+      <body className={theme.className}>
         <header className="sticky top-0 z-20 border-b border-line bg-page/95 backdrop-blur">
           <Container className="flex min-h-16 items-center justify-between gap-4">
             <Link href="/" className="font-heading text-xl font-bold">

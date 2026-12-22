@@ -63,7 +63,7 @@ export function AddToCartForm({
       <input type="hidden" name="quantity" value={quantity} />
       <QuantityStepper value={quantity} onChange={setQuantity} disabled={disabled || pending} />
       {state.message && (
-        <p className={state.ok ? 'mt-3 text-sm text-green-700' : 'mt-3 text-sm text-red-700'}>
+        <p className={state.ok ? 'mt-3 text-sm text-success' : 'mt-3 text-sm text-danger'}>
           {state.message}
           {state.viewCart && (
             <>
@@ -105,7 +105,7 @@ export function CartQuantityForm({ itemId, quantity }: { itemId: string; quantit
       >
         {pending ? 'Saving…' : 'Update'}
       </button>
-      {state.message && <span className="text-sm text-red-700">{state.message}</span>}
+      {state.message && <span className="text-sm text-danger">{state.message}</span>}
     </form>
   );
 }
@@ -117,7 +117,7 @@ export function RemoveCartForm({ itemId }: { itemId: string }) {
       <button disabled={pending} className="text-sm font-semibold underline disabled:opacity-50">
         {pending ? 'Removing…' : 'Remove'}
       </button>
-      {state.message && <span className="ml-2 text-sm text-red-700">{state.message}</span>}
+      {state.message && <span className="ml-2 text-sm text-danger">{state.message}</span>}
     </form>
   );
 }

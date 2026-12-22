@@ -36,7 +36,7 @@ export default async function CartPage() {
                     <h2 className="font-semibold">{item.productTitle}</h2>
                     <p className="text-sm text-muted">{item.variantTitle}</p>
                     {item.issue && (
-                      <p className="mt-2 text-sm font-semibold text-red-700">
+                      <p className="mt-2 text-sm font-semibold text-danger">
                         {item.issue === 'OUT_OF_STOCK'
                           ? 'Sold out'
                           : item.issue === 'INSUFFICIENT_STOCK'
@@ -109,7 +109,7 @@ export default async function CartPage() {
                 </button>
               </form>
               {!cart.canCheckout && (
-                <p className="mt-2 text-sm text-red-700">
+                <p className="mt-2 text-sm text-danger">
                   Resolve the unavailable items before checkout.
                 </p>
               )}

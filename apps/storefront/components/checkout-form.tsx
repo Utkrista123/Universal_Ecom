@@ -77,7 +77,7 @@ export function CheckoutForm({
           />
         </label>
         {state.message && (
-          <div className="rounded-lg bg-surface p-4 text-sm text-red-700">
+          <div className="rounded-lg bg-surface p-4 text-sm text-danger">
             {state.message}
             {state.stockDetails?.map((name) => (
               <p key={name} className="mt-1">
