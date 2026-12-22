@@ -27,7 +27,7 @@ export default async function HomePage() {
     );
   return (
     <main>
-      <section className="bg-surface">
+      <section className="bg-surface text-ink">
         <Container className="py-16 md:py-24">
           <p className="text-sm font-semibold uppercase tracking-wide text-muted">{copy.eyebrow}</p>
           <h1 className="mt-3 max-w-2xl font-heading text-4xl font-bold md:text-6xl">

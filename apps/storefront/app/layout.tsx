@@ -55,7 +55,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang={store.defaultLocale}>
       <body className={theme.className}>
-        <header className="sticky top-0 z-20 border-b border-line bg-page/95 backdrop-blur">
+        <header className="sticky top-0 z-20 border-b border-line bg-page/95 text-ink backdrop-blur">
           <Container className="flex min-h-16 items-center justify-between gap-4">
             <Link href="/" className="font-heading text-xl font-bold">
               {store.settings.logoUrl ? (
