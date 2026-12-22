@@ -1,6 +1,7 @@
 import { Container, Price } from '@repo/ui';
 import { CartQuantityForm, RemoveCartForm } from '../../components/cart-forms';
 import { storefrontClient, storefrontLocale } from '../../lib/storefront-api';
+import { startCheckout } from '../cart-actions';
 
 function cartCookieName() {
   const slug = process.env.STORE_SLUG;
@@ -99,12 +100,14 @@ export default async function CartPage() {
                   left to free shipping.
                 </p>
               )}
-              <button
-                disabled={!cart.canCheckout}
-                className="mt-5 w-full rounded-lg bg-primary px-5 py-3 font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Checkout
-              </button>
+              <form action={startCheckout}>
+                <button
+                  disabled={!cart.canCheckout}
+                  className="mt-5 w-full rounded-lg bg-primary px-5 py-3 font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Checkout
+                </button>
+              </form>
               {!cart.canCheckout && (
                 <p className="mt-2 text-sm text-red-700">
                   Resolve the unavailable items before checkout.

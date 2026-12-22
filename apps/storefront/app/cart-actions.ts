@@ -2,6 +2,8 @@
 
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { randomUUID } from 'node:crypto';
 import { storefrontClient } from '../lib/storefront-api';
 
 function slug() {
@@ -12,6 +14,9 @@ function slug() {
 }
 function cookieName() {
   return `cart_${slug()}`;
+}
+function idempotencyCookieName() {
+  return `checkout_idempotency_${slug()}`;
 }
 function cookieOptions() {
   return {
@@ -47,6 +52,21 @@ async function setToken(value: string) {
 }
 
 export type CartActionState = { ok: boolean; message?: string; viewCart?: boolean };
+export async function startCheckout() {
+  const cartToken = await token();
+  if (!cartToken) redirect('/cart');
+  const result = await storefrontClient().GET('/v1/cart', {
+    params: { header: { 'X-Cart-Token': cartToken } },
+  });
+  if (result.error || !result.data || !result.data.canCheckout || result.data.items.length === 0)
+    redirect('/cart');
+  (await cookies()).set(
+    idempotencyCookieName(),
+    JSON.stringify({ cartId: result.data.id, key: randomUUID() }),
+    cookieOptions(),
+  );
+  redirect('/checkout');
+}
 export async function addToCart(
   _previous: CartActionState,
   formData: FormData,
