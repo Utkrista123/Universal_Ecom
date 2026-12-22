@@ -23,6 +23,10 @@ export function configureApp(app: NestExpressApplication): void {
       response.vary('X-Store-Key, X-Cart-Token, Authorization, Idempotency-Key');
       response.setHeader('Cache-Control', 'no-store');
     }
+    if (/^\/v1\/(?:customer|staff|checkout)\/orders(?:\/|$)/i.test(request.path)) {
+      response.vary('X-Store-Key, X-Order-Token, Authorization');
+      response.setHeader('Cache-Control', 'no-store');
+    }
     if (/^\/v1\/cart(?:\/|$)/i.test(request.path)) {
       response.vary('X-Store-Key, X-Cart-Token, Authorization');
       response.setHeader('Cache-Control', 'no-store');
@@ -61,6 +65,7 @@ export function configureApp(app: NestExpressApplication): void {
       'Idempotency-Key',
       'X-Store-Key',
       'X-Cart-Token',
+      'X-Order-Token',
     ],
     exposedHeaders: ['X-Request-Id', 'Idempotent-Replayed'],
   });

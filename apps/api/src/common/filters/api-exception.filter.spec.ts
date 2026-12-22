@@ -62,6 +62,26 @@ function createHost(response: Response, requestId = 'request-id-123') {
 }
 
 describe('ApiExceptionFilter', () => {
+  it.each([
+    ['ORDER_NOT_FOUND', 404],
+    ['INVALID_CURSOR', 400],
+    ['INVALID_ORDER_TRANSITION', 409],
+    ['ORDER_STATE_CHANGED', 409],
+    ['RESTOCK_FAILED', 503],
+  ] as const)('preserves the order error %s without leaking supplied details', (code, status) => {
+    const { filter, logger } = createFilter();
+    logger.mockClear();
+    const captured = createResponse();
+    filter.catch(
+      new HttpException('private database and contact details', status, { errorCode: code }),
+      createHost(captured.response),
+    );
+    expect(captured.statusCode).toBe(status);
+    expect(captured.body).toMatchObject({ error: { code, requestId: 'request-id-123' } });
+    expect(JSON.stringify(captured.body)).not.toContain('private');
+    expect(logger).not.toHaveBeenCalled();
+  });
+
   it('preserves NO_ACTIVE_STORE on a 403 response', () => {
     const { filter } = createFilter();
     const captured = createResponse();

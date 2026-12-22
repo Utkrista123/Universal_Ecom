@@ -21,6 +21,12 @@ export type Group =
   | 'platform';
 
 export const ROUTE_GROUPS: Record<string, Group> = {
+  'GET /v1/customer/orders': 'storefront-customer',
+  'GET /v1/customer/orders/:orderId': 'storefront-customer',
+  'GET /v1/checkout/orders/:orderId': 'storefront-public',
+  'GET /v1/staff/orders': 'staff-store-required',
+  'GET /v1/staff/orders/:orderId': 'staff-store-required',
+  'PATCH /v1/staff/orders/:orderId/fulfilment': 'staff-store-required',
   'GET /v1/health/live': 'global-health',
   'GET /v1/health/ready': 'global-health',
   'POST /v1/staff/auth/login': 'global-staff-login',

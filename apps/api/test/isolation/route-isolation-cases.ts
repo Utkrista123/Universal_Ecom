@@ -457,7 +457,20 @@ export const cartRouteIsolationCases = {
   'DELETE /v1/cart/items/:itemId': { method: 'DELETE', auth: 'optional', baselineStatus: 200 },
 } as const satisfies Record<string, Pick<RouteIsolationCase, 'method' | 'auth' | 'baselineStatus'>>;
 
+export const orderRouteIsolationCases = {
+  'GET /v1/customer/orders': { method: 'GET', auth: 'customer', baselineStatus: 200 },
+  'GET /v1/customer/orders/:orderId': { method: 'GET', auth: 'customer', baselineStatus: 200 },
+  'GET /v1/checkout/orders/:orderId': { method: 'GET', auth: 'none', baselineStatus: 200 },
+} as const satisfies Record<string, Pick<RouteIsolationCase, 'method' | 'auth' | 'baselineStatus'>>;
+
+export const staffOrdersRouteIsolationCases = [
+  'GET /v1/staff/orders',
+  'GET /v1/staff/orders/:orderId',
+  'PATCH /v1/staff/orders/:orderId/fulfilment',
+] as const;
+
 export const allRouteIsolationCases = {
+  ...orderRouteIsolationCases,
   'POST /v1/checkout/orders': { method: 'POST', auth: 'optional', baselineStatus: 201 },
   ...cartRouteIsolationCases,
   ...routeIsolationCases,

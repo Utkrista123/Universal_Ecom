@@ -11,6 +11,7 @@ import {
   allRouteIsolationCases,
   platformRouteIsolationCases,
   staffCatalogRouteIsolationCases,
+  staffOrdersRouteIsolationCases,
 } from './route-isolation-cases.js';
 import { ROUTE_GROUPS } from './auth-expectations.js';
 import { discoverRoutes } from './discover-routes.js';
@@ -154,6 +155,23 @@ describe('storefront route isolation registry', () => {
         .map((route) => route.path)
         .sort();
       expect(catalogRoutes).toEqual([...staffCatalogRouteIsolationCases].sort());
+    } finally {
+      await closeApp(app);
+    }
+  });
+
+  it('registers all staff order routes with orders.fulfil permission', async () => {
+    const app = await openApp();
+    try {
+      const routes = discoverRoutes(app).filter((r) => r.path.includes('/v1/staff/orders'));
+      expect(routes.map((r) => r.path).sort()).toEqual([...staffOrdersRouteIsolationCases].sort());
+      for (const route of routes) {
+        expect(route.scope).toBe(RouteScope.STAFF);
+        expect(
+          Reflect.getMetadata(REQUIRED_PERMISSION_METADATA, route.handler) ??
+            Reflect.getMetadata(REQUIRED_PERMISSION_METADATA, route.controller),
+        ).toBe('orders.fulfil');
+      }
     } finally {
       await closeApp(app);
     }

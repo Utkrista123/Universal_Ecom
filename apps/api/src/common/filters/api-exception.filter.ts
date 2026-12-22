@@ -15,6 +15,11 @@ import { scrubErrorForLog } from '../logging/error-log-scrubber.js';
 
 import { PurchasingError, lineIssue, type LineIssue } from '../purchasing-error.js';
 type ErrorCode =
+  | 'ORDER_NOT_FOUND'
+  | 'INVALID_CURSOR'
+  | 'INVALID_ORDER_TRANSITION'
+  | 'ORDER_STATE_CHANGED'
+  | 'RESTOCK_FAILED'
   | 'IDEMPOTENCY_KEY_REQUIRED'
   | 'IDEMPOTENCY_KEY_REUSED'
   | 'CART_ALREADY_CHECKED_OUT'
@@ -58,6 +63,11 @@ const errorCodeByStatus: Partial<Record<number, ErrorCode>> = {
 };
 
 const errorMessageByCode: Record<ErrorCode, string> = {
+  ORDER_NOT_FOUND: 'Order not found.',
+  INVALID_CURSOR: 'The pagination cursor is not valid.',
+  INVALID_ORDER_TRANSITION: 'The requested fulfilment transition is not allowed.',
+  ORDER_STATE_CHANGED: 'The order changed. Reload it before trying again.',
+  RESTOCK_FAILED: 'Stock could not be restored. The order was not cancelled.',
   CART_NOT_FOUND: 'Cart not found.',
   CART_TOTAL_EXCEEDED: 'Cart total exceeds the maximum allowed amount.',
   CART_LINE_LIMIT: 'A cart can contain up to 20 lines.',
@@ -160,7 +170,11 @@ export class ApiExceptionFilter implements ExceptionFilter {
       response.setHeader('Retry-After', this.config.settings.RATE_LIMIT_TTL_SECONDS);
     }
 
-    if (!(exception instanceof HttpException) || status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+    // RESTOCK_FAILED is already logged with only order and variant identifiers.
+    if (
+      code !== 'RESTOCK_FAILED' &&
+      (!(exception instanceof HttpException) || status >= HttpStatus.INTERNAL_SERVER_ERROR)
+    ) {
       this.logger.error({ err: scrubErrorForLog(exception), requestId }, 'Unhandled request error');
     }
 

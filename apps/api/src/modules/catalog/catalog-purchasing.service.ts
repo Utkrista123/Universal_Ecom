@@ -22,9 +22,47 @@ export interface PurchasingVariant {
   purchasable: boolean;
 }
 
+export interface StockRestockLine {
+  variantId: string | null;
+  quantity: number;
+}
+export class RestockFailure extends Error {
+  constructor(readonly variantId: string) {
+    super('Order restock failed');
+  }
+}
+
 @Injectable()
 export class CatalogPurchasingService {
   constructor(private readonly tenantDb: TenantDbService) {}
+  async incrementStock(
+    lines: readonly StockRestockLine[],
+    tx: TenantDbTransactionClient,
+  ): Promise<void> {
+    const quantities = new Map<string, number>();
+    for (const { variantId, quantity } of lines) {
+      if (variantId === null) continue;
+      if (!Number.isSafeInteger(quantity) || quantity < 1) throw new RestockFailure(variantId);
+      quantities.set(variantId, (quantities.get(variantId) ?? 0) + quantity);
+    }
+    const variants = await tx.variant.findMany({
+      where: { id: { in: [...quantities.keys()] } },
+      select: { id: true, trackStock: true },
+    });
+    const tracked = new Map(variants.map((v) => [v.id, v.trackStock]));
+    for (const [variantId, quantity] of [...quantities].sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    )) {
+      if (!tracked.has(variantId)) throw new RestockFailure(variantId);
+      if (!tracked.get(variantId)) continue;
+      const changed = await tx.inventoryLevel.updateMany({
+        where: { variantId },
+        data: { quantityOnHand: { increment: quantity } },
+      });
+      if (changed.count !== 1) throw new RestockFailure(variantId);
+    }
+  }
+
   async decrementStock(
     lines: readonly StockDeductionLine[],
     tx: TenantDbTransactionClient,

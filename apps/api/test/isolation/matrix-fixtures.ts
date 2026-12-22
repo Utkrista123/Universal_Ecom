@@ -25,6 +25,7 @@ export interface MatrixFixtures {
     platformNull: string;
     platformStoreA: string;
   };
+  freshStaffToken(role: 'OWNER' | 'ADMIN' | 'STAFF'): Promise<string>;
   freshCustomerToken(store: 'A' | 'B'): Promise<string>;
   freshCustomerPrincipal(store: 'A' | 'B'): Promise<{ customerId: string; token: string }>;
   createCatalogFixture(
@@ -187,6 +188,7 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
     isPlatform: boolean,
     activeStoreId: string | null,
     membershipStore?: MatrixStore,
+    role: 'OWNER' | 'ADMIN' | 'STAFF' = 'OWNER',
   ) => {
     const user = await prisma.user.create({
       data: {
@@ -200,7 +202,7 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
     users.push(user.id);
     if (membershipStore)
       await prisma.membership.create({
-        data: { userId: user.id, storeId: membershipStore.id, role: 'OWNER' },
+        data: { userId: user.id, storeId: membershipStore.id, role },
       });
     const pair = await staffSessions.create(user.id, activeStoreId);
     return { userId: user.id, accessToken: pair.accessToken };
@@ -314,6 +316,8 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
       platformNull: platformNull.userId,
       platformStoreA: platformStoreA.userId,
     },
+    freshStaffToken: async (role) =>
+      (await createStaff(false, storeA.id, storeA, role)).accessToken,
     freshCustomerToken,
     freshCustomerPrincipal,
     createCatalogFixture,
