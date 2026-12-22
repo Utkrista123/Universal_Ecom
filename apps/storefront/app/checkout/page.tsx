@@ -39,7 +39,7 @@ export default async function CheckoutPage() {
       <Container className="py-10">
         <h1 className="font-heading text-4xl font-bold">Checkout</h1>
         <p className="mt-3 text-muted">Complete your details. Payment is Cash on Delivery.</p>
-        <div className="mt-8">
+        <div className="mt-8 rounded-lg border border-line p-4 md:p-6">
           <CheckoutForm summary={result.data.totals} locale={storefrontLocale()} />
         </div>
       </Container>

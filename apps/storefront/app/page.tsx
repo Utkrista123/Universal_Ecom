@@ -27,13 +27,19 @@ export default async function HomePage() {
     );
   return (
     <main>
-      <section className="bg-surface">
+      <section className="bg-surface text-ink">
         <Container className="py-16 md:py-24">
-          <p className="text-sm text-muted">{copy.eyebrow}</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-muted">{copy.eyebrow}</p>
           <h1 className="mt-3 max-w-2xl font-heading text-4xl font-bold md:text-6xl">
             {copy.heading}
           </h1>
           <p className="mt-5 max-w-xl text-lg text-muted">{copy.text}</p>
+          <a
+            href="/products"
+            className="mt-8 inline-flex rounded-lg bg-primary px-5 py-3 font-semibold text-primary-foreground transition hover:-translate-y-px hover:opacity-90 active:translate-y-0"
+          >
+            Shop now
+          </a>
         </Container>
       </section>
       <section className="home-category-section">

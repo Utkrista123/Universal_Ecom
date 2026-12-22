@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Container } from '@repo/ui';
 import { createClient } from '@repo/sdk';
 import './globals.css';
+import { CategoryNav } from '../components/storefront-interactions';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,20 +17,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Theme = {
   className: string;
-  fallbackPrimary: string;
   description: string;
   shoppingWithUs: string[];
 };
 const themes: Record<string, Theme> = {
   'store-a': {
     className: 'theme-store-a',
-    fallbackPrimary: '#3157A4',
     description: 'Everyday pieces, thoughtfully chosen for your next chapter.',
     shoppingWithUs: ['Cash on Delivery', 'Flat Rs 150 shipping', 'Free shipping over Rs 5,000'],
   },
   'store-b': {
     className: 'theme-store-b',
-    fallbackPrimary: '#37685B',
     description: 'Useful goods with a clean look for everyday living.',
     shoppingWithUs: ['Cash on Delivery', 'Flat Rs 150 shipping'],
   },
@@ -39,15 +37,6 @@ function env(name: 'API_URL' | 'STORE_KEY' | 'STORE_SLUG'): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing required storefront environment variable: ${name}`);
   return value;
-}
-
-function readableForeground(hex: string): string {
-  const value = hex.replace('#', '');
-  if (!/^[0-9a-f]{6}$/i.test(value)) return '#ffffff';
-  const r = Number.parseInt(value.slice(0, 2), 16);
-  const g = Number.parseInt(value.slice(2, 4), 16);
-  const b = Number.parseInt(value.slice(4, 6), 16);
-  return r * 299 + g * 587 + b * 114 > 150000 ? '#101820' : '#ffffff';
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
@@ -63,19 +52,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   if (store.slug !== configuredSlug)
     throw new Error(`STORE_SLUG=${configuredSlug} does not match API store slug=${store.slug}.`);
   if (categoryError || !categories) throw new Error('The store categories could not be loaded.');
-  const primaryColor = store.settings.primaryColor ?? theme.fallbackPrimary;
   return (
     <html lang={store.defaultLocale}>
-      <body
-        className={theme.className}
-        style={
-          {
-            '--color-primary-value': primaryColor,
-            '--color-primary-foreground-value': readableForeground(primaryColor),
-          } as React.CSSProperties
-        }
-      >
-        <header className="border-b border-line bg-page">
+      <body className={theme.className}>
+        <header className="sticky top-0 z-20 border-b border-line bg-page/95 text-ink backdrop-blur">
           <Container className="flex min-h-16 items-center justify-between gap-4">
             <Link href="/" className="font-heading text-xl font-bold">
               {store.settings.logoUrl ? (
@@ -85,19 +65,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               )}
             </Link>
             <nav aria-label="Categories" className="hidden gap-5 text-sm md:flex">
-              {categories.map((category) => (
-                <Link
-                  key={category.slug}
-                  href={`/products?category=${category.slug}`}
-                  className="rounded py-2 hover:text-primary"
-                >
-                  {category.name}
-                </Link>
-              ))}
+              <CategoryNav categories={categories} />
             </nav>
             <Link
               href="/cart"
-              className="rounded-lg border border-line px-3 py-2 text-sm font-semibold hover:border-primary"
+              className="rounded-lg border border-line px-4 py-2 text-sm font-semibold transition hover:border-primary hover:bg-surface active:scale-95"
             >
               Cart
             </Link>

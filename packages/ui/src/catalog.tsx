@@ -14,17 +14,27 @@ export function ProductCard({ product, locale }: { product: Product; locale: str
   const { min, max, compareAt } = product.priceRange;
   const sale = compareAt !== null && compareAt.amount > max.amount;
   return (
-    <article className="group min-w-0">
+    <article className="group min-w-0 transition-transform hover:-translate-y-1">
       <a
         href={`/products/${product.slug}`}
         className="block rounded-lg focus-visible:outline-offset-4"
       >
-        <div className="relative aspect-[var(--product-image-ratio)] overflow-hidden rounded-lg bg-surface">
+        <div className="relative aspect-[var(--product-image-ratio)] overflow-hidden rounded-lg bg-surface shadow-sm transition-shadow group-hover:shadow-md">
+          {sale && (
+            <span className="absolute left-3 top-3 z-10 rounded-full bg-primary px-3 py-1 text-xs font-bold text-primary-foreground">
+              Sale
+            </span>
+          )}
+          {!product.inStock && (
+            <span className="absolute right-3 top-3 z-10 rounded-full bg-ink px-3 py-1 text-xs font-bold text-page">
+              Sold out
+            </span>
+          )}
           {product.primaryImage ? (
             <img
               src={product.primaryImage.url}
               alt={product.primaryImage.altText ?? product.title}
-              className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
+              className="h-full w-full object-cover transition-transform group-hover:scale-[1.04]"
             />
           ) : (
             <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted">

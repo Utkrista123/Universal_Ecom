@@ -1,34 +1,69 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import {
   addToCart,
   removeCartItem,
   updateCartQuantity,
   type CartActionState,
 } from '../app/cart-actions';
+import { Price } from '@repo/ui';
+import { QuantityStepper } from './storefront-interactions';
 
 const initial: CartActionState = { ok: false };
-export function AddToCartForm({ variantId, disabled }: { variantId: string; disabled: boolean }) {
+export function AddToCartForm({
+  variantId,
+  disabled,
+  variants,
+  locale,
+}: {
+  variantId: string;
+  disabled: boolean;
+  variants?: {
+    id: string;
+    title: string;
+    price: { amount: number; currency: string };
+    inStock: boolean;
+  }[];
+  locale?: string;
+}) {
   const [state, action, pending] = useActionState(addToCart, initial);
+  const [chosen, setChosen] = useState(variantId);
+  const [quantity, setQuantity] = useState(1);
+  const selected = variants?.find((variant) => variant.id === chosen);
   return (
     <form action={action} className="mt-5">
-      <input type="hidden" name="variantId" value={variantId} />
+      <input type="hidden" name="variantId" value={chosen} />
       <label className="block text-sm font-semibold" htmlFor="quantity">
         Quantity
       </label>
-      <input
-        id="quantity"
-        name="quantity"
-        type="number"
-        min="1"
-        max="10"
-        defaultValue="1"
-        disabled={disabled || pending}
-        className="mt-2 w-24 rounded border border-line bg-page px-3 py-3"
-      />
+      {variants && (
+        <div className="mt-4 grid gap-2">
+          {variants.map((variant) => (
+            <button
+              type="button"
+              key={variant.id}
+              aria-pressed={chosen === variant.id}
+              disabled={!variant.inStock || pending}
+              onClick={() => setChosen(variant.id)}
+              className={`flex items-center justify-between rounded-lg border p-3 text-left ${chosen === variant.id ? 'border-primary bg-surface' : 'border-line'} disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              <span>
+                {variant.title}
+                {chosen === variant.id && (
+                  <span className="ml-2 text-sm font-semibold">(Selected)</span>
+                )}
+                {!variant.inStock && <span className="ml-2 text-sm text-muted">(Sold out)</span>}
+              </span>
+              {locale && <Price {...variant.price} locale={locale} />}
+            </button>
+          ))}
+        </div>
+      )}
+      <input type="hidden" name="quantity" value={quantity} />
+      <QuantityStepper value={quantity} onChange={setQuantity} disabled={disabled || pending} />
       {state.message && (
-        <p className={state.ok ? 'mt-3 text-sm text-green-700' : 'mt-3 text-sm text-red-700'}>
+        <p className={state.ok ? 'mt-3 text-sm text-success' : 'mt-3 text-sm text-danger'}>
           {state.message}
           {state.viewCart && (
             <>
@@ -41,7 +76,7 @@ export function AddToCartForm({ variantId, disabled }: { variantId: string; disa
         </p>
       )}
       <button
-        disabled={disabled || pending}
+        disabled={disabled || pending || !selected?.inStock}
         className="mt-4 block rounded-lg bg-primary px-5 py-3 font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? 'Adding…' : disabled ? 'Sold out' : 'Add to cart'}
@@ -70,7 +105,7 @@ export function CartQuantityForm({ itemId, quantity }: { itemId: string; quantit
       >
         {pending ? 'Saving…' : 'Update'}
       </button>
-      {state.message && <span className="text-sm text-red-700">{state.message}</span>}
+      {state.message && <span className="text-sm text-danger">{state.message}</span>}
     </form>
   );
 }
@@ -82,7 +117,7 @@ export function RemoveCartForm({ itemId }: { itemId: string }) {
       <button disabled={pending} className="text-sm font-semibold underline disabled:opacity-50">
         {pending ? 'Removing…' : 'Remove'}
       </button>
-      {state.message && <span className="ml-2 text-sm text-red-700">{state.message}</span>}
+      {state.message && <span className="ml-2 text-sm text-danger">{state.message}</span>}
     </form>
   );
 }

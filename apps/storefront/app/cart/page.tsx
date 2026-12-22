@@ -26,7 +26,7 @@ export default async function CartPage() {
           <EmptyCart />
         ) : (
           <>
-            <div className="mt-8 space-y-5">
+            <div className="mt-8 space-y-5 rounded-lg border border-line p-4 md:p-6">
               {cart.items.map((item) => (
                 <article
                   key={item.id}
@@ -36,7 +36,7 @@ export default async function CartPage() {
                     <h2 className="font-semibold">{item.productTitle}</h2>
                     <p className="text-sm text-muted">{item.variantTitle}</p>
                     {item.issue && (
-                      <p className="mt-2 text-sm font-semibold text-red-700">
+                      <p className="mt-2 text-sm font-semibold text-danger">
                         {item.issue === 'OUT_OF_STOCK'
                           ? 'Sold out'
                           : item.issue === 'INSUFFICIENT_STOCK'
@@ -57,7 +57,7 @@ export default async function CartPage() {
                 </article>
               ))}
             </div>
-            <aside className="mt-10 max-w-md rounded-lg bg-surface p-5">
+            <aside className="mt-10 max-w-md rounded-lg border border-line bg-surface p-6 shadow-sm">
               <dl className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <dt>Subtotal</dt>
@@ -109,7 +109,7 @@ export default async function CartPage() {
                 </button>
               </form>
               {!cart.canCheckout && (
-                <p className="mt-2 text-sm text-red-700">
+                <p className="mt-2 text-sm text-danger">
                   Resolve the unavailable items before checkout.
                 </p>
               )}
