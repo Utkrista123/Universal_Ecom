@@ -1151,22 +1151,31 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     freshMarker,
     create: async (client, storeId, marker) => {
       await prepareCatalogOptionValue(client, storeId, marker);
-      await prepareCatalogVariant(client, storeId, marker + '-variant');
       const parent = catalogParents.get(catalogParentKey(storeId, marker));
-      const variantParent = catalogParents.get(catalogParentKey(storeId, marker + '-variant'));
-      if (!parent?.optionId || !parent.valueId || !variantParent?.variantId)
+      if (!parent?.productId || !parent.optionId || !parent.valueId)
         throw new Error('Catalog option link fixture chain was not created.');
+      const variant = await client.variant.create({
+        data: {
+          storeId,
+          productId: parent.productId,
+          title: 'Default',
+          sku: `fixture-${keyHash(`${marker}-variant`).slice(0, 20)}`,
+          priceAmount: 100,
+        },
+        select: { id: true },
+      });
+      catalogParents.set(catalogParentKey(storeId, marker), { ...parent, variantId: variant.id });
       await client.variantOptionValue.create({
         data: {
           storeId,
-          productId: variantParent.productId,
-          variantId: variantParent.variantId,
+          productId: parent.productId,
+          variantId: variant.id,
           optionId: parent.optionId,
           optionValueId: parent.valueId,
         },
       });
       return {
-        id: `${storeId}:${variantParent.variantId}:${parent.optionId}`,
+        id: `${storeId}:${variant.id}:${parent.optionId}`,
         expectedMarker: marker,
       };
     },
