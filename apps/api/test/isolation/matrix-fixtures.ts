@@ -232,10 +232,15 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
       }
       if (variantId) {
         await prisma.inventoryLevel.deleteMany({ where: { storeId: store.id, variantId } });
+        await prisma.variantOptionValue.deleteMany({ where: { storeId: store.id, variantId } });
         await prisma.variant.deleteMany({ where: { storeId: store.id, id: variantId } });
       }
-      if (productId)
+      if (productId) {
+        await prisma.variantOptionValue.deleteMany({ where: { storeId: store.id, productId } });
+        await prisma.productOptionValue.deleteMany({ where: { storeId: store.id, productId } });
+        await prisma.productOption.deleteMany({ where: { storeId: store.id, productId } });
         await prisma.product.deleteMany({ where: { storeId: store.id, id: productId } });
+      }
       if (categoryId)
         await prisma.category.deleteMany({ where: { storeId: store.id, id: categoryId } });
     };

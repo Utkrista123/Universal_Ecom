@@ -327,8 +327,14 @@ async function cleanupCatalogParents(client: TenantDbClient, storeId: string): P
   const variantIds = variants.map(({ id }) => id);
   if (variantIds.length > 0) {
     await client.inventoryLevel.deleteMany({ where: { storeId, variantId: { in: variantIds } } });
+    await client.variantOptionValue.deleteMany({
+      where: { storeId, variantId: { in: variantIds } },
+    });
     await client.variant.deleteMany({ where: { storeId, id: { in: variantIds } } });
   }
+  await client.variantOptionValue.deleteMany({ where: { storeId, productId: { in: productIds } } });
+  await client.productOptionValue.deleteMany({ where: { storeId, productId: { in: productIds } } });
+  await client.productOption.deleteMany({ where: { storeId, productId: { in: productIds } } });
   await client.product.deleteMany({ where: { storeId, id: { in: productIds } } });
 }
 

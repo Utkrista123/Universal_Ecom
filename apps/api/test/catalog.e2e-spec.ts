@@ -112,6 +112,15 @@ describe('catalog safety net (test database)', () => {
     await prisma.inventoryLevel.deleteMany({
       where: { storeId: { in: stores.map(({ id }) => id) } },
     });
+    await prisma.variantOptionValue.deleteMany({
+      where: { storeId: { in: stores.map(({ id }) => id) } },
+    });
+    await prisma.productOptionValue.deleteMany({
+      where: { storeId: { in: stores.map(({ id }) => id) } },
+    });
+    await prisma.productOption.deleteMany({
+      where: { storeId: { in: stores.map(({ id }) => id) } },
+    });
     await prisma.variant.deleteMany({ where: { storeId: { in: stores.map(({ id }) => id) } } });
     await prisma.product.deleteMany({ where: { storeId: { in: stores.map(({ id }) => id) } } });
     await prisma.category.deleteMany({
