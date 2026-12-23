@@ -73,8 +73,8 @@ describe('catalog safety net (test database)', () => {
     path: string,
     session = owner,
   ) {
-    return request(app.getHttpServer())
-      [method](path)
+    const client = request(app.getHttpServer());
+    return client[method](path)
       .set('Authorization', `Bearer ${session.token}`)
       .set('X-Store-Key', session.store.key);
   }

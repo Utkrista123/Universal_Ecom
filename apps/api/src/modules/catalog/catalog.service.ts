@@ -8,6 +8,7 @@ import type { TenantDbClient } from '../../infra/database/tenant-db.service.js';
 import { TenantDbService } from '../../infra/database/tenant-db.service.js';
 import { TenantContextService } from '../../common/tenancy/tenant-context.js';
 import { availableSlug } from './catalog-slug.js';
+import { isRetryableCategoryMoveError, shouldRetryCategoryMove } from './catalog-move-retry.js';
 import type {
   CategoryCreateInput,
   CategoryUpdateInput,
@@ -36,10 +37,6 @@ function conflict(message: string): ConflictException {
 
 function notFound(message: string): NotFoundException {
   return new NotFoundException(message, { errorCode: 'NOT_FOUND' });
-}
-
-function isSerializationConflict(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2034';
 }
 
 function cursorEncode(createdAt: Date, id: string): string {
@@ -181,8 +178,9 @@ export class CatalogService {
           { isolationLevel: 'Serializable' },
         );
       } catch (error) {
-        if (!isSerializationConflict(error)) throw error;
-        if (attempt === 2) throw conflict('Category move could not be completed.');
+        if (!isRetryableCategoryMoveError(error)) throw error;
+        if (!shouldRetryCategoryMove(error, attempt))
+          throw conflict('Category move could not be completed.');
       }
     }
     throw conflict('Category move could not be completed.');
