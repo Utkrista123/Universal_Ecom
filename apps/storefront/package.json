@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@repo/sdk": "workspace:*",
