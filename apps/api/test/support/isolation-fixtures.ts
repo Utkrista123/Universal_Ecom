@@ -1213,15 +1213,17 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
             : null;
         }
         case 'count':
-          return client.variantOptionValue.count({});
+          return client.variantOptionValue.count({
+            where: request.id ? identityWhere : undefined,
+          });
         case 'aggregate':
           return client.variantOptionValue.aggregate({
-            where: undefined,
+            where: request.id ? identityWhere : undefined,
             _count: { _all: true },
           });
         case 'groupBy':
           return client.variantOptionValue.groupBy({
-            where: undefined,
+            where: request.id ? identityWhere : undefined,
             by: ['storeId'],
             _count: { _all: true },
           });
@@ -1240,7 +1242,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         }
         case 'updateMany':
           return client.variantOptionValue.updateMany({
-            where: {},
+            where: request.id ? identityWhere : {},
             data: {},
           });
         case 'delete': {
@@ -1256,7 +1258,9 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
           });
         }
         case 'deleteMany':
-          return client.variantOptionValue.deleteMany({ where: {} });
+          return client.variantOptionValue.deleteMany({
+            where: request.id ? identityWhere : {},
+          });
         case 'upsert': {
           const existing = (await rows())[0];
           if (!existing) throw new Error('Expected a same-store composite fixture row.');
