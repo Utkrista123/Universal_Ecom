@@ -1186,11 +1186,15 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     },
     run: async (client, operation, request) => {
       const [, variantId, optionId] = (request.id ?? '').split(':');
-      if (!variantId || !optionId) throw new Error('Composite fixture identity is invalid.');
-      const identityWhere = { variantId, optionId };
+      const identityWhere = variantId && optionId ? { variantId, optionId } : undefined;
+      const requireIdentity = () => {
+        if (!identityWhere || !variantId || !optionId)
+          throw new Error('Composite fixture identity is invalid.');
+        return { identityWhere, variantId, optionId };
+      };
       const rows = async () => {
         const values = await client.variantOptionValue.findMany({
-          where: request.id ? identityWhere : undefined,
+          where: identityWhere ?? { storeId: request.storeId },
           select: { storeId: true, variantId: true, optionId: true },
         });
         return values.map((value) => ({
@@ -1206,8 +1210,9 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
           return result ?? null;
         }
         case 'findUnique': {
+          const { identityWhere: target } = requireIdentity();
           const result = await client.variantOptionValue.findFirst({
-            where: identityWhere,
+            where: target,
             select: { storeId: true, variantId: true, optionId: true },
           });
           return result
@@ -1219,42 +1224,52 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         }
         case 'count':
           return client.variantOptionValue.count({
-            where: request.id ? identityWhere : undefined,
+            where: identityWhere ?? { storeId: request.storeId },
           });
         case 'aggregate':
           return client.variantOptionValue.aggregate({
-            where: request.id ? identityWhere : undefined,
+            where: identityWhere ?? { storeId: request.storeId },
             _count: { _all: true },
           });
         case 'groupBy':
           return client.variantOptionValue.groupBy({
-            where: request.id ? identityWhere : undefined,
+            where: identityWhere ?? { storeId: request.storeId },
             by: ['storeId'],
             _count: { _all: true },
           });
         case 'update': {
+          const { variantId: targetVariantId, optionId: targetOptionId } = requireIdentity();
           return client.variantOptionValue.update({
             where: {
-              storeId_variantId_optionId: { storeId: request.storeId, variantId, optionId },
+              storeId_variantId_optionId: {
+                storeId: request.storeId,
+                variantId: targetVariantId,
+                optionId: targetOptionId,
+              },
             },
             data: {},
           });
         }
         case 'updateMany':
           return client.variantOptionValue.updateMany({
-            where: request.id ? identityWhere : {},
+            where: identityWhere ?? { storeId: request.storeId },
             data: {},
           });
         case 'delete': {
+          const { variantId: targetVariantId, optionId: targetOptionId } = requireIdentity();
           return client.variantOptionValue.delete({
             where: {
-              storeId_variantId_optionId: { storeId: request.storeId, variantId, optionId },
+              storeId_variantId_optionId: {
+                storeId: request.storeId,
+                variantId: targetVariantId,
+                optionId: targetOptionId,
+              },
             },
           });
         }
         case 'deleteMany':
           return client.variantOptionValue.deleteMany({
-            where: request.id ? identityWhere : {},
+            where: identityWhere ?? { storeId: request.storeId },
           });
         case 'upsert': {
           const upsertStoreId = request.otherStoreId ?? request.storeId;
@@ -1300,8 +1315,8 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
             data: {
               storeId: request.otherStoreId ?? '',
               productId: request.id ?? '',
-              variantId,
-              optionId,
+              variantId: variantId ?? '',
+              optionId: optionId ?? '',
               optionValueId: request.id ?? '',
             },
           });
@@ -1311,15 +1326,15 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
               {
                 storeId: request.storeId,
                 productId: request.id ?? '',
-                variantId,
-                optionId,
+                variantId: variantId ?? '',
+                optionId: optionId ?? '',
                 optionValueId: request.id ?? '',
               },
               {
                 storeId: request.otherStoreId ?? '',
                 productId: request.id ?? '',
-                variantId,
-                optionId,
+                variantId: variantId ?? '',
+                optionId: optionId ?? '',
                 optionValueId: request.id ?? '',
               },
             ],
@@ -1327,7 +1342,11 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
         case 'move':
           return client.variantOptionValue.update({
             where: {
-              storeId_variantId_optionId: { storeId: request.storeId, variantId, optionId },
+              storeId_variantId_optionId: {
+                storeId: request.storeId,
+                variantId: variantId ?? '',
+                optionId: optionId ?? '',
+              },
             },
             data: { storeId: request.otherStoreId ?? '' },
           });
@@ -1336,8 +1355,8 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
             data: {
               store: { connect: { id: request.storeId } },
               productId: request.id ?? '',
-              variantId,
-              optionId,
+              variantId: variantId ?? '',
+              optionId: optionId ?? '',
               optionValueId: request.id ?? '',
             },
           } as never);
