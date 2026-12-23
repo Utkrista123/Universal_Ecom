@@ -228,6 +228,7 @@ export class StorefrontCatalogService {
         title: true,
         slug: true,
         description: true,
+        attributes: true,
         categoryId: true,
         images: {
           orderBy: [{ position: 'asc' }, { id: 'asc' }],
@@ -269,6 +270,7 @@ export class StorefrontCatalogService {
       title: product.title,
       slug: product.slug,
       description: product.description,
+      attributes: product.attributes as Record<string, string | number | boolean>,
       images: product.images,
       variants: product.variants.map((variant) => ({
         id: variant.id,

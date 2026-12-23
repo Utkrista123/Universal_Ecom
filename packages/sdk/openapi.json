@@ -10901,6 +10901,22 @@
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                             "type": "string"
                           },
+                          "attributes": {
+                            "additionalProperties": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "boolean"
+                                }
+                              ]
+                            },
+                            "type": "object"
+                          },
                           "categoryId": {
                             "format": "uuid",
                             "nullable": true,
@@ -11105,6 +11121,12 @@
                                 },
                                 "trackStock": {
                                   "type": "boolean"
+                                },
+                                "weightGrams": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": -9007199254740991,
+                                  "nullable": true,
+                                  "type": "integer"
                                 }
                               },
                               "required": [
@@ -11115,7 +11137,8 @@
                                 "compareAt",
                                 "trackStock",
                                 "status",
-                                "inventoryLevel"
+                                "inventoryLevel",
+                                "weightGrams"
                               ],
                               "type": "object"
                             },
@@ -11127,6 +11150,7 @@
                           "title",
                           "slug",
                           "description",
+                          "attributes",
                           "status",
                           "archivedAt",
                           "categoryId",
@@ -11209,6 +11233,24 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "attributes": {
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        }
+                      ]
+                    },
+                    "default": {},
+                    "type": "object"
+                  },
                   "categoryId": {
                     "format": "uuid",
                     "nullable": true,
@@ -11274,6 +11316,12 @@
                       "trackStock": {
                         "default": true,
                         "type": "boolean"
+                      },
+                      "weightGrams": {
+                        "maximum": 1000000,
+                        "minimum": 0,
+                        "nullable": true,
+                        "type": "integer"
                       }
                     },
                     "required": [
@@ -11306,6 +11354,22 @@
                       "nullable": true,
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "type": "string"
+                    },
+                    "attributes": {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      },
+                      "type": "object"
                     },
                     "categoryId": {
                       "format": "uuid",
@@ -11511,6 +11575,12 @@
                           },
                           "trackStock": {
                             "type": "boolean"
+                          },
+                          "weightGrams": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "nullable": true,
+                            "type": "integer"
                           }
                         },
                         "required": [
@@ -11521,7 +11591,8 @@
                           "compareAt",
                           "trackStock",
                           "status",
-                          "inventoryLevel"
+                          "inventoryLevel",
+                          "weightGrams"
                         ],
                         "type": "object"
                       },
@@ -11533,6 +11604,7 @@
                     "title",
                     "slug",
                     "description",
+                    "attributes",
                     "status",
                     "archivedAt",
                     "categoryId",
@@ -11694,6 +11766,22 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "type": "string"
                     },
+                    "attributes": {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      },
+                      "type": "object"
+                    },
                     "categoryId": {
                       "format": "uuid",
                       "nullable": true,
@@ -11898,6 +11986,12 @@
                           },
                           "trackStock": {
                             "type": "boolean"
+                          },
+                          "weightGrams": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "nullable": true,
+                            "type": "integer"
                           }
                         },
                         "required": [
@@ -11908,7 +12002,8 @@
                           "compareAt",
                           "trackStock",
                           "status",
-                          "inventoryLevel"
+                          "inventoryLevel",
+                          "weightGrams"
                         ],
                         "type": "object"
                       },
@@ -11920,6 +12015,7 @@
                     "title",
                     "slug",
                     "description",
+                    "attributes",
                     "status",
                     "archivedAt",
                     "categoryId",
@@ -12000,6 +12096,23 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "attributes": {
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        }
+                      ]
+                    },
+                    "type": "object"
+                  },
                   "categoryId": {
                     "format": "uuid",
                     "nullable": true,
@@ -12040,6 +12153,22 @@
                       "nullable": true,
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "type": "string"
+                    },
+                    "attributes": {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      },
+                      "type": "object"
                     },
                     "categoryId": {
                       "format": "uuid",
@@ -12245,6 +12374,12 @@
                           },
                           "trackStock": {
                             "type": "boolean"
+                          },
+                          "weightGrams": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "nullable": true,
+                            "type": "integer"
                           }
                         },
                         "required": [
@@ -12255,7 +12390,8 @@
                           "compareAt",
                           "trackStock",
                           "status",
-                          "inventoryLevel"
+                          "inventoryLevel",
+                          "weightGrams"
                         ],
                         "type": "object"
                       },
@@ -12267,6 +12403,7 @@
                     "title",
                     "slug",
                     "description",
+                    "attributes",
                     "status",
                     "archivedAt",
                     "categoryId",
@@ -12428,6 +12565,22 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "type": "string"
                     },
+                    "attributes": {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      },
+                      "type": "object"
+                    },
                     "categoryId": {
                       "format": "uuid",
                       "nullable": true,
@@ -12632,6 +12785,12 @@
                           },
                           "trackStock": {
                             "type": "boolean"
+                          },
+                          "weightGrams": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "nullable": true,
+                            "type": "integer"
                           }
                         },
                         "required": [
@@ -12642,7 +12801,8 @@
                           "compareAt",
                           "trackStock",
                           "status",
-                          "inventoryLevel"
+                          "inventoryLevel",
+                          "weightGrams"
                         ],
                         "type": "object"
                       },
@@ -12654,6 +12814,7 @@
                     "title",
                     "slug",
                     "description",
+                    "attributes",
                     "status",
                     "archivedAt",
                     "categoryId",
@@ -13221,6 +13382,22 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "type": "string"
                     },
+                    "attributes": {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      },
+                      "type": "object"
+                    },
                     "categoryId": {
                       "format": "uuid",
                       "nullable": true,
@@ -13425,6 +13602,12 @@
                           },
                           "trackStock": {
                             "type": "boolean"
+                          },
+                          "weightGrams": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "nullable": true,
+                            "type": "integer"
                           }
                         },
                         "required": [
@@ -13435,7 +13618,8 @@
                           "compareAt",
                           "trackStock",
                           "status",
-                          "inventoryLevel"
+                          "inventoryLevel",
+                          "weightGrams"
                         ],
                         "type": "object"
                       },
@@ -13447,6 +13631,7 @@
                     "title",
                     "slug",
                     "description",
+                    "attributes",
                     "status",
                     "archivedAt",
                     "categoryId",
@@ -13572,6 +13757,22 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "type": "string"
                     },
+                    "attributes": {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      },
+                      "type": "object"
+                    },
                     "categoryId": {
                       "format": "uuid",
                       "nullable": true,
@@ -13776,6 +13977,12 @@
                           },
                           "trackStock": {
                             "type": "boolean"
+                          },
+                          "weightGrams": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "nullable": true,
+                            "type": "integer"
                           }
                         },
                         "required": [
@@ -13786,7 +13993,8 @@
                           "compareAt",
                           "trackStock",
                           "status",
-                          "inventoryLevel"
+                          "inventoryLevel",
+                          "weightGrams"
                         ],
                         "type": "object"
                       },
@@ -13798,6 +14006,7 @@
                     "title",
                     "slug",
                     "description",
+                    "attributes",
                     "status",
                     "archivedAt",
                     "categoryId",
@@ -13923,6 +14132,22 @@
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "type": "string"
                     },
+                    "attributes": {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      },
+                      "type": "object"
+                    },
                     "categoryId": {
                       "format": "uuid",
                       "nullable": true,
@@ -14127,6 +14352,12 @@
                           },
                           "trackStock": {
                             "type": "boolean"
+                          },
+                          "weightGrams": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "nullable": true,
+                            "type": "integer"
                           }
                         },
                         "required": [
@@ -14137,7 +14368,8 @@
                           "compareAt",
                           "trackStock",
                           "status",
-                          "inventoryLevel"
+                          "inventoryLevel",
+                          "weightGrams"
                         ],
                         "type": "object"
                       },
@@ -14149,6 +14381,7 @@
                     "title",
                     "slug",
                     "description",
+                    "attributes",
                     "status",
                     "archivedAt",
                     "categoryId",
@@ -14307,6 +14540,12 @@
                   "trackStock": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "weightGrams": {
+                    "maximum": 1000000,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer"
                   }
                 },
                 "required": [
@@ -14439,6 +14678,12 @@
                     },
                     "trackStock": {
                       "type": "boolean"
+                    },
+                    "weightGrams": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "nullable": true,
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -14449,7 +14694,8 @@
                     "compareAt",
                     "trackStock",
                     "status",
-                    "inventoryLevel"
+                    "inventoryLevel",
+                    "weightGrams"
                   ],
                   "type": "object"
                 }
@@ -14627,6 +14873,12 @@
                   },
                   "trackStock": {
                     "type": "boolean"
+                  },
+                  "weightGrams": {
+                    "maximum": 1000000,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer"
                   }
                 },
                 "type": "object"
@@ -14754,6 +15006,12 @@
                     },
                     "trackStock": {
                       "type": "boolean"
+                    },
+                    "weightGrams": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "nullable": true,
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -14764,7 +15022,8 @@
                     "compareAt",
                     "trackStock",
                     "status",
-                    "inventoryLevel"
+                    "inventoryLevel",
+                    "weightGrams"
                   ],
                   "type": "object"
                 }
@@ -15025,6 +15284,12 @@
                     },
                     "trackStock": {
                       "type": "boolean"
+                    },
+                    "weightGrams": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "nullable": true,
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -15035,7 +15300,8 @@
                     "compareAt",
                     "trackStock",
                     "status",
-                    "inventoryLevel"
+                    "inventoryLevel",
+                    "weightGrams"
                   ],
                   "type": "object"
                 }
@@ -18261,6 +18527,22 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "attributes": {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      },
+                      "type": "object"
+                    },
                     "category": {
                       "items": {
                         "additionalProperties": false,
@@ -18388,6 +18670,7 @@
                     "title",
                     "slug",
                     "description",
+                    "attributes",
                     "images",
                     "variants",
                     "category"

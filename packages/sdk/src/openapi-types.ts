@@ -4597,6 +4597,9 @@ export interface operations {
             items: {
               /** Format: date-time */
               archivedAt: string | null;
+              attributes: {
+                [key: string]: string | number | boolean;
+              };
               /** Format: uuid */
               categoryId: string | null;
               /** Format: date-time */
@@ -4654,6 +4657,7 @@ export interface operations {
                 status: 'ACTIVE' | 'INACTIVE';
                 title: string;
                 trackStock: boolean;
+                weightGrams: number | null;
               }[];
             }[];
             nextCursor: string | null;
@@ -4686,6 +4690,10 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
+          /** @default {} */
+          attributes?: {
+            [key: string]: string | number | boolean;
+          };
           /** Format: uuid */
           categoryId?: string | null;
           /** @default  */
@@ -4705,6 +4713,7 @@ export interface operations {
             title: string;
             /** @default true */
             trackStock?: boolean;
+            weightGrams?: number | null;
           };
         };
       };
@@ -4718,6 +4727,9 @@ export interface operations {
           'application/json': {
             /** Format: date-time */
             archivedAt: string | null;
+            attributes: {
+              [key: string]: string | number | boolean;
+            };
             /** Format: uuid */
             categoryId: string | null;
             /** Format: date-time */
@@ -4775,6 +4787,7 @@ export interface operations {
               status: 'ACTIVE' | 'INACTIVE';
               title: string;
               trackStock: boolean;
+              weightGrams: number | null;
             }[];
           };
         };
@@ -4842,6 +4855,9 @@ export interface operations {
           'application/json': {
             /** Format: date-time */
             archivedAt: string | null;
+            attributes: {
+              [key: string]: string | number | boolean;
+            };
             /** Format: uuid */
             categoryId: string | null;
             /** Format: date-time */
@@ -4899,6 +4915,7 @@ export interface operations {
               status: 'ACTIVE' | 'INACTIVE';
               title: string;
               trackStock: boolean;
+              weightGrams: number | null;
             }[];
           };
         };
@@ -4931,6 +4948,9 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
+          attributes?: {
+            [key: string]: string | number | boolean;
+          };
           /** Format: uuid */
           categoryId?: string | null;
           description?: string;
@@ -4948,6 +4968,9 @@ export interface operations {
           'application/json': {
             /** Format: date-time */
             archivedAt: string | null;
+            attributes: {
+              [key: string]: string | number | boolean;
+            };
             /** Format: uuid */
             categoryId: string | null;
             /** Format: date-time */
@@ -5005,6 +5028,7 @@ export interface operations {
               status: 'ACTIVE' | 'INACTIVE';
               title: string;
               trackStock: boolean;
+              weightGrams: number | null;
             }[];
           };
         };
@@ -5072,6 +5096,9 @@ export interface operations {
           'application/json': {
             /** Format: date-time */
             archivedAt: string | null;
+            attributes: {
+              [key: string]: string | number | boolean;
+            };
             /** Format: uuid */
             categoryId: string | null;
             /** Format: date-time */
@@ -5129,6 +5156,7 @@ export interface operations {
               status: 'ACTIVE' | 'INACTIVE';
               title: string;
               trackStock: boolean;
+              weightGrams: number | null;
             }[];
           };
         };
@@ -5355,6 +5383,9 @@ export interface operations {
           'application/json': {
             /** Format: date-time */
             archivedAt: string | null;
+            attributes: {
+              [key: string]: string | number | boolean;
+            };
             /** Format: uuid */
             categoryId: string | null;
             /** Format: date-time */
@@ -5412,6 +5443,7 @@ export interface operations {
               status: 'ACTIVE' | 'INACTIVE';
               title: string;
               trackStock: boolean;
+              weightGrams: number | null;
             }[];
           };
         };
@@ -5465,6 +5497,9 @@ export interface operations {
           'application/json': {
             /** Format: date-time */
             archivedAt: string | null;
+            attributes: {
+              [key: string]: string | number | boolean;
+            };
             /** Format: uuid */
             categoryId: string | null;
             /** Format: date-time */
@@ -5522,6 +5557,7 @@ export interface operations {
               status: 'ACTIVE' | 'INACTIVE';
               title: string;
               trackStock: boolean;
+              weightGrams: number | null;
             }[];
           };
         };
@@ -5575,6 +5611,9 @@ export interface operations {
           'application/json': {
             /** Format: date-time */
             archivedAt: string | null;
+            attributes: {
+              [key: string]: string | number | boolean;
+            };
             /** Format: uuid */
             categoryId: string | null;
             /** Format: date-time */
@@ -5632,6 +5671,7 @@ export interface operations {
               status: 'ACTIVE' | 'INACTIVE';
               title: string;
               trackStock: boolean;
+              weightGrams: number | null;
             }[];
           };
         };
@@ -5690,6 +5730,7 @@ export interface operations {
           title: string;
           /** @default true */
           trackStock?: boolean;
+          weightGrams?: number | null;
         };
       };
     };
@@ -5730,6 +5771,7 @@ export interface operations {
             status: 'ACTIVE' | 'INACTIVE';
             title: string;
             trackStock: boolean;
+            weightGrams: number | null;
           };
         };
       };
@@ -5796,6 +5838,7 @@ export interface operations {
           status?: 'ACTIVE' | 'INACTIVE';
           title?: string;
           trackStock?: boolean;
+          weightGrams?: number | null;
         };
       };
     };
@@ -5836,6 +5879,7 @@ export interface operations {
             status: 'ACTIVE' | 'INACTIVE';
             title: string;
             trackStock: boolean;
+            weightGrams: number | null;
           };
         };
       };
@@ -5930,6 +5974,7 @@ export interface operations {
             status: 'ACTIVE' | 'INACTIVE';
             title: string;
             trackStock: boolean;
+            weightGrams: number | null;
           };
         };
       };
@@ -6925,6 +6970,9 @@ export interface operations {
         };
         content: {
           'application/json': {
+            attributes: {
+              [key: string]: string | number | boolean;
+            };
             category: {
               name: string;
               slug: string;

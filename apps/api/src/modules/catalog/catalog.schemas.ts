@@ -8,6 +8,10 @@ const slug = z
   .max(120)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const nonnegativeInt = z.number().int().min(0).max(2_147_483_647);
+const attributes = z
+  .record(z.string().max(50), z.union([z.string().max(200), z.number(), z.boolean()]))
+  .refine((value) => Object.keys(value).length <= 20, 'Attributes may contain at most 20 keys.');
+const weightGrams = z.number().int().min(0).max(1_000_000).nullable().optional();
 const pageSchema = z
   .object({
     cursor: z.string().min(1).optional(),
@@ -48,6 +52,7 @@ const variantInputSchema = z
     quantityOnHand: nonnegativeInt.default(0),
     allowBackorder: z.boolean().default(false),
     lowStockThreshold: nonnegativeInt.default(0),
+    weightGrams,
   })
   .strict()
   .refine((value) => value.compareAtAmount == null || value.compareAtAmount >= value.priceAmount, {
@@ -60,6 +65,7 @@ export const productCreateSchema = z
     title: z.string().trim().min(1).max(200),
     slug: slug.optional(),
     description: z.string().max(50_000).default(''),
+    attributes: attributes.default({}),
     categoryId: uuid.nullable().optional(),
     variant: variantInputSchema,
   })
@@ -69,6 +75,7 @@ export const productUpdateSchema = z
     title: z.string().trim().min(1).max(200).optional(),
     slug: slug.optional(),
     description: z.string().max(50_000).optional(),
+    attributes: attributes.optional(),
     categoryId: uuid.nullable().optional(),
   })
   .strict()
@@ -85,6 +92,7 @@ export const variantUpdateSchema = z
     compareAtAmount: nonnegativeInt.nullable().optional(),
     trackStock: z.boolean().optional(),
     status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+    weightGrams,
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'At least one field is required.');

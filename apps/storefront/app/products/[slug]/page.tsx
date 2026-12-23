@@ -3,6 +3,14 @@ import { Container } from '@repo/ui';
 import { AddToCartForm } from '../../../components/cart-forms';
 import { ProductGallery } from '../../../components/storefront-interactions';
 import { storefrontClient, storefrontLocale } from '../../../lib/storefront-api';
+import MarkdownIt from 'markdown-it';
+
+const markdown = new MarkdownIt({ html: false, linkify: false });
+markdown.validateLink = (url) => {
+  const normalized = url.trim().toLowerCase();
+  if (normalized.startsWith('//')) return false;
+  return /^(?:https?:|mailto:|\/|#|[^:]+$)/.test(normalized);
+};
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -30,7 +38,20 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <ProductGallery images={product.images} title={product.title} />
           <div>
             <h1 className="font-heading text-4xl font-bold">{product.title}</h1>
-            <p className="mt-5 whitespace-pre-line text-muted">{product.description}</p>
+            <div
+              className="prose mt-5 text-muted"
+              dangerouslySetInnerHTML={{ __html: markdown.render(product.description) }}
+            />
+            {Object.keys(product.attributes).length > 0 && (
+              <dl className="mt-5 space-y-2 text-sm">
+                {Object.entries(product.attributes).map(([key, value]) => (
+                  <div key={key} className="flex gap-2">
+                    <dt className="font-semibold">{key}</dt>
+                    <dd>{String(value)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
             {selected && (
               <AddToCartForm
                 variantId={selected.id}

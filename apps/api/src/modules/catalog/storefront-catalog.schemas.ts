@@ -67,6 +67,7 @@ export const storefrontProductDetailSchema = z.strictObject({
   title: z.string(),
   slug: z.string(),
   description: z.string(),
+  attributes: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
   images: z.array(storefrontImageSchema),
   variants: z.array(
     z.strictObject({

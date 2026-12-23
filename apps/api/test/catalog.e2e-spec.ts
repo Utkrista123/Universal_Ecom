@@ -185,6 +185,74 @@ describe('catalog safety net (test database)', () => {
     expectError(compareAt, 400, 'VALIDATION_ERROR');
   });
 
+  it('validates and returns product attributes and optional variant weight', async () => {
+    const product = await createProduct(owner, {
+      attributes: { material: 'cotton', rating: 4.5, waterproof: false },
+      variant: {
+        title: 'Default',
+        sku: `ATTR-${randomUUID()}`,
+        priceAmount: 1000,
+        weightGrams: 250,
+      },
+    });
+    const detail = await staff('get', `/v1/staff/catalog/products/${product.id}`);
+    expectStatus(detail, 200);
+    expect(detail.body).toMatchObject({
+      attributes: { material: 'cotton', rating: 4.5, waterproof: false },
+      variants: [{ weightGrams: 250 }],
+    });
+
+    const tooMany = await staff('post', '/v1/staff/catalog/products').send({
+      title: 'Too many attributes',
+      attributes: Object.fromEntries(
+        Array.from({ length: 21 }, (_, index) => [`key-${index}`, 'value']),
+      ),
+      variant: { title: 'Default', sku: `ATTR-MANY-${randomUUID()}`, priceAmount: 1000 },
+    });
+    expectError(tooMany, 400, 'VALIDATION_ERROR');
+    const tooHeavy = await staff('post', '/v1/staff/catalog/products').send({
+      title: 'Too heavy',
+      variant: {
+        title: 'Default',
+        sku: `WEIGHT-${randomUUID()}`,
+        priceAmount: 1000,
+        weightGrams: 1_000_001,
+      },
+    });
+    expectError(tooHeavy, 400, 'VALIDATION_ERROR');
+  });
+
+  it('allows at most 100 variants when two adds race at 99 variants', async () => {
+    const product = await createProduct();
+    await prisma.variant.createMany({
+      data: Array.from({ length: 98 }, (_, index) => ({
+        id: randomUUID(),
+        storeId: owner.store.id,
+        productId: product.id,
+        title: `Existing ${index}`,
+        sku: `CAP-${randomUUID()}`,
+        priceAmount: 1000,
+        trackStock: true,
+        status: 'ACTIVE' as const,
+      })),
+    });
+    const payload = (suffix: string) => ({
+      title: `Concurrent ${suffix}`,
+      sku: `CONCURRENT-${suffix}-${randomUUID()}`,
+      priceAmount: 1000,
+      quantityOnHand: 1,
+    });
+    const [first, second] = await Promise.all([
+      staff('post', `/v1/staff/catalog/products/${product.id}/variants`).send(payload('one')),
+      staff('post', `/v1/staff/catalog/products/${product.id}/variants`).send(payload('two')),
+    ]);
+    const statuses = [first.status, second.status].sort();
+    expect(statuses, `responses=${JSON.stringify([first.body, second.body])}`).toEqual([201, 409]);
+    expect(
+      await prisma.variant.count({ where: { storeId: owner.store.id, productId: product.id } }),
+    ).toBe(100);
+  });
+
   it('supports category rules and returns 409 for categories with children or products', async () => {
     const root = await staff('post', '/v1/staff/catalog/categories').send({
       name: 'Root',

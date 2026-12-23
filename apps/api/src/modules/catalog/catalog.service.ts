@@ -197,6 +197,7 @@ export class CatalogService {
               title: input.title,
               slug,
               description: input.description,
+              attributes: input.attributes,
               categoryId: input.categoryId ?? null,
             },
             select: { id: true },
@@ -209,6 +210,7 @@ export class CatalogService {
               sku: input.variant.sku,
               priceAmount: input.variant.priceAmount,
               compareAtAmount: input.variant.compareAtAmount ?? null,
+              weightGrams: input.variant.weightGrams ?? null,
               trackStock: input.variant.trackStock,
             },
             select: { id: true },
@@ -244,10 +246,12 @@ export class CatalogService {
       title?: string;
       slug?: string;
       description?: string;
+      attributes?: Record<string, string | number | boolean>;
       categoryId?: string | null;
     } = {
       ...(input.title === undefined ? {} : { title: input.title }),
       ...(input.description === undefined ? {} : { description: input.description }),
+      ...(input.attributes === undefined ? {} : { attributes: input.attributes }),
       ...(input.categoryId === undefined ? {} : { categoryId: input.categoryId }),
     };
     if (input.slug !== undefined) {
@@ -345,6 +349,13 @@ export class CatalogService {
     await this.requireProduct(productId);
     try {
       const variant = await this.db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id: productId },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+        const variantCount = await tx.variant.count({ where: { productId } });
+        if (variantCount >= 100) throw conflict('A product cannot have more than 100 variants.');
         const created = await tx.variant.create({
           data: {
             storeId,
@@ -353,6 +364,7 @@ export class CatalogService {
             sku: input.sku,
             priceAmount: input.priceAmount,
             compareAtAmount: input.compareAtAmount ?? null,
+            weightGrams: input.weightGrams ?? null,
             trackStock: input.trackStock,
           },
           select: { id: true },
@@ -495,6 +507,7 @@ export class CatalogService {
           ? null
           : { amount: variant.compareAtAmount, currency: this.currency },
       trackStock: variant.trackStock,
+      weightGrams: variant.weightGrams,
       status: variant.status,
       inventoryLevel: variant.inventoryLevel,
     };
@@ -508,6 +521,7 @@ export class CatalogService {
       title: product.title,
       slug: product.slug,
       description: product.description,
+      attributes: product.attributes as Record<string, string | number | boolean>,
       status: product.status,
       archivedAt: product.archivedAt,
       categoryId: product.categoryId,
@@ -524,6 +538,7 @@ export class CatalogService {
             ? null
             : { amount: variant.compareAtAmount, currency: this.currency },
         trackStock: variant.trackStock,
+        weightGrams: variant.weightGrams,
         status: variant.status,
         inventoryLevel: variant.inventoryLevel,
       })),

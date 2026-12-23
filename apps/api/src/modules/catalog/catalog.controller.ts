@@ -81,12 +81,14 @@ const variantResponse = z.strictObject({
   trackStock: z.boolean(),
   status: z.enum(['ACTIVE', 'INACTIVE']),
   inventoryLevel: inventoryResponse.nullable(),
+  weightGrams: z.number().int().nullable(),
 });
 const productResponse = z.strictObject({
   id: z.string().uuid(),
   title: z.string(),
   slug: z.string(),
   description: z.string(),
+  attributes: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
   status: z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']),
   archivedAt: z.iso.datetime().nullable(),
   categoryId: z.string().uuid().nullable(),
