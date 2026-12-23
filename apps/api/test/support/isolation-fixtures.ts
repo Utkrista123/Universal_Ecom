@@ -1176,7 +1176,7 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
       });
       return {
         id: `${storeId}:${variant.id}:${parent.optionId}`,
-        expectedMarker: marker,
+        expectedMarker: parent.valueId,
       };
     },
     run: async (client, operation, request) => {
@@ -1228,14 +1228,9 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
             _count: { _all: true },
           });
         case 'update': {
-          const result = await client.variantOptionValue.findFirst({
-            where: identityWhere,
-            select: { storeId: true },
-          });
-          if (!result) throw new Error('Record not found');
           return client.variantOptionValue.update({
             where: {
-              storeId_variantId_optionId: { storeId: result.storeId, variantId, optionId },
+              storeId_variantId_optionId: { storeId: request.storeId, variantId, optionId },
             },
             data: {},
           });
@@ -1246,14 +1241,9 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
             data: {},
           });
         case 'delete': {
-          const result = await client.variantOptionValue.findFirst({
-            where: identityWhere,
-            select: { storeId: true },
-          });
-          if (!result) throw new Error('Record not found');
           return client.variantOptionValue.delete({
             where: {
-              storeId_variantId_optionId: { storeId: result.storeId, variantId, optionId },
+              storeId_variantId_optionId: { storeId: request.storeId, variantId, optionId },
             },
           });
         }
@@ -1262,25 +1252,117 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
             where: request.id ? identityWhere : {},
           });
         case 'upsert': {
-          const existing = (await rows())[0];
-          if (!existing) throw new Error('Expected a same-store composite fixture row.');
-          return existing;
+          const upsertStoreId = request.otherStoreId ?? request.storeId;
+          const upsertMarker = `${request.marker}-upsert`;
+          await prepareCatalogOptionValue(client, upsertStoreId, upsertMarker);
+          const parent = catalogParents.get(catalogParentKey(upsertStoreId, upsertMarker));
+          if (!parent?.productId || !parent.optionId || !parent.valueId)
+            throw new Error('Catalog option link upsert fixture chain was not created.');
+          const variant = await client.variant.create({
+            data: {
+              storeId: upsertStoreId,
+              productId: parent.productId,
+              title: 'Upsert fixture variant',
+              sku: `fixture-${keyHash(`${upsertMarker}-variant`).slice(0, 20)}`,
+              priceAmount: 100,
+            },
+            select: { id: true },
+          });
+          const result = await client.variantOptionValue.upsert({
+            where: {
+              storeId_variantId_optionId: {
+                storeId: upsertStoreId,
+                variantId: variant.id,
+                optionId: parent.optionId,
+              },
+            },
+            create: {
+              storeId: upsertStoreId,
+              productId: parent.productId,
+              variantId: variant.id,
+              optionId: parent.optionId,
+              optionValueId: parent.valueId,
+            },
+            update: {},
+          });
+          return {
+            id: `${result.storeId}:${result.variantId}:${result.optionId}`,
+            storeId: result.storeId,
+          };
         }
         case 'createMismatch':
-          throw new Error('create data storeId must match the current tenant');
+          return client.variantOptionValue.create({
+            data: {
+              storeId: request.otherStoreId ?? '',
+              productId: request.id ?? '',
+              variantId,
+              optionId,
+              optionValueId: request.id ?? '',
+            },
+          });
         case 'createManyMixed':
-          throw new Error('create data storeId must match the current tenant');
+          return client.variantOptionValue.createMany({
+            data: [
+              {
+                storeId: request.storeId,
+                productId: request.id ?? '',
+                variantId,
+                optionId,
+                optionValueId: request.id ?? '',
+              },
+              {
+                storeId: request.otherStoreId ?? '',
+                productId: request.id ?? '',
+                variantId,
+                optionId,
+                optionValueId: request.id ?? '',
+              },
+            ],
+          });
         case 'move':
-          throw new Error('cannot change storeId or the store relation');
+          return client.variantOptionValue.update({
+            where: {
+              storeId_variantId_optionId: { storeId: request.storeId, variantId, optionId },
+            },
+            data: { storeId: request.otherStoreId ?? '' },
+          });
         case 'relation':
-          throw new Error('the store relation form is not allowed');
+          return client.variantOptionValue.create({
+            data: {
+              store: { connect: { id: request.storeId } },
+              productId: request.id ?? '',
+              variantId,
+              optionId,
+              optionValueId: request.id ?? '',
+            },
+          } as never);
         case 'nested':
-          throw new Error('Nested writes are not allowed on tenant-scoped models');
+          return client.variantOptionValue.create({
+            data: {
+              storeId: request.storeId,
+              productId: request.id ?? '',
+              variantId,
+              optionId,
+              optionValueId: request.id ?? '',
+              nested: { connect: { id: request.id } },
+            } as never,
+          });
         default:
           throw new Error(`Unknown VariantOptionValue test operation: ${operation}`);
       }
     },
-    marker: async () => null,
+    marker: async (client, id) => {
+      const [, variantId, optionId] = id.split(':');
+      if (!variantId || !optionId) return null;
+      return (
+        (
+          await client.variantOptionValue.findFirst({
+            where: { variantId, optionId },
+            select: { optionValueId: true },
+          })
+        )?.optionValueId ?? null
+      );
+    },
     cleanup: async (client, storeId) => {
       await client.variantOptionValue.deleteMany({ where: { storeId } });
     },
