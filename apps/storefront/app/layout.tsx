@@ -54,7 +54,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   if (categoryError || !categories) throw new Error('The store categories could not be loaded.');
   return (
     <html lang={store.defaultLocale}>
-      <body className={theme.className}>
+      <body className={`${theme.className} flex min-h-screen flex-col`}>
         <header className="sticky top-0 z-20 border-b border-line bg-page/95 text-ink backdrop-blur">
           <Container className="flex min-h-16 items-center justify-between gap-4">
             <Link href="/" className="font-heading text-xl font-bold">
@@ -69,13 +69,28 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             </nav>
             <Link
               href="/cart"
-              className="rounded-lg border border-line px-4 py-2 text-sm font-semibold transition hover:border-primary hover:bg-surface active:scale-95"
+              aria-label="Cart"
+              title="Cart"
+              className="rounded-lg border border-line p-2 text-sm font-semibold transition hover:border-primary hover:bg-surface active:scale-95"
             >
-              Cart
+              <svg
+                aria-hidden="true"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.8"
+                viewBox="0 0 24 24"
+              >
+                <path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 1.9-1.4L21 8H6" />
+                <circle cx="10" cy="20" r="1" />
+                <circle cx="18" cy="20" r="1" />
+              </svg>
             </Link>
           </Container>
         </header>
-        {children}
+        <div className="flex-1">{children}</div>
         <footer className="mt-16 border-t border-line bg-surface">
           <Container className="grid grid-cols-1 gap-8 py-10 text-sm text-muted md:grid-cols-4">
             <div>

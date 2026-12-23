@@ -111,7 +111,10 @@ function ListingShell({
     <main>
       <Container className="py-10">
         <h1 className="font-heading text-4xl font-bold">Products</h1>
-        <form method="get" className="mt-8 grid gap-4 rounded-lg bg-surface p-4 md:grid-cols-5">
+        <form
+          method="get"
+          className="product-filters mt-8 grid gap-4 rounded-lg bg-surface p-4 md:grid-cols-5"
+        >
           <input
             name="category"
             defaultValue={selected.category ?? ''}

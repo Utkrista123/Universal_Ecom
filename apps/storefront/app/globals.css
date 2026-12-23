@@ -23,8 +23,11 @@
   --font-body-family: 'IBM Plex Sans', Arial, sans-serif;
   --color-page-value: #0f1720;
   --color-surface-value: #1a2633;
+  --color-surface: #1a2633;
   --color-ink-value: #e8eef4;
+  --color-ink: #e8eef4;
   --color-muted-value: #a9bac8;
+  --color-muted: #a9bac8;
   --color-line-value: #405263;
   --color-primary-value: #2dd4bf;
   --color-primary-foreground-value: #06241f;
@@ -32,4 +35,25 @@
   --color-danger-value: #ff8fa3;
   --color-success-value: #6ee7b7;
   color-scheme: dark;
+}
+
+.theme-store-b > header {
+  background-color: rgb(8 13 19 / 95%);
+}
+
+.theme-store-b .product-filters input::placeholder {
+  color: #718096;
+  opacity: 1;
+}
+
+.theme-store-b .checkout-form input,
+.theme-store-b .checkout-form textarea {
+  background-color: #18232f;
+  color: #e8eef4;
+}
+
+.theme-store-b .checkout-form input::placeholder,
+.theme-store-b .checkout-form textarea::placeholder {
+  color: #a9bac8;
+  opacity: 1;
 }

@@ -43,7 +43,7 @@ export function CheckoutForm({
   });
   const current = state.values;
   return (
-    <form action={action} className="grid gap-8 lg:grid-cols-[1fr_22rem]">
+    <form action={action} className="checkout-form grid gap-8 lg:grid-cols-[1fr_22rem]">
       <div className="space-y-4">
         {fields.map(([name, label, type]) => (
           <label key={name} className="block text-sm font-semibold">
