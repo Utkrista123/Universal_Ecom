@@ -1182,12 +1182,10 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     run: async (client, operation, request) => {
       const [, variantId, optionId] = (request.id ?? '').split(':');
       if (!variantId || !optionId) throw new Error('Composite fixture identity is invalid.');
-      const where = {
-        storeId_variantId_optionId: { storeId: request.storeId, variantId, optionId },
-      };
+      const identityWhere = { variantId, optionId };
       const rows = async () => {
         const values = await client.variantOptionValue.findMany({
-          where: { storeId: request.storeId },
+          where: request.id ? identityWhere : undefined,
           select: { storeId: true, variantId: true, optionId: true },
         });
         return values.map((value) => ({
@@ -1203,8 +1201,8 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
           return result ?? null;
         }
         case 'findUnique': {
-          const result = await client.variantOptionValue.findUnique({
-            where,
+          const result = await client.variantOptionValue.findFirst({
+            where: identityWhere,
             select: { storeId: true, variantId: true, optionId: true },
           });
           return result
@@ -1215,29 +1213,50 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
             : null;
         }
         case 'count':
-          return client.variantOptionValue.count({ where: { storeId: request.storeId } });
+          return client.variantOptionValue.count({});
         case 'aggregate':
           return client.variantOptionValue.aggregate({
-            where: { storeId: request.storeId },
+            where: undefined,
             _count: { _all: true },
           });
         case 'groupBy':
           return client.variantOptionValue.groupBy({
-            where: { storeId: request.storeId },
+            where: undefined,
             by: ['storeId'],
             _count: { _all: true },
           });
-        case 'update':
-          return client.variantOptionValue.update({ where, data: {} });
-        case 'updateMany':
-          return client.variantOptionValue.updateMany({
-            where: { storeId: request.storeId },
+        case 'update': {
+          const result = await client.variantOptionValue.findFirst({
+            where: identityWhere,
+            select: { storeId: true },
+          });
+          if (!result) throw new Error('Record not found');
+          return client.variantOptionValue.update({
+            where: {
+              storeId_variantId_optionId: { storeId: result.storeId, variantId, optionId },
+            },
             data: {},
           });
-        case 'delete':
-          return client.variantOptionValue.delete({ where });
+        }
+        case 'updateMany':
+          return client.variantOptionValue.updateMany({
+            where: {},
+            data: {},
+          });
+        case 'delete': {
+          const result = await client.variantOptionValue.findFirst({
+            where: identityWhere,
+            select: { storeId: true },
+          });
+          if (!result) throw new Error('Record not found');
+          return client.variantOptionValue.delete({
+            where: {
+              storeId_variantId_optionId: { storeId: result.storeId, variantId, optionId },
+            },
+          });
+        }
         case 'deleteMany':
-          return client.variantOptionValue.deleteMany({ where: { storeId: request.storeId } });
+          return client.variantOptionValue.deleteMany({ where: {} });
         case 'upsert': {
           const existing = (await rows())[0];
           if (!existing) throw new Error('Expected a same-store composite fixture row.');
