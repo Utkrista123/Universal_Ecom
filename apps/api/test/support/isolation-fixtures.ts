@@ -290,7 +290,12 @@ async function prepareCatalogOption(client: TenantDbClient, storeId: string, mar
   const parent = catalogParents.get(catalogParentKey(storeId, marker));
   if (!parent) throw new Error('Catalog isolation product fixture was not created.');
   const option = await client.productOption.create({
-    data: { storeId, productId: parent.productId, name: `Option ${marker}`, position: 0 },
+    data: {
+      storeId,
+      productId: parent.productId,
+      name: `opt-${keyHash(marker).slice(0, 20)}`,
+      position: 0,
+    },
     select: { id: true },
   });
   catalogParents.set(catalogParentKey(storeId, marker), { ...parent, optionId: option.id });
@@ -305,7 +310,7 @@ async function prepareCatalogOptionValue(client: TenantDbClient, storeId: string
       storeId,
       productId: parent.productId,
       optionId: parent.optionId,
-      value: `Value ${marker}`,
+      value: `val-${keyHash(marker).slice(0, 20)}`,
     },
     select: { id: true },
   });
