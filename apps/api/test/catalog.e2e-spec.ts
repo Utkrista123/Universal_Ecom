@@ -222,6 +222,104 @@ describe('catalog safety net (test database)', () => {
     expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
   });
 
+  it('validates complete option selections, legacy conversion and duplicate combinations', async () => {
+    const product = await createProduct();
+    const optionIds: string[] = [];
+    const valueIds: string[] = [];
+    for (const [optionName, value] of [
+      ['Color', 'Red'],
+      ['Size', 'Large'],
+      ['Material', 'Cotton'],
+    ]) {
+      const option = await staff('post', `/v1/staff/catalog/products/${product.id}/options`).send({
+        name: optionName,
+      });
+      expectStatus(option, 201);
+      const optionId = (option.body as { id: string }).id;
+      optionIds.push(optionId);
+      const createdValue = await staff('post', `/v1/staff/catalog/options/${optionId}/values`).send(
+        { value },
+      );
+      expectStatus(createdValue, 201);
+      valueIds.push((createdValue.body as { id: string }).id);
+    }
+    const createVariant = (productId: string, ids: string[], sku = `selection-${randomUUID()}`) =>
+      staff('post', `/v1/staff/catalog/products/${productId}/variants`).send({
+        title: 'Selected variant',
+        sku,
+        priceAmount: 1000,
+        optionValueIds: ids,
+      });
+    expectStatus(await createVariant(product.id, valueIds), 201);
+    expectError(await createVariant(product.id, valueIds.slice(0, 2)), 409, 'CONFLICT');
+    expectError(
+      await createVariant(product.id, [valueIds[0]!, valueIds[1]!, valueIds[2]!, randomUUID()]),
+      400,
+      'VALIDATION_ERROR',
+    );
+    expectError(
+      await createVariant(product.id, [valueIds[0]!, valueIds[0]!, valueIds[2]!]),
+      409,
+      'CONFLICT',
+    );
+
+    const otherProduct = await createProduct();
+    const otherOption = await staff(
+      'post',
+      `/v1/staff/catalog/products/${otherProduct.id}/options`,
+    ).send({ name: 'Other' });
+    const otherValue = await staff(
+      'post',
+      `/v1/staff/catalog/options/${(otherOption.body as { id: string }).id}/values`,
+    ).send({ value: 'Other value' });
+    expectError(
+      await createVariant(product.id, [
+        valueIds[0]!,
+        valueIds[1]!,
+        (otherValue.body as { id: string }).id,
+      ]),
+      409,
+      'CONFLICT',
+    );
+
+    const legacy = await createProduct();
+    const legacyOption = await staff(
+      'post',
+      `/v1/staff/catalog/products/${legacy.id}/options`,
+    ).send({ name: 'Legacy option' });
+    const legacyValue = await staff(
+      'post',
+      `/v1/staff/catalog/options/${(legacyOption.body as { id: string }).id}/values`,
+    ).send({ value: 'Legacy value' });
+    const legacyVariantId = legacy.variants[0]!.id;
+    const converted = await staff('patch', `/v1/staff/catalog/variants/${legacyVariantId}`).send({
+      optionValueIds: [(legacyValue.body as { id: string }).id],
+    });
+    expectStatus(converted, 200);
+    expect((converted.body as { optionValueIds: string[] }).optionValueIds).toEqual([
+      (legacyValue.body as { id: string }).id,
+    ]);
+
+    const raceProduct = await createProduct();
+    const raceOption = await staff(
+      'post',
+      `/v1/staff/catalog/products/${raceProduct.id}/options`,
+    ).send({ name: 'Race' });
+    const raceValue = await staff(
+      'post',
+      `/v1/staff/catalog/options/${(raceOption.body as { id: string }).id}/values`,
+    ).send({ value: 'Race value' });
+    const raceValueId = (raceValue.body as { id: string }).id;
+    const raceResponses = await Promise.all([
+      createVariant(raceProduct.id, [raceValueId], `race-${randomUUID()}`),
+      createVariant(raceProduct.id, [raceValueId], `race-${randomUUID()}`),
+    ]);
+    expect(raceResponses.map(({ status }) => status).sort()).toEqual([201, 409]);
+    expect(
+      await prisma.variant.count({ where: { storeId: owner.store.id, productId: raceProduct.id } }),
+    ).toBe(2);
+  });
+
   it('enforces product lifecycle transitions', async () => {
     const product = await createProduct();
     for (const action of ['publish', 'unpublish', 'archive', 'unarchive'] as const) {

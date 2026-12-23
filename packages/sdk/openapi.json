@@ -11973,6 +11973,18 @@
                                   ],
                                   "type": "object"
                                 },
+                                "optionKey": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "optionValueIds": {
+                                  "items": {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
                                 "price": {
                                   "additionalProperties": false,
                                   "properties": {
@@ -12023,7 +12035,9 @@
                                 "trackStock",
                                 "status",
                                 "inventoryLevel",
-                                "weightGrams"
+                                "weightGrams",
+                                "optionKey",
+                                "optionValueIds"
                               ],
                               "type": "object"
                             },
@@ -12176,6 +12190,15 @@
                         "maximum": 2147483647,
                         "minimum": 0,
                         "type": "integer"
+                      },
+                      "optionValueIds": {
+                        "items": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "type": "array"
                       },
                       "priceAmount": {
                         "maximum": 2147483647,
@@ -12427,6 +12450,18 @@
                             ],
                             "type": "object"
                           },
+                          "optionKey": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "optionValueIds": {
+                            "items": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "price": {
                             "additionalProperties": false,
                             "properties": {
@@ -12477,7 +12512,9 @@
                           "trackStock",
                           "status",
                           "inventoryLevel",
-                          "weightGrams"
+                          "weightGrams",
+                          "optionKey",
+                          "optionValueIds"
                         ],
                         "type": "object"
                       },
@@ -12838,6 +12875,18 @@
                             ],
                             "type": "object"
                           },
+                          "optionKey": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "optionValueIds": {
+                            "items": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "price": {
                             "additionalProperties": false,
                             "properties": {
@@ -12888,7 +12937,9 @@
                           "trackStock",
                           "status",
                           "inventoryLevel",
-                          "weightGrams"
+                          "weightGrams",
+                          "optionKey",
+                          "optionValueIds"
                         ],
                         "type": "object"
                       },
@@ -13226,6 +13277,18 @@
                             ],
                             "type": "object"
                           },
+                          "optionKey": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "optionValueIds": {
+                            "items": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "price": {
                             "additionalProperties": false,
                             "properties": {
@@ -13276,7 +13339,9 @@
                           "trackStock",
                           "status",
                           "inventoryLevel",
-                          "weightGrams"
+                          "weightGrams",
+                          "optionKey",
+                          "optionValueIds"
                         ],
                         "type": "object"
                       },
@@ -13637,6 +13702,18 @@
                             ],
                             "type": "object"
                           },
+                          "optionKey": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "optionValueIds": {
+                            "items": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "price": {
                             "additionalProperties": false,
                             "properties": {
@@ -13687,7 +13764,9 @@
                           "trackStock",
                           "status",
                           "inventoryLevel",
-                          "weightGrams"
+                          "weightGrams",
+                          "optionKey",
+                          "optionValueIds"
                         ],
                         "type": "object"
                       },
@@ -14888,6 +14967,18 @@
                             ],
                             "type": "object"
                           },
+                          "optionKey": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "optionValueIds": {
+                            "items": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "price": {
                             "additionalProperties": false,
                             "properties": {
@@ -14938,7 +15029,9 @@
                           "trackStock",
                           "status",
                           "inventoryLevel",
-                          "weightGrams"
+                          "weightGrams",
+                          "optionKey",
+                          "optionValueIds"
                         ],
                         "type": "object"
                       },
@@ -15263,6 +15356,18 @@
                             ],
                             "type": "object"
                           },
+                          "optionKey": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "optionValueIds": {
+                            "items": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "price": {
                             "additionalProperties": false,
                             "properties": {
@@ -15313,7 +15418,9 @@
                           "trackStock",
                           "status",
                           "inventoryLevel",
-                          "weightGrams"
+                          "weightGrams",
+                          "optionKey",
+                          "optionValueIds"
                         ],
                         "type": "object"
                       },
@@ -15638,6 +15745,18 @@
                             ],
                             "type": "object"
                           },
+                          "optionKey": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "optionValueIds": {
+                            "items": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "price": {
                             "additionalProperties": false,
                             "properties": {
@@ -15688,7 +15807,9 @@
                           "trackStock",
                           "status",
                           "inventoryLevel",
-                          "weightGrams"
+                          "weightGrams",
+                          "optionKey",
+                          "optionValueIds"
                         ],
                         "type": "object"
                       },
@@ -15835,6 +15956,15 @@
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "optionValueIds": {
+                    "items": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "maxItems": 3,
+                    "type": "array"
+                  },
                   "priceAmount": {
                     "maximum": 2147483647,
                     "minimum": 0,
@@ -15964,6 +16094,18 @@
                       ],
                       "type": "object"
                     },
+                    "optionKey": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "optionValueIds": {
+                      "items": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "price": {
                       "additionalProperties": false,
                       "properties": {
@@ -16014,7 +16156,9 @@
                     "trackStock",
                     "status",
                     "inventoryLevel",
-                    "weightGrams"
+                    "weightGrams",
+                    "optionKey",
+                    "optionValueIds"
                   ],
                   "type": "object"
                 }
@@ -16168,6 +16312,15 @@
                     "nullable": true,
                     "type": "integer"
                   },
+                  "optionValueIds": {
+                    "items": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "maxItems": 3,
+                    "type": "array"
+                  },
                   "priceAmount": {
                     "maximum": 2147483647,
                     "minimum": 0,
@@ -16292,6 +16445,18 @@
                       ],
                       "type": "object"
                     },
+                    "optionKey": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "optionValueIds": {
+                      "items": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "price": {
                       "additionalProperties": false,
                       "properties": {
@@ -16342,7 +16507,9 @@
                     "trackStock",
                     "status",
                     "inventoryLevel",
-                    "weightGrams"
+                    "weightGrams",
+                    "optionKey",
+                    "optionValueIds"
                   ],
                   "type": "object"
                 }
@@ -16570,6 +16737,18 @@
                       ],
                       "type": "object"
                     },
+                    "optionKey": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "optionValueIds": {
+                      "items": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "price": {
                       "additionalProperties": false,
                       "properties": {
@@ -16620,7 +16799,9 @@
                     "trackStock",
                     "status",
                     "inventoryLevel",
-                    "weightGrams"
+                    "weightGrams",
+                    "optionKey",
+                    "optionValueIds"
                   ],
                   "type": "object"
                 }

@@ -88,6 +88,8 @@ const variantResponse = z.strictObject({
   status: z.enum(['ACTIVE', 'INACTIVE']),
   inventoryLevel: inventoryResponse.nullable(),
   weightGrams: z.number().int().nullable(),
+  optionKey: z.string().nullable(),
+  optionValueIds: z.array(z.string().uuid()),
 });
 const productResponse = z.strictObject({
   id: z.string().uuid(),
@@ -377,6 +379,7 @@ export class CatalogController {
         quantityOnHand: { type: 'integer', minimum: 0, default: 0 },
         allowBackorder: { type: 'boolean', default: false },
         lowStockThreshold: { type: 'integer', minimum: 0, default: 0 },
+        optionValueIds: { type: 'array', maxItems: 3, items: { type: 'string', format: 'uuid' } },
       },
     },
   })
@@ -519,6 +522,7 @@ export class CatalogController {
         compareAtAmount: { type: 'integer', minimum: 0, nullable: true },
         trackStock: { type: 'boolean' },
         status: { type: 'string', enum: ['ACTIVE', 'INACTIVE'] },
+        optionValueIds: { type: 'array', maxItems: 3, items: { type: 'string', format: 'uuid' } },
       },
     },
   })

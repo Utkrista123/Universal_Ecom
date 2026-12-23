@@ -5069,6 +5069,8 @@ export interface operations {
                   /** Format: uuid */
                   variantId: string;
                 } | null;
+                optionKey: string | null;
+                optionValueIds: string[];
                 price: {
                   amount: number;
                   currency: string;
@@ -5127,6 +5129,7 @@ export interface operations {
             compareAtAmount?: number | null;
             /** @default 0 */
             lowStockThreshold?: number;
+            optionValueIds?: string[];
             priceAmount: number;
             /** @default 0 */
             quantityOnHand?: number;
@@ -5199,6 +5202,8 @@ export interface operations {
                 /** Format: uuid */
                 variantId: string;
               } | null;
+              optionKey: string | null;
+              optionValueIds: string[];
               price: {
                 amount: number;
                 currency: string;
@@ -5327,6 +5332,8 @@ export interface operations {
                 /** Format: uuid */
                 variantId: string;
               } | null;
+              optionKey: string | null;
+              optionValueIds: string[];
               price: {
                 amount: number;
                 currency: string;
@@ -5440,6 +5447,8 @@ export interface operations {
                 /** Format: uuid */
                 variantId: string;
               } | null;
+              optionKey: string | null;
+              optionValueIds: string[];
               price: {
                 amount: number;
                 currency: string;
@@ -5568,6 +5577,8 @@ export interface operations {
                 /** Format: uuid */
                 variantId: string;
               } | null;
+              optionKey: string | null;
+              optionValueIds: string[];
               price: {
                 amount: number;
                 currency: string;
@@ -6015,6 +6026,8 @@ export interface operations {
                 /** Format: uuid */
                 variantId: string;
               } | null;
+              optionKey: string | null;
+              optionValueIds: string[];
               price: {
                 amount: number;
                 currency: string;
@@ -6129,6 +6142,8 @@ export interface operations {
                 /** Format: uuid */
                 variantId: string;
               } | null;
+              optionKey: string | null;
+              optionValueIds: string[];
               price: {
                 amount: number;
                 currency: string;
@@ -6243,6 +6258,8 @@ export interface operations {
                 /** Format: uuid */
                 variantId: string;
               } | null;
+              optionKey: string | null;
+              optionValueIds: string[];
               price: {
                 amount: number;
                 currency: string;
@@ -6304,6 +6321,7 @@ export interface operations {
           compareAtAmount?: number | null;
           /** @default 0 */
           lowStockThreshold?: number;
+          optionValueIds?: string[];
           priceAmount: number;
           /** @default 0 */
           quantityOnHand?: number;
@@ -6343,6 +6361,8 @@ export interface operations {
               /** Format: uuid */
               variantId: string;
             } | null;
+            optionKey: string | null;
+            optionValueIds: string[];
             price: {
               amount: number;
               currency: string;
@@ -6413,6 +6433,7 @@ export interface operations {
       content: {
         'application/json': {
           compareAtAmount?: number | null;
+          optionValueIds?: string[];
           priceAmount?: number;
           sku?: string;
           /** @enum {string} */
@@ -6451,6 +6472,8 @@ export interface operations {
               /** Format: uuid */
               variantId: string;
             } | null;
+            optionKey: string | null;
+            optionValueIds: string[];
             price: {
               amount: number;
               currency: string;
@@ -6546,6 +6569,8 @@ export interface operations {
               /** Format: uuid */
               variantId: string;
             } | null;
+            optionKey: string | null;
+            optionValueIds: string[];
             price: {
               amount: number;
               currency: string;

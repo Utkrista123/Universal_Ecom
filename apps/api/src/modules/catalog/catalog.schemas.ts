@@ -53,6 +53,7 @@ const variantInputSchema = z
     allowBackorder: z.boolean().default(false),
     lowStockThreshold: nonnegativeInt.default(0),
     weightGrams,
+    optionValueIds: z.array(uuid).max(3).optional(),
   })
   .strict()
   .refine((value) => value.compareAtAmount == null || value.compareAtAmount >= value.priceAmount, {
@@ -93,6 +94,7 @@ export const variantUpdateSchema = z
     trackStock: z.boolean().optional(),
     status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
     weightGrams,
+    optionValueIds: z.array(uuid).max(3).optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'At least one field is required.');

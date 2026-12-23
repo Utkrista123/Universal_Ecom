@@ -4,7 +4,10 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import type { TenantDbClient } from '../../infra/database/tenant-db.service.js';
+import type {
+  TenantDbClient,
+  TenantDbTransactionClient,
+} from '../../infra/database/tenant-db.service.js';
 import { TenantDbService } from '../../infra/database/tenant-db.service.js';
 import { TenantContextService } from '../../common/tenancy/tenant-context.js';
 import { availableSlug } from './catalog-slug.js';
@@ -25,7 +28,7 @@ const productRelations = {
   images: { orderBy: [{ position: 'asc' as const }, { id: 'asc' as const }] },
   variants: {
     orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
-    include: { inventoryLevel: true },
+    include: { inventoryLevel: true, optionValues: { select: { optionValueId: true } } },
   },
 };
 
@@ -380,6 +383,12 @@ export class CatalogService {
         });
         const variantCount = await tx.variant.count({ where: { productId } });
         if (variantCount >= 100) throw conflict('A product cannot have more than 100 variants.');
+        const selection = await this.resolveOptionSelection(
+          tx,
+          productId,
+          input.optionValueIds,
+          true,
+        );
         const created = await tx.variant.create({
           data: {
             storeId,
@@ -390,6 +399,7 @@ export class CatalogService {
             compareAtAmount: input.compareAtAmount ?? null,
             weightGrams: input.weightGrams ?? null,
             trackStock: input.trackStock,
+            optionKey: selection?.optionKey ?? null,
           },
           select: { id: true },
         });
@@ -402,6 +412,17 @@ export class CatalogService {
             lowStockThreshold: input.lowStockThreshold,
           },
         });
+        if (selection) {
+          await tx.variantOptionValue.createMany({
+            data: selection.optionValueIds.map((optionValueId) => ({
+              storeId,
+              productId,
+              variantId: created.id,
+              optionId: selection.optionIdsByValue.get(optionValueId)!,
+              optionValueId,
+            })),
+          });
+        }
         return created;
       });
       return this.getVariant(variant.id);
@@ -556,7 +577,36 @@ export class CatalogService {
       });
     }
     try {
-      await this.db.variant.update({ where: { id: variantId }, data: input });
+      await this.db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id: current.productId },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+        const selection = await this.resolveOptionSelection(
+          tx,
+          current.productId,
+          input.optionValueIds,
+          false,
+        );
+        const { optionValueIds: _optionValueIds, ...variantData } = input;
+        await tx.variant.update({
+          where: { id: variantId },
+          data: selection ? { ...variantData, optionKey: selection.optionKey } : variantData,
+        });
+        if (selection) {
+          await tx.variantOptionValue.deleteMany({ where: { variantId } });
+          await tx.variantOptionValue.createMany({
+            data: selection.optionValueIds.map((optionValueId) => ({
+              storeId: current.storeId,
+              productId: current.productId,
+              variantId,
+              optionId: selection.optionIdsByValue.get(optionValueId)!,
+              optionValueId,
+            })),
+          });
+        }
+      });
     } catch (error) {
       if (uniqueViolation(error)) throw conflict('The variant SKU is already in use.');
       throw error;
@@ -649,10 +699,49 @@ export class CatalogService {
     return variant;
   }
 
+  private async resolveOptionSelection(
+    tx: TenantDbTransactionClient,
+    productId: string,
+    optionValueIds: string[] | undefined,
+    creating: boolean,
+  ) {
+    const options = await tx.productOption.findMany({ where: { productId }, select: { id: true } });
+    if (options.length === 0) {
+      if (optionValueIds && optionValueIds.length > 0)
+        throw conflict('Option values cannot be selected on a product without options.');
+      return null;
+    }
+    if (!optionValueIds) {
+      if (creating) throw conflict('A new variant must select one value from every option.');
+      return null;
+    }
+    if (optionValueIds.length !== options.length)
+      throw conflict('A variant must select exactly one value from every option.');
+    if (new Set(optionValueIds).size !== optionValueIds.length)
+      throw conflict('A variant cannot select the same option value twice.');
+    const values = await tx.productOptionValue.findMany({
+      where: { id: { in: optionValueIds }, productId },
+      select: { id: true, optionId: true },
+    });
+    if (values.length !== optionValueIds.length)
+      throw conflict('Option values must belong to the same product and store.');
+    const optionIds = new Set(options.map(({ id }) => id));
+    if (
+      values.some(({ optionId }) => !optionIds.has(optionId)) ||
+      new Set(values.map(({ optionId }) => optionId)).size !== options.length
+    )
+      throw conflict('A variant must select exactly one value from every option.');
+    return {
+      optionValueIds: [...optionValueIds].sort(),
+      optionKey: [...optionValueIds].sort().join(','),
+      optionIdsByValue: new Map(values.map(({ id, optionId }) => [id, optionId])),
+    };
+  }
+
   private async getVariant(id: string) {
     const variant = await this.db.variant.findUnique({
       where: { id },
-      include: { inventoryLevel: true },
+      include: { inventoryLevel: true, optionValues: { select: { optionValueId: true } } },
     });
     if (!variant) throw notFound('Variant not found.');
     return {
@@ -666,6 +755,8 @@ export class CatalogService {
           : { amount: variant.compareAtAmount, currency: this.currency },
       trackStock: variant.trackStock,
       weightGrams: variant.weightGrams,
+      optionKey: variant.optionKey,
+      optionValueIds: variant.optionValues.map(({ optionValueId }) => optionValueId),
       status: variant.status,
       inventoryLevel: variant.inventoryLevel,
     };
@@ -697,6 +788,8 @@ export class CatalogService {
             : { amount: variant.compareAtAmount, currency: this.currency },
         trackStock: variant.trackStock,
         weightGrams: variant.weightGrams,
+        optionKey: variant.optionKey,
+        optionValueIds: variant.optionValues.map(({ optionValueId }) => optionValueId),
         status: variant.status,
         inventoryLevel: variant.inventoryLevel,
       })),
