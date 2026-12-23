@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "lint": "eslint .",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@repo/sdk": "workspace:*",
@@ -24,6 +25,7 @@
     "@types/react": "19.2.0",
     "@types/react-dom": "19.2.0",
     "tailwindcss": "4.1.18",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
   }
 }

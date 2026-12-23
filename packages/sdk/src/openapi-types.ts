@@ -7590,6 +7590,18 @@ export interface operations {
               altText: string | null;
               url: string;
             }[];
+            options: {
+              /** Format: uuid */
+              id: string;
+              name: string;
+              position: number;
+              values: {
+                /** Format: uuid */
+                id: string;
+                position: number;
+                value: string;
+              }[];
+            }[];
             slug: string;
             title: string;
             variants: {
@@ -7600,6 +7612,7 @@ export interface operations {
               /** Format: uuid */
               id: string;
               inStock: boolean;
+              optionValueIds: string[];
               price: {
                 amount: number;
                 currency: string;

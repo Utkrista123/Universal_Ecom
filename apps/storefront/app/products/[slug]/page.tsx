@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Container } from '@repo/ui';
-import { AddToCartForm } from '../../../components/cart-forms';
 import { ProductGallery } from '../../../components/storefront-interactions';
+import { VariantPicker } from '../../../components/variant-picker';
 import { storefrontClient, storefrontLocale } from '../../../lib/storefront-api';
 import MarkdownIt from 'markdown-it';
 
@@ -19,7 +19,6 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   });
   if (result.error || !result.data) notFound();
   const product = result.data;
-  const selected = product.variants.find((variant) => variant.inStock) ?? product.variants[0];
   const locale = storefrontLocale();
   return (
     <main>
@@ -52,14 +51,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 ))}
               </dl>
             )}
-            {selected && (
-              <AddToCartForm
-                variantId={selected.id}
-                disabled={!selected.inStock}
-                variants={product.variants}
-                locale={locale}
-              />
-            )}
+            <VariantPicker options={product.options} variants={product.variants} locale={locale} />
           </div>
         </div>
       </Container>

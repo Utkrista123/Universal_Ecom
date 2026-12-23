@@ -230,6 +230,18 @@ export class StorefrontCatalogService {
         description: true,
         attributes: true,
         categoryId: true,
+        options: {
+          orderBy: [{ position: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            position: true,
+            values: {
+              orderBy: [{ position: 'asc' }, { id: 'asc' }],
+              select: { id: true, value: true, position: true },
+            },
+          },
+        },
         images: {
           orderBy: [{ position: 'asc' }, { id: 'asc' }],
           select: { url: true, altText: true },
@@ -245,6 +257,7 @@ export class StorefrontCatalogService {
             compareAtAmount: true,
             trackStock: true,
             inventoryLevel: { select: { quantityOnHand: true } },
+            optionValues: { select: { optionValueId: true } },
           },
         },
       },
@@ -265,12 +278,23 @@ export class StorefrontCatalogService {
       ancestors.unshift({ name: category.name, slug: category.slug });
       categoryId = category.parentId;
     }
+    const usedValueIds = new Set(
+      product.variants.flatMap((variant) =>
+        variant.optionValues.map(({ optionValueId }) => optionValueId),
+      ),
+    );
     return {
       id: product.id,
       title: product.title,
       slug: product.slug,
       description: product.description,
       attributes: product.attributes as Record<string, string | number | boolean>,
+      options: product.options
+        .map((option) => ({
+          ...option,
+          values: option.values.filter(({ id }) => usedValueIds.has(id)),
+        }))
+        .filter((option) => option.values.length > 0),
       images: product.images,
       variants: product.variants.map((variant) => ({
         id: variant.id,
@@ -279,6 +303,7 @@ export class StorefrontCatalogService {
         price: this.money(variant.priceAmount),
         compareAt: variant.compareAtAmount === null ? null : this.money(variant.compareAtAmount),
         inStock: inStock(variant),
+        optionValueIds: variant.optionValues.map(({ optionValueId }) => optionValueId),
       })),
       category: ancestors,
     };

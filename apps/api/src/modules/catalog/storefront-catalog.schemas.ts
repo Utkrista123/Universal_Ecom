@@ -68,6 +68,14 @@ export const storefrontProductDetailSchema = z.strictObject({
   slug: z.string(),
   description: z.string(),
   attributes: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+  options: z.array(
+    z.strictObject({
+      id: uuid,
+      name: z.string(),
+      position: z.number().int(),
+      values: z.array(z.strictObject({ id: uuid, value: z.string(), position: z.number().int() })),
+    }),
+  ),
   images: z.array(storefrontImageSchema),
   variants: z.array(
     z.strictObject({
@@ -77,6 +85,7 @@ export const storefrontProductDetailSchema = z.strictObject({
       price: storefrontMoneySchema,
       compareAt: storefrontMoneySchema.nullable(),
       inStock: z.boolean(),
+      optionValueIds: z.array(uuid),
     }),
   ),
   category: z.array(z.strictObject({ name: z.string(), slug: z.string() })),

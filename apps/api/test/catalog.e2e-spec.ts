@@ -320,6 +320,38 @@ describe('catalog safety net (test database)', () => {
     ).toBe(2);
   });
 
+  it('returns storefront options and option value IDs without tenant or stock fields', async () => {
+    const product = await createProduct();
+    const optionResponse = await staff(
+      'post',
+      `/v1/staff/catalog/products/${product.id}/options`,
+    ).send({ name: 'Color' });
+    const optionId = (optionResponse.body as { id: string }).id;
+    const valueResponse = await staff('post', `/v1/staff/catalog/options/${optionId}/values`).send({
+      value: 'Red',
+    });
+    const valueId = (valueResponse.body as { id: string }).id;
+    await staff('post', `/v1/staff/catalog/products/${product.id}/variants`).send({
+      title: 'Red variant',
+      sku: `storefront-${randomUUID()}`,
+      priceAmount: 1100,
+      optionValueIds: [valueId],
+    });
+    expectStatus(await staff('post', `/v1/staff/catalog/products/${product.id}/publish`), 200);
+    const response = await request(app.getHttpServer())
+      .get(`/v1/storefront/products/${product.slug}`)
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(response, 200);
+    expect(response.body).toMatchObject({
+      options: [{ id: optionId, values: [{ id: valueId, value: 'Red' }] }],
+    });
+    expect(JSON.stringify(response.body)).not.toContain('storeId');
+    expect(JSON.stringify(response.body)).not.toContain('quantityOnHand');
+    expect((response.body as { variants: Array<{ optionValueIds: string[] }> }).variants).toEqual(
+      expect.arrayContaining([expect.objectContaining({ optionValueIds: [valueId] })]),
+    );
+  });
+
   it('enforces product lifecycle transitions', async () => {
     const product = await createProduct();
     for (const action of ['publish', 'unpublish', 'archive', 'unarchive'] as const) {
