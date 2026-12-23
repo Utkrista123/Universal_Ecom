@@ -11,6 +11,13 @@ export default async function OrdersPage({
 }) {
   const params = await searchParams;
   const profile = await requireProfile();
+  if (!profile.activeStore)
+    return (
+      <main className="admin-page">
+        <AdminHeader profile={profile} />
+        <p className="admin-notice">Choose a store to continue</p>
+      </main>
+    );
   const client = await staffClient();
   if (!client) return null;
   const fulfilmentStatus = ['PENDING', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'].includes(

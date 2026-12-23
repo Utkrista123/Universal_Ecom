@@ -25,6 +25,13 @@ function formatAddressLines(name: string, address: OrderAddress): string[] {
 
 export default async function OrderDetail({ params }: { params: Promise<{ orderId: string }> }) {
   const profile = await requireProfile();
+  if (!profile.activeStore)
+    return (
+      <main className="admin-page admin-detail-page">
+        <AdminHeader profile={profile} />
+        <p className="admin-notice">Choose a store to continue</p>
+      </main>
+    );
   const { orderId } = await params;
   const client = await staffClient();
   if (!client) return null;

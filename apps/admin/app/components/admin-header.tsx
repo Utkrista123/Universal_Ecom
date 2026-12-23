@@ -33,6 +33,9 @@ export function AdminHeader({ profile }: { profile: AdminProfile }) {
                   </option>
                 ))}
             </select>
+            <button className="admin-button admin-button-primary" type="submit">
+              Switch
+            </button>
           </form>
         )}
         <span className="admin-email">{profile.email}</span>
