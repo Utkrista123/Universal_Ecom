@@ -38,6 +38,10 @@ function notFound(message: string): NotFoundException {
   return new NotFoundException(message, { errorCode: 'NOT_FOUND' });
 }
 
+function isSerializationConflict(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2034';
+}
+
 function cursorEncode(createdAt: Date, id: string): string {
   return Buffer.from(JSON.stringify({ createdAt: createdAt.toISOString(), id })).toString(
     'base64url',
@@ -144,24 +148,44 @@ export class CatalogService {
   }
 
   async moveCategory(categoryId: string, parentId: string | null) {
-    await this.requireCategory(categoryId);
-    if (parentId === categoryId) throw conflict('A category cannot be its own parent.');
-    if (parentId) {
-      let ancestorId: string | null = parentId;
-      const visited = new Set<string>();
-      while (ancestorId) {
-        if (ancestorId === categoryId) throw conflict('Moving this category would create a cycle.');
-        if (visited.has(ancestorId)) throw conflict('The category tree already contains a cycle.');
-        visited.add(ancestorId);
-        const ancestor = await this.requireCategory(ancestorId);
-        ancestorId = ancestor.parentId;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await this.db.$transaction(
+          async (tx) => {
+            const category = await tx.category.findUnique({ where: { id: categoryId } });
+            if (!category) throw notFound('Category not found.');
+            if (parentId === categoryId) throw conflict('A category cannot be its own parent.');
+            if (parentId) {
+              let ancestorId: string | null = parentId;
+              const visited = new Set<string>();
+              while (ancestorId) {
+                if (ancestorId === categoryId)
+                  throw conflict('Moving this category would create a cycle.');
+                if (visited.has(ancestorId))
+                  throw conflict('The category tree already contains a cycle.');
+                visited.add(ancestorId);
+                const ancestor: { parentId: string | null } | null = await tx.category.findUnique({
+                  where: { id: ancestorId },
+                  select: { parentId: true },
+                });
+                if (!ancestor) throw notFound('Category not found.');
+                ancestorId = ancestor.parentId;
+              }
+            }
+            return tx.category.update({
+              where: { id: categoryId },
+              data: { parentId },
+              select: { id: true, parentId: true, name: true, slug: true, position: true },
+            });
+          },
+          { isolationLevel: 'Serializable' },
+        );
+      } catch (error) {
+        if (!isSerializationConflict(error)) throw error;
+        if (attempt === 2) throw conflict('Category move could not be completed.');
       }
     }
-    return this.db.category.update({
-      where: { id: categoryId },
-      data: { parentId },
-      select: { id: true, parentId: true, name: true, slug: true, position: true },
-    });
+    throw conflict('Category move could not be completed.');
   }
 
   async deleteCategory(categoryId: string): Promise<void> {

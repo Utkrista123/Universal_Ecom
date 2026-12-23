@@ -282,6 +282,91 @@ describe('catalog safety net (test database)', () => {
     expect(product.id).toEqual(expect.any(String));
   });
 
+  it('serializes five opposing category move races without creating a cycle', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const first = await staff('post', '/v1/staff/catalog/categories').send({
+        name: `Race A ${round}`,
+        slug: `race-a-${round}-${randomUUID()}`,
+      });
+      const second = await staff('post', '/v1/staff/catalog/categories').send({
+        name: `Race B ${round}`,
+        slug: `race-b-${round}-${randomUUID()}`,
+      });
+      expectStatus(first, 201);
+      expectStatus(second, 201);
+      const [moveA, moveB] = await Promise.all([
+        staff('patch', `/v1/staff/catalog/categories/${first.body.id}/parent`).send({
+          parentId: second.body.id,
+        }),
+        staff('patch', `/v1/staff/catalog/categories/${second.body.id}/parent`).send({
+          parentId: first.body.id,
+        }),
+      ]);
+      expect(
+        [moveA.status, moveB.status].sort(),
+        `responses=${JSON.stringify([moveA.body, moveB.body])}`,
+      ).toEqual([200, 409]);
+      const rejected = moveA.status === 409 ? moveA : moveB;
+      expectError(rejected, 409, 'CONFLICT');
+      const rows = await prisma.category.findMany({
+        where: { storeId: owner.store.id, id: { in: [first.body.id, second.body.id] } },
+        select: { id: true, parentId: true },
+      });
+      const byId = new Map(rows.map((row) => [row.id, row.parentId]));
+      for (const row of rows) {
+        const seen = new Set<string>();
+        let parent = row.parentId;
+        while (parent) {
+          expect(seen.has(parent)).toBe(false);
+          seen.add(parent);
+          parent = byId.get(parent) ?? null;
+        }
+      }
+    }
+  });
+
+  it('serializes five opposing longer-chain moves without creating a cycle', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const create = async (name: string, parentId?: string) => {
+        const response = await staff('post', '/v1/staff/catalog/categories').send({
+          name: `${name} ${round}`,
+          slug: `${name.toLowerCase()}-${round}-${randomUUID()}`,
+          ...(parentId ? { parentId } : {}),
+        });
+        expectStatus(response, 201);
+        return response.body as { id: string };
+      };
+      const a = await create('A');
+      const c = await create('C', a.id);
+      const b = await create('B');
+      const d = await create('D', b.id);
+      const [moveA, moveB] = await Promise.all([
+        staff('patch', `/v1/staff/catalog/categories/${a.id}/parent`).send({ parentId: d.id }),
+        staff('patch', `/v1/staff/catalog/categories/${b.id}/parent`).send({ parentId: c.id }),
+      ]);
+      expect(
+        [moveA.status, moveB.status].sort(),
+        `responses=${JSON.stringify([moveA.body, moveB.body])}`,
+      ).toEqual([200, 409]);
+      const rejected = moveA.status === 409 ? moveA : moveB;
+      expectError(rejected, 409, 'CONFLICT');
+      const rows = await prisma.category.findMany({
+        where: { storeId: owner.store.id, id: { in: [a.id, b.id, c.id, d.id] } },
+        select: { id: true, parentId: true },
+      });
+      const byId = new Map(rows.map((row) => [row.id, row.parentId]));
+      for (const row of rows) {
+        const seen = new Set<string>();
+        let parent = row.parentId;
+        while (parent) {
+          expect(seen.has(parent)).toBe(false);
+          seen.add(parent);
+          parent = byId.get(parent) ?? null;
+        }
+      }
+    }
+  });
+
   it('manages variants, deactivation, stock and images', async () => {
     const product = await createProduct();
     const variant = await staff('post', `/v1/staff/catalog/products/${product.id}/variants`).send({
