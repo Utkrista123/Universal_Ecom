@@ -43,10 +43,13 @@ describe('model registry', () => {
       'OrderItem',
       'Product',
       'ProductImage',
+      'ProductOption',
+      'ProductOptionValue',
       'StoreApiKey',
       'StoreDomain',
       'StoreSettings',
       'Variant',
+      'VariantOptionValue',
     ]);
     expect(() => assertAllModelsClassified()).not.toThrow();
   });
