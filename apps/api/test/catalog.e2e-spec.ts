@@ -337,7 +337,7 @@ describe('catalog safety net (test database)', () => {
       priceAmount: 1100,
       optionValueIds: [valueId],
     });
-    expectStatus(await staff('post', `/v1/staff/catalog/products/${product.id}/publish`), 200);
+    expectStatus(await staff('post', `/v1/staff/catalog/products/${product.id}/publish`), 201);
     const response = await request(app.getHttpServer())
       .get(`/v1/storefront/products/${product.slug}`)
       .set('X-Store-Key', owner.store.key);
