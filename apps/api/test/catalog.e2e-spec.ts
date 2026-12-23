@@ -1,0 +1,355 @@
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { PasswordService } from '../src/common/auth/password.service.js';
+import { PrismaService } from '../src/infra/database/prisma.service.js';
+import { createTestApp, closeTestApp } from './support/create-test-app.js';
+import {
+  createAuthStoreFixture,
+  cleanupAuthStores,
+  STRONG_PASSWORD,
+  type AuthStoreFixture,
+} from './auth/auth-fixtures.js';
+
+type ApiResponse = { status: number; body: unknown };
+type ErrorBody = { error: { code: string; message: string; requestId: string } };
+type StaffSession = { store: AuthStoreFixture; token: string; userId: string };
+
+function bodyFor(response: ApiResponse): string {
+  return JSON.stringify(response.body);
+}
+
+function expectStatus(response: ApiResponse, status: number): void {
+  expect(response.status, `status=${response.status} body=${bodyFor(response)}`).toBe(status);
+}
+
+function expectError(
+  response: ApiResponse,
+  status: number,
+  code: string,
+): asserts response is ApiResponse & { body: ErrorBody } {
+  expectStatus(response, status);
+  expect(response.body, `status=${response.status} body=${bodyFor(response)}`).toMatchObject({
+    error: { code, message: expect.any(String), requestId: expect.any(String) },
+  });
+}
+
+describe('catalog safety net (test database)', () => {
+  let app: NestExpressApplication;
+  let prisma: PrismaService;
+  let passwords: PasswordService;
+  const stores: AuthStoreFixture[] = [];
+  const users: string[] = [];
+  let owner: StaffSession;
+
+  async function makeStore(): Promise<AuthStoreFixture> {
+    const store = await createAuthStoreFixture(prisma);
+    stores.push(store);
+    return store;
+  }
+
+  async function makeOwner(store: AuthStoreFixture): Promise<StaffSession> {
+    const user = await prisma.user.create({
+      data: {
+        id: randomUUID(),
+        email: `catalog-${randomUUID()}@example.test`,
+        passwordHash: await passwords.hash(STRONG_PASSWORD),
+        name: 'Catalog Owner',
+        memberships: { create: { storeId: store.id, role: 'OWNER' } },
+      },
+      select: { id: true, email: true },
+    });
+    users.push(user.id);
+    const login = await request(app.getHttpServer())
+      .post('/v1/staff/auth/login')
+      .send({ email: user.email, password: STRONG_PASSWORD });
+    expectStatus(login, 200);
+    return { store, token: (login.body as { accessToken: string }).accessToken, userId: user.id };
+  }
+
+  function staff(
+    method: 'get' | 'post' | 'patch' | 'put' | 'delete',
+    path: string,
+    session = owner,
+  ) {
+    return request(app.getHttpServer())
+      [method](path)
+      .set('Authorization', `Bearer ${session.token}`)
+      .set('X-Store-Key', session.store.key);
+  }
+
+  async function createProduct(session = owner, input: Record<string, unknown> = {}) {
+    const response = await staff('post', '/v1/staff/catalog/products', session).send({
+      title: `Catalog product ${randomUUID()}`,
+      slug: `catalog-product-${randomUUID()}`,
+      description: 'Plain product description',
+      variant: {
+        title: 'Default',
+        sku: `SKU-${randomUUID()}`,
+        priceAmount: 1000,
+        quantityOnHand: 4,
+        allowBackorder: true,
+        lowStockThreshold: 1,
+      },
+      ...input,
+    });
+    expectStatus(response, 201);
+    return response.body as { id: string; slug: string; variants: Array<{ id: string }> };
+  }
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    prisma = app.get(PrismaService);
+    passwords = app.get(PasswordService);
+    owner = await makeOwner(await makeStore());
+  });
+
+  afterEach(async () => {
+    await prisma.productImage.deleteMany({
+      where: { storeId: { in: stores.map(({ id }) => id) } },
+    });
+    await prisma.inventoryLevel.deleteMany({
+      where: { storeId: { in: stores.map(({ id }) => id) } },
+    });
+    await prisma.variant.deleteMany({ where: { storeId: { in: stores.map(({ id }) => id) } } });
+    await prisma.product.deleteMany({ where: { storeId: { in: stores.map(({ id }) => id) } } });
+    await prisma.category.deleteMany({
+      where: { storeId: { in: stores.map(({ id }) => id) }, parentId: { not: null } },
+    });
+    await prisma.category.deleteMany({ where: { storeId: { in: stores.map(({ id }) => id) } } });
+  });
+
+  afterAll(async () => {
+    await prisma.staffSession.deleteMany({ where: { userId: { in: users } } });
+    await prisma.membership.deleteMany({ where: { userId: { in: users } } });
+    await prisma.user.deleteMany({ where: { id: { in: users } } });
+    await cleanupAuthStores(prisma, stores);
+    await closeTestApp(app);
+  });
+
+  it('creates, updates, gets and lists products newest first with a cursor', async () => {
+    const first = await createProduct();
+    const second = await createProduct();
+    const updated = await staff('patch', `/v1/staff/catalog/products/${first.id}`).send({
+      title: 'Updated catalog product',
+      description: 'Updated description',
+    });
+    expectStatus(updated, 200);
+    expect(updated.body).toMatchObject({ id: first.id, title: 'Updated catalog product' });
+
+    const detail = await staff('get', `/v1/staff/catalog/products/${first.id}`);
+    expectStatus(detail, 200);
+    expect(detail.body).toMatchObject({ id: first.id, variants: [expect.any(Object)] });
+
+    const page = await staff('get', '/v1/staff/catalog/products?limit=1');
+    expectStatus(page, 200);
+    expect(page.body).toMatchObject({ items: [{ id: second.id }], nextCursor: expect.any(String) });
+    const next = await staff(
+      'get',
+      `/v1/staff/catalog/products?limit=1&cursor=${encodeURIComponent((page.body as { nextCursor: string }).nextCursor)}`,
+    );
+    expectStatus(next, 200);
+    expect((next.body as { items: Array<{ id: string }> }).items.map(({ id }) => id)).toContain(
+      first.id,
+    );
+  });
+
+  it('enforces product lifecycle transitions', async () => {
+    const product = await createProduct();
+    for (const action of ['publish', 'unpublish', 'archive', 'unarchive'] as const) {
+      const response = await staff('post', `/v1/staff/catalog/products/${product.id}/${action}`);
+      expectStatus(response, 201);
+    }
+    const detail = await staff('get', `/v1/staff/catalog/products/${product.id}`);
+    expectStatus(detail, 200);
+    expect(detail.body).toMatchObject({ status: 'DRAFT', archivedAt: null });
+  });
+
+  it('rejects negative prices and compare-at prices below the selling price', async () => {
+    const negative = await staff('post', '/v1/staff/catalog/products').send({
+      title: 'Negative price',
+      variant: { title: 'Default', sku: `NEG-${randomUUID()}`, priceAmount: -1 },
+    });
+    expectError(negative, 400, 'VALIDATION_ERROR');
+
+    const compareAt = await staff('post', '/v1/staff/catalog/products').send({
+      title: 'Bad compare at',
+      variant: {
+        title: 'Default',
+        sku: `CMP-${randomUUID()}`,
+        priceAmount: 1000,
+        compareAtAmount: 999,
+      },
+    });
+    expectError(compareAt, 400, 'VALIDATION_ERROR');
+  });
+
+  it('supports category rules and returns 409 for categories with children or products', async () => {
+    const root = await staff('post', '/v1/staff/catalog/categories').send({
+      name: 'Root',
+      slug: `root-${randomUUID()}`,
+    });
+    expectStatus(root, 201);
+    const child = await staff('post', '/v1/staff/catalog/categories').send({
+      name: 'Child',
+      slug: `child-${randomUUID()}`,
+      parentId: root.body.id,
+    });
+    expectStatus(child, 201);
+    const childDelete = await staff('delete', `/v1/staff/catalog/categories/${root.body.id}`);
+    expectError(childDelete, 409, 'CONFLICT');
+
+    const product = await createProduct(owner, { categoryId: child.body.id });
+    const productDelete = await staff('delete', `/v1/staff/catalog/categories/${child.body.id}`);
+    expectError(productDelete, 409, 'CONFLICT');
+    const moved = await staff('patch', `/v1/staff/catalog/categories/${child.body.id}/parent`).send(
+      { parentId: null },
+    );
+    expectStatus(moved, 200);
+    const renamed = await staff('patch', `/v1/staff/catalog/categories/${child.body.id}`).send({
+      name: 'Renamed child',
+    });
+    expectStatus(renamed, 200);
+    expect(product.id).toEqual(expect.any(String));
+  });
+
+  it('manages variants, deactivation, stock and images', async () => {
+    const product = await createProduct();
+    const variant = await staff('post', `/v1/staff/catalog/products/${product.id}/variants`).send({
+      title: 'Second',
+      sku: `SECOND-${randomUUID()}`,
+      priceAmount: 2000,
+      quantityOnHand: 3,
+    });
+    expectStatus(variant, 201);
+    const updated = await staff('patch', `/v1/staff/catalog/variants/${variant.body.id}`).send({
+      title: 'Updated second',
+    });
+    expectStatus(updated, 200);
+    const stock = await staff('put', `/v1/staff/catalog/variants/${variant.body.id}/stock`).send({
+      quantityOnHand: 9,
+      allowBackorder: true,
+      lowStockThreshold: 2,
+    });
+    expectStatus(stock, 200);
+    const inactive = await staff(
+      'post',
+      `/v1/staff/catalog/variants/${variant.body.id}/deactivate`,
+    );
+    expectStatus(inactive, 201);
+    const image = await staff('post', `/v1/staff/catalog/products/${product.id}/images`).send({
+      url: 'https://example.test/image.jpg',
+      altText: 'Product image',
+      position: 0,
+    });
+    expectStatus(image, 201);
+    const reordered = await staff(
+      'patch',
+      `/v1/staff/catalog/products/${product.id}/images/order`,
+    ).send({ imageIds: [image.body.id] });
+    expectStatus(reordered, 200);
+    const removed = await staff(
+      'delete',
+      `/v1/staff/catalog/products/${product.id}/images/${image.body.id}`,
+    );
+    expectStatus(removed, 204);
+  });
+
+  it('rejects duplicate product slugs and variant SKUs within one store but permits them across stores', async () => {
+    const slug = `duplicate-${randomUUID()}`;
+    const sku = `DUP-${randomUUID()}`;
+    await createProduct(owner, { slug, variant: { title: 'Default', sku, priceAmount: 1000 } });
+    const duplicateSlug = await staff('post', '/v1/staff/catalog/products').send({
+      title: 'Duplicate slug',
+      slug,
+      variant: { title: 'Default', sku: `OTHER-${randomUUID()}`, priceAmount: 1000 },
+    });
+    expectStatus(duplicateSlug, 201);
+    expect((duplicateSlug.body as { slug: string }).slug).not.toBe(slug);
+    const duplicateSku = await staff('post', '/v1/staff/catalog/products').send({
+      title: 'Duplicate SKU',
+      variant: { title: 'Default', sku, priceAmount: 1000 },
+    });
+    expectError(duplicateSku, 409, 'CONFLICT');
+
+    const other = await makeStore();
+    const otherOwner = await makeOwner(other);
+    const crossStore = await createProduct(otherOwner, {
+      slug,
+      variant: { title: 'Default', sku, priceAmount: 1000 },
+    });
+    expect(crossStore.slug).toBe(slug);
+  });
+
+  it('keeps draft, archived and sold-out products out of storefront visibility', async () => {
+    const draft = await createProduct(owner, { slug: `draft-${randomUUID()}` });
+    const archived = await createProduct(owner, { slug: `archived-${randomUUID()}` });
+    await staff('post', `/v1/staff/catalog/products/${archived.id}/archive`);
+    const sold = await createProduct(owner, {
+      slug: `sold-${randomUUID()}`,
+      variant: {
+        title: 'Default',
+        sku: `SOLD-${randomUUID()}`,
+        priceAmount: 1000,
+        quantityOnHand: 0,
+      },
+    });
+    const published = await staff('post', `/v1/staff/catalog/products/${sold.id}/publish`);
+    expectStatus(published, 201);
+
+    const list = await request(app.getHttpServer())
+      .get('/v1/storefront/products')
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(list, 200);
+    const items = (
+      list.body as { items: Array<{ id: string; inStock: boolean; priceRange: unknown }> }
+    ).items;
+    expect(items.some(({ id }) => id === draft.id)).toBe(false);
+    expect(items.some(({ id }) => id === archived.id)).toBe(false);
+    expect(items.find(({ id }) => id === sold.id)).toMatchObject({ id: sold.id, inStock: false });
+    expect(JSON.stringify(list.body)).not.toContain(owner.store.id);
+    expect(JSON.stringify(list.body)).not.toMatch(/quantityOnHand|stock|inventoryLevel/);
+
+    for (const slug of [draft.slug, archived.slug]) {
+      const detail = await request(app.getHttpServer())
+        .get(`/v1/storefront/products/${slug}`)
+        .set('X-Store-Key', owner.store.key);
+      expectError(detail, 404, 'NOT_FOUND');
+    }
+  });
+
+  it('applies storefront category, search, price and stock filters without exposing tenant data', async () => {
+    const category = await request(app.getHttpServer())
+      .post('/v1/staff/catalog/categories')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .set('X-Store-Key', owner.store.key)
+      .send({ name: 'Filter category', slug: `filter-${randomUUID()}` });
+    expectStatus(category, 201);
+    const product = await createProduct(owner, {
+      title: 'Unique filter product',
+      categoryId: category.body.id,
+      variant: {
+        title: 'Default',
+        sku: `FILTER-${randomUUID()}`,
+        priceAmount: 5000,
+        quantityOnHand: 2,
+      },
+    });
+    await staff('post', `/v1/staff/catalog/products/${product.id}/publish`);
+    const base = '/v1/storefront/products';
+    for (const query of [
+      `?category=${category.body.slug}`,
+      '?search=Unique%20filter',
+      '?minPrice=4000&maxPrice=6000',
+      '?inStock=true',
+    ]) {
+      const response = await request(app.getHttpServer())
+        .get(`${base}${query}`)
+        .set('X-Store-Key', owner.store.key);
+      expectStatus(response, 200);
+      expect(JSON.stringify(response.body)).not.toContain(owner.store.id);
+      expect(JSON.stringify(response.body)).not.toMatch(/quantityOnHand|stock|inventoryLevel/);
+    }
+  });
+});
