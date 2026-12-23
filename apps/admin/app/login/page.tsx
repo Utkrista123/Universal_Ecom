@@ -1,4 +1,5 @@
 import { login } from '../actions';
+import { LoginForm } from './login-form';
 
 export default async function LoginPage({
   searchParams,
@@ -13,25 +14,21 @@ export default async function LoginPage({
         ? 'Invalid email or password.'
         : null;
   return (
-    <main className="mx-auto mt-24 max-w-sm rounded-xl bg-white p-8 shadow">
-      <h1 className="mb-6 text-2xl font-bold">Merchant admin</h1>
-      {message && <p className="mb-4 text-red-700">{message}</p>}
-      <form action={login} className="grid gap-4">
-        <label>
-          Email
-          <input name="email" type="email" required className="mt-1 w-full rounded border p-2" />
-        </label>
-        <label>
-          Password
-          <input
-            name="password"
-            type="password"
-            required
-            className="mt-1 w-full rounded border p-2"
-          />
-        </label>
-        <button className="rounded bg-slate-900 px-4 py-2 font-semibold text-white">Log in</button>
-      </form>
+    <main className="login-page">
+      <section className="login-card" aria-labelledby="login-heading">
+        <div className="login-mark" aria-hidden="true">
+          M
+        </div>
+        <p className="login-kicker">Merchant admin</p>
+        <h1 id="login-heading">Merchant sign in</h1>
+        <p className="login-description">Manage your store&apos;s orders.</p>
+        {message && (
+          <p className="login-error" role="alert">
+            {message}
+          </p>
+        )}
+        <LoginForm action={login} />
+      </section>
     </main>
   );
 }
