@@ -4,6 +4,24 @@ import { staffClient, errorCode, formatDate } from '../../../lib/orders';
 import { OrderActions } from '../order-actions';
 import { StatusBadge } from '../../components/status-badge';
 import { AdminHeader } from '../../components/admin-header';
+import type { operations } from '@repo/sdk';
+
+type OrderAddress =
+  operations['StaffOrdersController_detail']['responses'][200]['content']['application/json']['shippingAddress'];
+
+function formatAddressLines(name: string, address: OrderAddress): string[] {
+  const countryName = new Intl.DisplayNames(['en'], { type: 'region' }).of(address.countryCode);
+  const cityLine = [address.city, address.district].filter(Boolean).join(', ');
+  const provinceLine = [address.province, address.postalCode].filter(Boolean).join(' ');
+  return [
+    name,
+    address.line1,
+    address.line2,
+    cityLine,
+    provinceLine,
+    countryName ?? address.countryCode,
+  ].filter((line): line is string => Boolean(line?.trim()));
+}
 
 export default async function OrderDetail({ params }: { params: Promise<{ orderId: string }> }) {
   const profile = await requireProfile();
@@ -28,6 +46,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ orderI
       </main>
     );
   const order = result.data;
+  const addressLines = formatAddressLines(order.contact.name, order.shippingAddress);
   return (
     <main className="admin-page admin-detail-page">
       <AdminHeader profile={profile} />
@@ -41,9 +60,9 @@ export default async function OrderDetail({ params }: { params: Promise<{ orderI
           <p className="admin-muted">{formatDate(order.placedAt)}</p>
         </div>
       </header>
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 lg:grid-cols-2">
         <section className="admin-card lg:col-span-2">
-          <h2 className="mb-3 text-lg font-semibold">Status</h2>
+          <h2 className="detail-card-title">Status</h2>
           <p>
             Fulfilment: <StatusBadge status={order.fulfilmentStatus} />
           </p>
@@ -55,14 +74,16 @@ export default async function OrderDetail({ params }: { params: Promise<{ orderI
           </div>
         </section>
         <section className="admin-card">
-          <h2 className="mb-3 text-lg font-semibold">Contact</h2>
-          <p>{order.contact.name}</p>
-          <p>{order.contact.email}</p>
-          <p>{order.contact.phone}</p>
-          <h2 className="mb-3 mt-5 text-lg font-semibold">Address</h2>
-          <pre className="whitespace-pre-wrap text-sm">
-            {JSON.stringify(order.shippingAddress, null, 2)}
-          </pre>
+          <h2 className="detail-card-title">Customer and delivery</h2>
+          <address className="order-address">
+            {addressLines.map((line, index) => (
+              <span key={`${line}-${index}`}>{line}</span>
+            ))}
+          </address>
+          <div className="contact-links">
+            <a href={`mailto:${order.contact.email}`}>Email: {order.contact.email}</a>
+            <a href={`tel:${order.contact.phone}`}>Phone: {order.contact.phone}</a>
+          </div>
         </section>
         <section className="admin-card lg:col-span-2">
           <h2 className="detail-card-title">Items</h2>
@@ -76,12 +97,32 @@ export default async function OrderDetail({ params }: { params: Promise<{ orderI
               </span>
             </div>
           ))}
-          <p className="order-total">
-            Total: {order.totals.total.amount} {order.totals.total.currency}
-          </p>
         </section>
         <section className="admin-card">
-          <h2 className="mb-3 text-lg font-semibold">Timeline</h2>
+          <h2 className="detail-card-title">Totals</h2>
+          <div className="totals-list">
+            <p>
+              <span>Subtotal</span>
+              <span>
+                {order.totals.subtotal.amount} {order.totals.subtotal.currency}
+              </span>
+            </p>
+            <p>
+              <span>Shipping</span>
+              <span>
+                {order.totals.shipping.amount} {order.totals.shipping.currency}
+              </span>
+            </p>
+            <p className="order-total">
+              <span>Total</span>
+              <span>
+                {order.totals.total.amount} {order.totals.total.currency}
+              </span>
+            </p>
+          </div>
+        </section>
+        <section className="admin-card">
+          <h2 className="detail-card-title">Timeline</h2>
           {order.timeline.map((event, index) => (
             <div
               key={`${event.createdAt}-${index}`}
