@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireProfile } from '../../lib/profile';
 import { staffClient, errorCode, formatDate } from '../../lib/orders';
 import { StatusBadge } from '../components/status-badge';
+import { AdminHeader } from '../components/admin-header';
 
 export default async function OrdersPage({
   searchParams,
@@ -32,28 +33,29 @@ export default async function OrdersPage({
   for (const key of ['fulfilmentStatus', 'paymentStatus', 'q'])
     if (params[key]) queryWithoutCursor.set(key, params[key]!);
   return (
-    <main className="mx-auto max-w-6xl p-8">
-      <header className="mb-6 flex items-center justify-between">
+    <main className="admin-page">
+      <AdminHeader profile={profile} />
+      <div className="admin-page-heading">
         <div>
-          <p className="text-sm text-slate-500">{profile.activeStore?.name}</p>
-          <h1 className="text-2xl font-bold">Orders</h1>
+          <p className="admin-eyebrow">Store orders</p>
+          <h1>Orders</h1>
         </div>
-        <Link href="/orders" className="rounded border px-3 py-2">
+        <Link href="/orders" className="admin-button admin-button-secondary">
           Refresh
         </Link>
-      </header>
+      </div>
       {message && <p className="mb-4 rounded bg-amber-100 p-3">{message}</p>}
-      <form className="mb-6 grid gap-3 rounded bg-white p-4 shadow sm:grid-cols-4">
+      <form className="admin-card order-filters">
         <input
           name="q"
           defaultValue={params.q}
           placeholder="Order number or email"
-          className="rounded border p-2"
+          className="admin-input"
         />
         <select
           name="fulfilmentStatus"
           defaultValue={params.fulfilmentStatus ?? ''}
-          className="rounded border p-2"
+          className="admin-input"
         >
           <option value="">All fulfilment</option>
           {['PENDING', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((s) => (
@@ -63,30 +65,30 @@ export default async function OrdersPage({
         <select
           name="paymentStatus"
           defaultValue={params.paymentStatus ?? ''}
-          className="rounded border p-2"
+          className="admin-input"
         >
           <option value="">All payment</option>
           {['UNPAID', 'PAID', 'REFUNDED'].map((s) => (
             <option key={s}>{s}</option>
           ))}
         </select>
-        <button className="rounded bg-slate-900 px-4 py-2 text-white">Apply filters</button>
+        <button className="admin-button admin-button-primary">Apply filters</button>
       </form>
-      <div className="overflow-x-auto rounded bg-white shadow">
-        <table className="min-w-[700px] w-full text-left text-sm">
+      <div className="admin-card orders-table-wrap">
+        <table className="orders-table">
           <thead>
             <tr className="border-b">
-              <th className="p-3">Order</th>
-              <th className="p-3">Contact</th>
-              <th className="p-3">Fulfilment</th>
-              <th className="p-3">Payment</th>
-              <th className="p-3">Placed</th>
+              <th>Order</th>
+              <th>Contact</th>
+              <th>Fulfilment</th>
+              <th>Payment</th>
+              <th>Placed</th>
             </tr>
           </thead>
           <tbody>
             {(result.data?.items ?? []).map((order) => (
-              <tr key={order.id} className="border-b">
-                <td className="p-3">
+              <tr key={order.id}>
+                <td>
                   <Link
                     prefetch={false}
                     className="font-semibold underline"
@@ -95,27 +97,43 @@ export default async function OrdersPage({
                     #{order.orderNumber}
                   </Link>
                 </td>
-                <td className="p-3">
+                <td>
                   {order.contactName}
                   <br />
                   <span className="text-slate-500">{order.contactEmail}</span>
                 </td>
-                <td className="p-3">
+                <td>
                   <StatusBadge status={order.fulfilmentStatus} />
                 </td>
-                <td className="p-3">
+                <td>
                   <StatusBadge status={order.paymentStatus} />
                 </td>
-                <td className="p-3">{formatDate(order.placedAt)}</td>
+                <td>{formatDate(order.placedAt)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        <div className="orders-mobile-list">
+          {(result.data?.items ?? []).map((order) => (
+            <Link key={order.id} href={`/orders/${order.id}`} className="order-mobile-card">
+              <div className="order-mobile-card-heading">
+                <strong>#{order.orderNumber}</strong>
+                <span>{formatDate(order.placedAt)}</span>
+              </div>
+              <p>{order.contactName}</p>
+              <p className="admin-muted">{order.contactEmail}</p>
+              <div className="order-mobile-statuses">
+                <StatusBadge status={order.fulfilmentStatus} />
+                <StatusBadge status={order.paymentStatus} />
+              </div>
+            </Link>
+          ))}
+        </div>
         {!result.data?.items.length && !message && (
           <p className="p-8 text-center text-slate-600">No orders match these filters.</p>
         )}
       </div>
-      <nav className="mt-6 flex gap-3">
+      <nav className="admin-pagination">
         {params.cursor && (
           <Link href={`/orders?${queryWithoutCursor}`} className="rounded border px-3 py-2">
             Back to first page
