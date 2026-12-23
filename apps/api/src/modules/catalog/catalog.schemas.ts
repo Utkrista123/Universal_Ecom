@@ -105,6 +105,15 @@ export const stockUpdateSchema = z
   })
   .strict();
 
+export const optionCreateSchema = z.object({ name: z.string().trim().min(1).max(50) }).strict();
+export const optionUpdateSchema = optionCreateSchema;
+export const optionValueCreateSchema = z
+  .object({ value: z.string().trim().min(1).max(100) })
+  .strict();
+export const optionValueUpdateSchema = optionValueCreateSchema;
+export const optionParamSchema = z.object({ optionId: uuid }).strict();
+export const optionValueParamSchema = z.object({ valueId: uuid }).strict();
+
 export const imageCreateSchema = z
   .object({
     url: z.url().refine((value) => ['http:', 'https:'].includes(new URL(value).protocol)),
@@ -126,3 +135,5 @@ export type ProductUpdateInput = z.output<typeof productUpdateSchema>;
 export type VariantInput = z.output<typeof variantInputSchema>;
 export type VariantUpdateInput = z.output<typeof variantUpdateSchema>;
 export type ProductListInput = z.output<typeof productListSchema>;
+export type OptionCreateInput = z.output<typeof optionCreateSchema>;
+export type OptionValueCreateInput = z.output<typeof optionValueCreateSchema>;

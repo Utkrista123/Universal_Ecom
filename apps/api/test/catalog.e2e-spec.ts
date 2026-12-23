@@ -164,6 +164,64 @@ describe('catalog safety net (test database)', () => {
     );
   });
 
+  it('manages product options and values with limits and conflict rules', async () => {
+    const product = await createProduct();
+    const created = await staff('post', `/v1/staff/catalog/products/${product.id}/options`).send({
+      name: 'Color',
+    });
+    expectStatus(created, 201);
+    const option = created.body as { id: string };
+    const listed = await staff('get', `/v1/staff/catalog/products/${product.id}/options`);
+    expectStatus(listed, 200);
+    expect((listed.body as Array<{ id: string }>).some(({ id }) => id === option.id)).toBe(true);
+
+    const value = await staff('post', `/v1/staff/catalog/options/${option.id}/values`).send({
+      value: 'Red',
+    });
+    expectStatus(value, 201);
+    const valueId = (value.body as { id: string }).id;
+    expectStatus(
+      await staff('patch', `/v1/staff/catalog/options/${option.id}`).send({ name: 'Shade' }),
+      200,
+    );
+    expectStatus(
+      await staff('patch', `/v1/staff/catalog/option-values/${valueId}`).send({ value: 'Crimson' }),
+      200,
+    );
+    expectError(
+      await staff('post', `/v1/staff/catalog/products/${product.id}/options`).send({
+        name: 'Shade',
+      }),
+      409,
+      'CONFLICT',
+    );
+    expectStatus(await staff('delete', `/v1/staff/catalog/option-values/${valueId}`), 204);
+    expectStatus(await staff('delete', `/v1/staff/catalog/options/${option.id}`), 204);
+  });
+
+  it('allows only one concurrent create at the 50-value limit', async () => {
+    const product = await createProduct();
+    const optionResponse = await staff(
+      'post',
+      `/v1/staff/catalog/products/${product.id}/options`,
+    ).send({ name: 'Size' });
+    expectStatus(optionResponse, 201);
+    const optionId = (optionResponse.body as { id: string }).id;
+    for (let index = 0; index < 49; index += 1) {
+      expectStatus(
+        await staff('post', `/v1/staff/catalog/options/${optionId}/values`).send({
+          value: `Value ${index}`,
+        }),
+        201,
+      );
+    }
+    const responses = await Promise.all([
+      staff('post', `/v1/staff/catalog/options/${optionId}/values`).send({ value: 'Race A' }),
+      staff('post', `/v1/staff/catalog/options/${optionId}/values`).send({ value: 'Race B' }),
+    ]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+  });
+
   it('enforces product lifecycle transitions', async () => {
     const product = await createProduct();
     for (const action of ['publish', 'unpublish', 'archive', 'unarchive'] as const) {

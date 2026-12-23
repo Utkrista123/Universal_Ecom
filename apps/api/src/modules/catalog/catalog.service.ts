@@ -15,6 +15,8 @@ import type {
   ProductCreateInput,
   ProductListInput,
   ProductUpdateInput,
+  OptionCreateInput,
+  OptionValueCreateInput,
   VariantInput,
   VariantUpdateInput,
 } from './catalog.schemas.js';
@@ -407,6 +409,140 @@ export class CatalogService {
       if (uniqueViolation(error)) throw conflict('The variant SKU is already in use.');
       throw error;
     }
+  }
+
+  async listOptions(productId: string) {
+    await this.requireProduct(productId);
+    return this.db.productOption.findMany({
+      where: { productId },
+      orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      include: { values: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
+    });
+  }
+
+  async createOption(productId: string, input: OptionCreateInput) {
+    const storeId = this.tenantContext.requireStore().id;
+    try {
+      return await this.db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id: productId },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+        const selected = await tx.variantOptionValue.count({ where: { productId } });
+        if (selected > 0) throw conflict('Cannot add an option after variants have selections.');
+        const count = await tx.productOption.count({ where: { productId } });
+        if (count >= 3) throw conflict('A product cannot have more than 3 options.');
+        return tx.productOption.create({
+          data: { storeId, productId, name: input.name, position: count },
+          include: { values: true },
+        });
+      });
+    } catch (error) {
+      if (uniqueViolation(error)) throw conflict('An option with this name already exists.');
+      throw error;
+    }
+  }
+
+  async updateOption(optionId: string, input: OptionCreateInput) {
+    const option = await this.db.productOption.findUnique({ where: { id: optionId } });
+    if (!option) throw notFound('Option not found.');
+    try {
+      return await this.db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id: option.productId },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+        return tx.productOption.update({
+          where: { id: optionId },
+          data: { name: input.name },
+          include: { values: true },
+        });
+      });
+    } catch (error) {
+      if (uniqueViolation(error)) throw conflict('An option with this name already exists.');
+      throw error;
+    }
+  }
+
+  async deleteOption(optionId: string): Promise<void> {
+    const option = await this.db.productOption.findUnique({ where: { id: optionId } });
+    if (!option) throw notFound('Option not found.');
+    await this.db.$transaction(async (tx) => {
+      await tx.product.update({
+        where: { id: option.productId },
+        data: { updatedAt: new Date() },
+        select: { id: true },
+      });
+      if (await tx.variantOptionValue.count({ where: { optionId } }))
+        throw conflict('An option used by a variant cannot be deleted.');
+      await tx.productOptionValue.deleteMany({ where: { optionId } });
+      await tx.productOption.delete({ where: { id: optionId } });
+    });
+  }
+
+  async createOptionValue(optionId: string, input: OptionValueCreateInput) {
+    const option = await this.db.productOption.findUnique({ where: { id: optionId } });
+    if (!option) throw notFound('Option not found.');
+    try {
+      return await this.db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id: option.productId },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+        const count = await tx.productOptionValue.count({ where: { optionId } });
+        if (count >= 50) throw conflict('An option cannot have more than 50 values.');
+        return tx.productOptionValue.create({
+          data: {
+            storeId: option.storeId,
+            productId: option.productId,
+            optionId,
+            value: input.value,
+          },
+        });
+      });
+    } catch (error) {
+      if (uniqueViolation(error)) throw conflict('An option value with this name already exists.');
+      throw error;
+    }
+  }
+
+  async updateOptionValue(valueId: string, input: OptionValueCreateInput) {
+    const value = await this.db.productOptionValue.findUnique({ where: { id: valueId } });
+    if (!value) throw notFound('Option value not found.');
+    try {
+      return await this.db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id: value.productId },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+        return tx.productOptionValue.update({
+          where: { id: valueId },
+          data: { value: input.value },
+        });
+      });
+    } catch (error) {
+      if (uniqueViolation(error)) throw conflict('An option value with this name already exists.');
+      throw error;
+    }
+  }
+
+  async deleteOptionValue(valueId: string): Promise<void> {
+    const value = await this.db.productOptionValue.findUnique({ where: { id: valueId } });
+    if (!value) throw notFound('Option value not found.');
+    await this.db.$transaction(async (tx) => {
+      await tx.product.update({
+        where: { id: value.productId },
+        data: { updatedAt: new Date() },
+        select: { id: true },
+      });
+      if (await tx.variantOptionValue.count({ where: { optionValueId: valueId } }))
+        throw conflict('An option value used by a variant cannot be deleted.');
+      await tx.productOptionValue.delete({ where: { id: valueId } });
+    });
   }
 
   async updateVariant(variantId: string, input: VariantUpdateInput) {

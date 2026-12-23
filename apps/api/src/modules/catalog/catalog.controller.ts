@@ -34,6 +34,12 @@ import {
   imageCreateSchema,
   imageParamSchema,
   imageReorderSchema,
+  optionCreateSchema,
+  optionParamSchema,
+  optionUpdateSchema,
+  optionValueCreateSchema,
+  optionValueParamSchema,
+  optionValueUpdateSchema,
   productCreateSchema,
   productListSchema,
   productParamSchema,
@@ -100,6 +106,25 @@ const productResponse = z.strictObject({
 const productPageResponse = z.strictObject({
   items: z.array(productResponse),
   nextCursor: z.string().nullable(),
+});
+const optionValueResponse = z.strictObject({
+  id: z.string().uuid(),
+  storeId: z.string().uuid(),
+  productId: z.string().uuid(),
+  optionId: z.string().uuid(),
+  value: z.string(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+const optionResponse = z.strictObject({
+  id: z.string().uuid(),
+  storeId: z.string().uuid(),
+  productId: z.string().uuid(),
+  name: z.string(),
+  position: z.number().int(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  values: z.array(optionValueResponse),
 });
 
 @ApiTags('staff-catalog')
@@ -364,6 +389,120 @@ export class CatalogController {
     @Body({ schema: variantCreateSchema }) body: z.output<typeof variantCreateSchema>,
   ) {
     return this.catalog.addVariant(params.productId, body);
+  }
+
+  @Get('products/:productId/options')
+  @RequirePermission('catalog.manage')
+  @ApiOkResponse({ standardSchema: z.array(optionResponse) })
+  @ApiResponse({ status: 404, standardSchema: sharedErrorSchema })
+  listOptions(@Param({ schema: productParamSchema }) params: z.output<typeof productParamSchema>) {
+    return this.catalog.listOptions(params.productId);
+  }
+
+  @Post('products/:productId/options')
+  @RequirePermission('catalog.manage')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['name'],
+      properties: { name: { type: 'string', minLength: 1, maxLength: 50 } },
+      additionalProperties: false,
+    },
+  })
+  @ApiCreatedResponse({ standardSchema: optionResponse })
+  @ApiResponse({ status: 400, standardSchema: sharedErrorSchema })
+  @ApiResponse({ status: 404, standardSchema: sharedErrorSchema })
+  @ApiResponse({ status: 409, standardSchema: sharedErrorSchema })
+  createOption(
+    @Param({ schema: productParamSchema }) params: z.output<typeof productParamSchema>,
+    @Body({ schema: optionCreateSchema }) body: z.output<typeof optionCreateSchema>,
+  ) {
+    return this.catalog.createOption(params.productId, body);
+  }
+
+  @Patch('options/:optionId')
+  @RequirePermission('catalog.manage')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['name'],
+      properties: { name: { type: 'string', minLength: 1, maxLength: 50 } },
+      additionalProperties: false,
+    },
+  })
+  @ApiOkResponse({ standardSchema: optionResponse })
+  @ApiResponse({ status: 400, standardSchema: sharedErrorSchema })
+  @ApiResponse({ status: 404, standardSchema: sharedErrorSchema })
+  @ApiResponse({ status: 409, standardSchema: sharedErrorSchema })
+  updateOption(
+    @Param({ schema: optionParamSchema }) params: z.output<typeof optionParamSchema>,
+    @Body({ schema: optionUpdateSchema }) body: z.output<typeof optionUpdateSchema>,
+  ) {
+    return this.catalog.updateOption(params.optionId, body);
+  }
+
+  @Delete('options/:optionId')
+  @RequirePermission('catalog.manage')
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  @ApiResponse({ status: 404, standardSchema: sharedErrorSchema })
+  @ApiResponse({ status: 409, standardSchema: sharedErrorSchema })
+  deleteOption(@Param({ schema: optionParamSchema }) params: z.output<typeof optionParamSchema>) {
+    return this.catalog.deleteOption(params.optionId);
+  }
+
+  @Post('options/:optionId/values')
+  @RequirePermission('catalog.manage')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['value'],
+      properties: { value: { type: 'string', minLength: 1, maxLength: 100 } },
+      additionalProperties: false,
+    },
+  })
+  @ApiCreatedResponse({ standardSchema: optionValueResponse })
+  @ApiResponse({ status: 400, standardSchema: sharedErrorSchema })
+  @ApiResponse({ status: 404, standardSchema: sharedErrorSchema })
+  @ApiResponse({ status: 409, standardSchema: sharedErrorSchema })
+  createOptionValue(
+    @Param({ schema: optionParamSchema }) params: z.output<typeof optionParamSchema>,
+    @Body({ schema: optionValueCreateSchema }) body: z.output<typeof optionValueCreateSchema>,
+  ) {
+    return this.catalog.createOptionValue(params.optionId, body);
+  }
+
+  @Patch('option-values/:valueId')
+  @RequirePermission('catalog.manage')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['value'],
+      properties: { value: { type: 'string', minLength: 1, maxLength: 100 } },
+      additionalProperties: false,
+    },
+  })
+  @ApiOkResponse({ standardSchema: optionValueResponse })
+  @ApiResponse({ status: 400, standardSchema: sharedErrorSchema })
+  @ApiResponse({ status: 404, standardSchema: sharedErrorSchema })
+  @ApiResponse({ status: 409, standardSchema: sharedErrorSchema })
+  updateOptionValue(
+    @Param({ schema: optionValueParamSchema }) params: z.output<typeof optionValueParamSchema>,
+    @Body({ schema: optionValueUpdateSchema }) body: z.output<typeof optionValueUpdateSchema>,
+  ) {
+    return this.catalog.updateOptionValue(params.valueId, body);
+  }
+
+  @Delete('option-values/:valueId')
+  @RequirePermission('catalog.manage')
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  @ApiResponse({ status: 404, standardSchema: sharedErrorSchema })
+  @ApiResponse({ status: 409, standardSchema: sharedErrorSchema })
+  deleteOptionValue(
+    @Param({ schema: optionValueParamSchema }) params: z.output<typeof optionValueParamSchema>,
+  ) {
+    return this.catalog.deleteOptionValue(params.valueId);
   }
 
   @Patch('variants/:variantId')
