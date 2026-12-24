@@ -264,6 +264,15 @@ export class StorefrontCatalogService {
         },
       },
     });
+    if (!product) {
+      const historical = await this.db.productSlug.findFirst({
+        where: { slug },
+        include: { product: { select: { slug: true, status: true, archivedAt: true } } },
+      });
+      if (!historical || historical.product.status !== 'ACTIVE' || historical.product.archivedAt)
+        throw this.notFound();
+      return { redirect: { slug: historical.product.slug } };
+    }
     if (!product || product.variants.length === 0) throw this.notFound();
     const rows = await this.db.category.findMany({
       select: { id: true, parentId: true, name: true, slug: true, position: true },

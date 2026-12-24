@@ -20129,232 +20129,257 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "attributes": {
-                      "additionalProperties": {
-                        "anyOf": [
-                          {
-                            "type": "string"
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "attributes": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              }
+                            ]
                           },
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "boolean"
-                          }
-                        ]
-                      },
-                      "type": "object"
-                    },
-                    "category": {
-                      "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "name": {
-                            "type": "string"
-                          },
-                          "slug": {
-                            "type": "string"
-                          }
+                          "type": "object"
                         },
-                        "required": [
-                          "name",
-                          "slug"
-                        ],
-                        "type": "object"
-                      },
-                      "type": "array"
-                    },
-                    "description": {
-                      "type": "string"
-                    },
-                    "id": {
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                      "type": "string"
-                    },
-                    "images": {
-                      "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "altText": {
-                            "nullable": true,
-                            "type": "string"
+                        "category": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "slug"
+                            ],
+                            "type": "object"
                           },
-                          "url": {
-                            "type": "string"
-                          }
+                          "type": "array"
                         },
-                        "required": [
-                          "url",
-                          "altText"
-                        ],
-                        "type": "object"
-                      },
-                      "type": "array"
-                    },
-                    "options": {
-                      "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "id": {
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                            "type": "string"
+                        "description": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "images": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "altText": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "url",
+                              "altText"
+                            ],
+                            "type": "object"
                           },
-                          "name": {
-                            "type": "string"
+                          "type": "array"
+                        },
+                        "options": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "position": {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              },
+                              "values": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "id": {
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                      "type": "string"
+                                    },
+                                    "position": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": -9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "value",
+                                    "position"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "position",
+                              "values"
+                            ],
+                            "type": "object"
                           },
-                          "position": {
-                            "maximum": 9007199254740991,
-                            "minimum": -9007199254740991,
-                            "type": "integer"
-                          },
-                          "values": {
-                            "items": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "id": {
+                          "type": "array"
+                        },
+                        "seoDescription": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "seoTitle": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "variants": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "compareAt": {
+                                "additionalProperties": false,
+                                "nullable": true,
+                                "properties": {
+                                  "amount": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "type": "object"
+                              },
+                              "id": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              "inStock": {
+                                "type": "boolean"
+                              },
+                              "optionValueIds": {
+                                "items": {
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                                   "type": "string"
                                 },
-                                "position": {
-                                  "maximum": 9007199254740991,
-                                  "minimum": -9007199254740991,
-                                  "type": "integer"
+                                "type": "array"
+                              },
+                              "price": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "amount": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
                                 },
-                                "value": {
-                                  "type": "string"
-                                }
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ],
+                                "type": "object"
                               },
-                              "required": [
-                                "id",
-                                "value",
-                                "position"
-                              ],
-                              "type": "object"
-                            },
-                            "type": "array"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name",
-                          "position",
-                          "values"
-                        ],
-                        "type": "object"
-                      },
-                      "type": "array"
-                    },
-                    "seoDescription": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "seoTitle": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "slug": {
-                      "type": "string"
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "variants": {
-                      "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "compareAt": {
-                            "additionalProperties": false,
-                            "nullable": true,
-                            "properties": {
-                              "amount": {
-                                "maximum": 9007199254740991,
-                                "minimum": -9007199254740991,
-                                "type": "integer"
+                              "sku": {
+                                "type": "string"
                               },
-                              "currency": {
+                              "title": {
                                 "type": "string"
                               }
                             },
                             "required": [
-                              "amount",
-                              "currency"
+                              "id",
+                              "title",
+                              "sku",
+                              "price",
+                              "compareAt",
+                              "inStock",
+                              "optionValueIds"
                             ],
                             "type": "object"
                           },
-                          "id": {
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                            "type": "string"
-                          },
-                          "inStock": {
-                            "type": "boolean"
-                          },
-                          "optionValueIds": {
-                            "items": {
-                              "format": "uuid",
-                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title",
+                        "slug",
+                        "description",
+                        "seoTitle",
+                        "seoDescription",
+                        "attributes",
+                        "options",
+                        "images",
+                        "variants",
+                        "category"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "redirect": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "slug": {
                               "type": "string"
-                            },
-                            "type": "array"
+                            }
                           },
-                          "price": {
-                            "additionalProperties": false,
-                            "properties": {
-                              "amount": {
-                                "maximum": 9007199254740991,
-                                "minimum": -9007199254740991,
-                                "type": "integer"
-                              },
-                              "currency": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "amount",
-                              "currency"
-                            ],
-                            "type": "object"
-                          },
-                          "sku": {
-                            "type": "string"
-                          },
-                          "title": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "title",
-                          "sku",
-                          "price",
-                          "compareAt",
-                          "inStock",
-                          "optionValueIds"
-                        ],
-                        "type": "object"
+                          "required": [
+                            "slug"
+                          ],
+                          "type": "object"
+                        }
                       },
-                      "type": "array"
+                      "required": [
+                        "redirect"
+                      ],
+                      "type": "object"
                     }
-                  },
-                  "required": [
-                    "id",
-                    "title",
-                    "slug",
-                    "description",
-                    "seoTitle",
-                    "seoDescription",
-                    "attributes",
-                    "options",
-                    "images",
-                    "variants",
-                    "category"
-                  ],
-                  "type": "object"
+                  ]
                 }
               }
             },

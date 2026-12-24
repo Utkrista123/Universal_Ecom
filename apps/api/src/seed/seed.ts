@@ -433,6 +433,11 @@ async function seedDemoCatalogs(prisma: PrismaClient): Promise<DemoCatalogSeedRe
           select: { id: true },
         });
         productId = row.id;
+        await db.productSlug.upsert({
+          where: { storeId_slug: { storeId: store.id, slug: product.slug } },
+          create: { storeId: store.id, productId, slug: product.slug },
+          update: { productId },
+        });
       } catch (error) {
         throw new Error(`Demo catalog seed failed creating product ${storeSlug}/${product.slug}.`, {
           cause: error,

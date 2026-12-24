@@ -82,6 +82,7 @@ export async function cleanupStoresById(
     await tx.productOptionValue.deleteMany({ where: { storeId: { in: [...storeIds] } } });
     await tx.productOption.deleteMany({ where: { storeId: { in: [...storeIds] } } });
     await tx.variant.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.productSlug.deleteMany({ where: { storeId: { in: [...storeIds] } } });
     await tx.product.deleteMany({ where: { storeId: { in: [...storeIds] } } });
 
     while (true) {

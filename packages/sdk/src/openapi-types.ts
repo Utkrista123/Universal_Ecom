@@ -7595,54 +7595,60 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': {
-            attributes: {
-              [key: string]: string | number | boolean;
-            };
-            category: {
-              name: string;
-              slug: string;
-            }[];
-            description: string;
-            /** Format: uuid */
-            id: string;
-            images: {
-              altText: string | null;
-              url: string;
-            }[];
-            options: {
-              /** Format: uuid */
-              id: string;
-              name: string;
-              position: number;
-              values: {
+          'application/json':
+            | {
+                attributes: {
+                  [key: string]: string | number | boolean;
+                };
+                category: {
+                  name: string;
+                  slug: string;
+                }[];
+                description: string;
                 /** Format: uuid */
                 id: string;
-                position: number;
-                value: string;
-              }[];
-            }[];
-            seoDescription: string | null;
-            seoTitle: string | null;
-            slug: string;
-            title: string;
-            variants: {
-              compareAt: {
-                amount: number;
-                currency: string;
-              } | null;
-              /** Format: uuid */
-              id: string;
-              inStock: boolean;
-              optionValueIds: string[];
-              price: {
-                amount: number;
-                currency: string;
+                images: {
+                  altText: string | null;
+                  url: string;
+                }[];
+                options: {
+                  /** Format: uuid */
+                  id: string;
+                  name: string;
+                  position: number;
+                  values: {
+                    /** Format: uuid */
+                    id: string;
+                    position: number;
+                    value: string;
+                  }[];
+                }[];
+                seoDescription: string | null;
+                seoTitle: string | null;
+                slug: string;
+                title: string;
+                variants: {
+                  compareAt: {
+                    amount: number;
+                    currency: string;
+                  } | null;
+                  /** Format: uuid */
+                  id: string;
+                  inStock: boolean;
+                  optionValueIds: string[];
+                  price: {
+                    amount: number;
+                    currency: string;
+                  };
+                  sku: string;
+                  title: string;
+                }[];
+              }
+            | {
+                redirect: {
+                  slug: string;
+                };
               };
-              sku: string;
-              title: string;
-            }[];
-          };
         };
       };
       400: {

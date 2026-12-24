@@ -195,6 +195,7 @@ model Store {
   auditLogs     AuditLog[]
   categories    Category[]
   products      Product[]
+  productSlugs  ProductSlug[]
   productOptions ProductOption[]
   productOptionValues ProductOptionValue[]
   variantOptionValues VariantOptionValue[]
@@ -326,6 +327,7 @@ model Product {
   variants    Variant[]
   options     ProductOption[]
   optionValues ProductOptionValue[]
+  slugs       ProductSlug[]
 
   @@unique([storeId, id], map: "products_store_id_id_key")
   @@unique([storeId, slug], map: "products_store_slug_key")
@@ -333,6 +335,20 @@ model Product {
   @@index([storeId, categoryId], map: "products_store_category_idx")
   @@index([storeId, status, createdAt, id], map: "products_store_status_created_id_idx")
   @@map("products")
+}
+
+model ProductSlug {
+  id        String  @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId   String  @db.Uuid @map("store_id")
+  productId String  @db.Uuid @map("product_id")
+  slug      String  @map("slug")
+  store     Store   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product   Product @relation(fields: [storeId, productId], references: [storeId, id], onDelete: Restrict)
+
+  @@unique([storeId, id], map: "product_slugs_store_id_id_key")
+  @@unique([storeId, slug], map: "product_slugs_store_slug_key")
+  @@index([storeId, productId], map: "product_slugs_store_product_idx")
+  @@map("product_slugs")
 }
 
 model ProductImage {

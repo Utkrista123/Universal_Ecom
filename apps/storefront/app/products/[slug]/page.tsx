@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { Container } from '@repo/ui';
 import { ProductGallery } from '../../../components/storefront-interactions';
 import { VariantPicker } from '../../../components/variant-picker';
@@ -19,6 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     params: { path: { slug } },
   });
   if (result.error || !result.data) return {};
+  if ('redirect' in result.data) permanentRedirect(`/products/${result.data.redirect.slug}`);
   return productMetadata(result.data);
 }
 
@@ -29,6 +30,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   });
   if (result.error || !result.data) notFound();
   const product = result.data;
+  if ('redirect' in product) permanentRedirect(`/products/${product.redirect.slug}`);
   const locale = storefrontLocale();
   return (
     <main>

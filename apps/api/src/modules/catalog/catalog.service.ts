@@ -212,10 +212,21 @@ export class CatalogService {
     const storeId = this.tenantContext.requireStore().id;
     if (input.categoryId) await this.requireCategory(input.categoryId);
     const slugBase = input.slug ?? input.title;
+    if (input.slug !== undefined) {
+      const existing = await this.db.productSlug.findFirst({
+        where: { slug: input.slug },
+        select: { id: true },
+      });
+      if (existing) throw conflict('The product slug is already in use.');
+    }
     for (let attempt = 0; attempt < 6; attempt += 1) {
-      const slug = await availableSlug(slugBase, async (value) =>
-        Boolean(await this.db.product.findFirst({ where: { slug: value }, select: { id: true } })),
-      );
+      const slug =
+        input.slug ??
+        (await availableSlug(slugBase, async (value) =>
+          Boolean(
+            await this.db.productSlug.findFirst({ where: { slug: value }, select: { id: true } }),
+          ),
+        ));
       try {
         const productId = await this.db.$transaction(async (tx) => {
           const product = await tx.product.create({
@@ -231,6 +242,7 @@ export class CatalogService {
             },
             select: { id: true },
           });
+          await tx.productSlug.create({ data: { storeId, productId: product.id, slug } });
           const variant = await tx.variant.create({
             data: {
               storeId,
@@ -287,18 +299,29 @@ export class CatalogService {
       ...(input.attributes === undefined ? {} : { attributes: input.attributes }),
       ...(input.categoryId === undefined ? {} : { categoryId: input.categoryId }),
     };
-    if (input.slug !== undefined) {
-      data.slug = await availableSlug(input.slug, async (value) =>
-        Boolean(
-          await this.db.product.findFirst({
-            where: { slug: value, id: { not: productId } },
-            select: { id: true },
-          }),
-        ),
-      );
-    }
+    if (input.slug !== undefined) data.slug = input.slug;
     try {
-      await this.db.product.update({ where: { id: productId }, data });
+      await this.db.$transaction(async (tx) => {
+        const current = await tx.product.findUnique({
+          where: { id: productId },
+          select: { slug: true },
+        });
+        if (!current) throw notFound('Product not found.');
+        if (input.slug !== undefined && data.slug !== current.slug) {
+          const taken = await tx.productSlug.findFirst({ where: { slug: data.slug } });
+          if (taken && taken.productId !== productId)
+            throw conflict('The product slug is already in use.');
+          if (!taken) {
+            await tx.productSlug.create({
+              data: { storeId: this.tenantContext.requireStore().id, productId, slug: data.slug! },
+            });
+          }
+          await tx.product.update({ where: { id: productId }, data });
+        } else {
+          const { slug: _slug, ...otherData } = data;
+          await tx.product.update({ where: { id: productId }, data: otherData });
+        }
+      });
     } catch (error) {
       if (uniqueViolation(error)) throw conflict('The product slug is already in use.');
       throw error;

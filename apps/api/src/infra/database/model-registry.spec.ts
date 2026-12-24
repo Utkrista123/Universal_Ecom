@@ -45,6 +45,7 @@ describe('model registry', () => {
       'ProductImage',
       'ProductOption',
       'ProductOptionValue',
+      'ProductSlug',
       'StoreApiKey',
       'StoreDomain',
       'StoreSettings',

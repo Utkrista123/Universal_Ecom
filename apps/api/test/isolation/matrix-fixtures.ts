@@ -239,6 +239,7 @@ export async function buildMatrixFixtures(app: INestApplication): Promise<Matrix
         await prisma.variantOptionValue.deleteMany({ where: { storeId: store.id, productId } });
         await prisma.productOptionValue.deleteMany({ where: { storeId: store.id, productId } });
         await prisma.productOption.deleteMany({ where: { storeId: store.id, productId } });
+        await prisma.productSlug.deleteMany({ where: { storeId: store.id, productId } });
         await prisma.product.deleteMany({ where: { storeId: store.id, id: productId } });
       }
       if (categoryId)

@@ -65,6 +65,7 @@ function tenantFixture(
   model:
     | 'category'
     | 'product'
+    | 'productSlug'
     | 'productImage'
     | 'variant'
     | 'inventoryLevel'
@@ -118,6 +119,7 @@ function tenantFixture(
     await client.productOption.deleteMany({ where: { storeId } });
     await client.inventoryLevel.deleteMany({ where: { storeId } });
     await client.variant.deleteMany({ where: { storeId } });
+    await client.productSlug.deleteMany({ where: { storeId } });
     await client.product.deleteMany({ where: { storeId } });
     await client.category.deleteMany({ where: { storeId, parentId: { not: null } } });
     await client.category.deleteMany({ where: { storeId } });
@@ -340,6 +342,7 @@ async function cleanupCatalogParents(client: TenantDbClient, storeId: string): P
   await client.variantOptionValue.deleteMany({ where: { storeId, productId: { in: productIds } } });
   await client.productOptionValue.deleteMany({ where: { storeId, productId: { in: productIds } } });
   await client.productOption.deleteMany({ where: { storeId, productId: { in: productIds } } });
+  await client.productSlug.deleteMany({ where: { storeId, productId: { in: productIds } } });
   await client.product.deleteMany({ where: { storeId, id: { in: productIds } } });
 }
 
@@ -1095,6 +1098,17 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
       slug: `fixture-${keyHash(marker).slice(0, 20)}`,
     }),
     (marker) => ({ title: marker }),
+  ),
+  ProductSlug: tenantFixture(
+    'productSlug',
+    'slug',
+    (storeId, marker) => ({
+      productId: catalogParents.get(catalogParentKey(storeId, marker))?.productId,
+      slug: `slug-${keyHash(marker).slice(0, 12)}`,
+    }),
+    (marker) => ({ slug: `slug-${keyHash(marker).slice(0, 12)}` }),
+    prepareCatalogProduct,
+    cleanupCatalogParents,
   ),
   ProductImage: tenantFixture(
     'productImage',

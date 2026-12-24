@@ -62,7 +62,7 @@ export const storefrontProductPageSchema = z.strictObject({
   items: z.array(storefrontProductSummarySchema),
   nextCursor: z.string().nullable(),
 });
-export const storefrontProductDetailSchema = z.strictObject({
+const storefrontProductDetail = z.strictObject({
   id: uuid,
   title: z.string(),
   slug: z.string(),
@@ -92,6 +92,10 @@ export const storefrontProductDetailSchema = z.strictObject({
   ),
   category: z.array(z.strictObject({ name: z.string(), slug: z.string() })),
 });
+export const storefrontProductDetailSchema = z.union([
+  storefrontProductDetail,
+  z.strictObject({ redirect: z.strictObject({ slug: z.string() }) }),
+]);
 export const sharedErrorSchema = z.strictObject({
   error: z.strictObject({ code: z.string(), message: z.string(), requestId: z.string() }),
 });

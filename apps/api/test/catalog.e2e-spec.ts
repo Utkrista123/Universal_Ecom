@@ -122,6 +122,7 @@ describe('catalog safety net (test database)', () => {
       where: { storeId: { in: stores.map(({ id }) => id) } },
     });
     await prisma.variant.deleteMany({ where: { storeId: { in: stores.map(({ id }) => id) } } });
+    await prisma.productSlug.deleteMany({ where: { storeId: { in: stores.map(({ id }) => id) } } });
     await prisma.product.deleteMany({ where: { storeId: { in: stores.map(({ id }) => id) } } });
     await prisma.category.deleteMany({
       where: { storeId: { in: stores.map(({ id }) => id) }, parentId: { not: null } },
@@ -648,8 +649,7 @@ describe('catalog safety net (test database)', () => {
       slug,
       variant: { title: 'Default', sku: `OTHER-${randomUUID()}`, priceAmount: 1000 },
     });
-    expectStatus(duplicateSlug, 201);
-    expect((duplicateSlug.body as { slug: string }).slug).not.toBe(slug);
+    expectError(duplicateSlug, 409, 'CONFLICT');
     const duplicateSku = await staff('post', '/v1/staff/catalog/products').send({
       title: 'Duplicate SKU',
       variant: { title: 'Default', sku, priceAmount: 1000 },
