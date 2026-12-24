@@ -12,6 +12,8 @@ const attributes = z
   .record(z.string().max(50), z.union([z.string().max(200), z.number(), z.boolean()]))
   .refine((value) => Object.keys(value).length <= 20, 'Attributes may contain at most 20 keys.');
 const weightGrams = z.number().int().min(0).max(1_000_000).nullable().optional();
+const seoTitle = z.string().trim().min(1).max(70).nullable().optional();
+const seoDescription = z.string().trim().min(1).max(160).nullable().optional();
 const pageSchema = z
   .object({
     cursor: z.string().min(1).optional(),
@@ -66,6 +68,8 @@ export const productCreateSchema = z
     title: z.string().trim().min(1).max(200),
     slug: slug.optional(),
     description: z.string().max(50_000).default(''),
+    seoTitle,
+    seoDescription,
     attributes: attributes.default({}),
     categoryId: uuid.nullable().optional(),
     variant: variantInputSchema,
@@ -76,6 +80,8 @@ export const productUpdateSchema = z
     title: z.string().trim().min(1).max(200).optional(),
     slug: slug.optional(),
     description: z.string().max(50_000).optional(),
+    seoTitle,
+    seoDescription,
     attributes: attributes.optional(),
     categoryId: uuid.nullable().optional(),
   })

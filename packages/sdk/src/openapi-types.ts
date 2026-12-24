@@ -5041,6 +5041,8 @@ export interface operations {
                 storeId: string;
                 url: string;
               }[];
+              seoDescription: string | null;
+              seoTitle: string | null;
               slug: string;
               /** @enum {string} */
               status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -5121,6 +5123,8 @@ export interface operations {
           categoryId?: string | null;
           /** @default  */
           description?: string;
+          seoDescription?: string | null;
+          seoTitle?: string | null;
           slug?: string;
           title: string;
           variant: {
@@ -5174,6 +5178,8 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            seoDescription: string | null;
+            seoTitle: string | null;
             slug: string;
             /** @enum {string} */
             status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -5304,6 +5310,8 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            seoDescription: string | null;
+            seoTitle: string | null;
             slug: string;
             /** @enum {string} */
             status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -5382,6 +5390,8 @@ export interface operations {
           /** Format: uuid */
           categoryId?: string | null;
           description?: string;
+          seoDescription?: string | null;
+          seoTitle?: string | null;
           slug?: string;
           title?: string;
         };
@@ -5419,6 +5429,8 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            seoDescription: string | null;
+            seoTitle: string | null;
             slug: string;
             /** @enum {string} */
             status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -5549,6 +5561,8 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            seoDescription: string | null;
+            seoTitle: string | null;
             slug: string;
             /** @enum {string} */
             status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -5998,6 +6012,8 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            seoDescription: string | null;
+            seoTitle: string | null;
             slug: string;
             /** @enum {string} */
             status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -6114,6 +6130,8 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            seoDescription: string | null;
+            seoTitle: string | null;
             slug: string;
             /** @enum {string} */
             status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -6230,6 +6248,8 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            seoDescription: string | null;
+            seoTitle: string | null;
             slug: string;
             /** @enum {string} */
             status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -7602,6 +7622,8 @@ export interface operations {
                 value: string;
               }[];
             }[];
+            seoDescription: string | null;
+            seoTitle: string | null;
             slug: string;
             title: string;
             variants: {

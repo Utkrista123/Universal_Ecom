@@ -11871,6 +11871,14 @@
                             },
                             "type": "array"
                           },
+                          "seoDescription": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "seoTitle": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "slug": {
                             "type": "string"
                           },
@@ -12049,6 +12057,8 @@
                           "title",
                           "slug",
                           "description",
+                          "seoTitle",
+                          "seoDescription",
                           "attributes",
                           "status",
                           "archivedAt",
@@ -12159,6 +12169,18 @@
                   "description": {
                     "default": "",
                     "maxLength": 50000,
+                    "type": "string"
+                  },
+                  "seoDescription": {
+                    "maxLength": 160,
+                    "minLength": 1,
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "seoTitle": {
+                    "maxLength": 70,
+                    "minLength": 1,
+                    "nullable": true,
                     "type": "string"
                   },
                   "slug": {
@@ -12348,6 +12370,14 @@
                       },
                       "type": "array"
                     },
+                    "seoDescription": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "seoTitle": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "slug": {
                       "type": "string"
                     },
@@ -12526,6 +12556,8 @@
                     "title",
                     "slug",
                     "description",
+                    "seoTitle",
+                    "seoDescription",
                     "attributes",
                     "status",
                     "archivedAt",
@@ -12773,6 +12805,14 @@
                       },
                       "type": "array"
                     },
+                    "seoDescription": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "seoTitle": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "slug": {
                       "type": "string"
                     },
@@ -12951,6 +12991,8 @@
                     "title",
                     "slug",
                     "description",
+                    "seoTitle",
+                    "seoDescription",
                     "attributes",
                     "status",
                     "archivedAt",
@@ -13057,6 +13099,18 @@
                   },
                   "description": {
                     "maxLength": 50000,
+                    "type": "string"
+                  },
+                  "seoDescription": {
+                    "maxLength": 160,
+                    "minLength": 1,
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "seoTitle": {
+                    "maxLength": 70,
+                    "minLength": 1,
+                    "nullable": true,
                     "type": "string"
                   },
                   "slug": {
@@ -13175,6 +13229,14 @@
                       },
                       "type": "array"
                     },
+                    "seoDescription": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "seoTitle": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "slug": {
                       "type": "string"
                     },
@@ -13353,6 +13415,8 @@
                     "title",
                     "slug",
                     "description",
+                    "seoTitle",
+                    "seoDescription",
                     "attributes",
                     "status",
                     "archivedAt",
@@ -13600,6 +13664,14 @@
                       },
                       "type": "array"
                     },
+                    "seoDescription": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "seoTitle": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "slug": {
                       "type": "string"
                     },
@@ -13778,6 +13850,8 @@
                     "title",
                     "slug",
                     "description",
+                    "seoTitle",
+                    "seoDescription",
                     "attributes",
                     "status",
                     "archivedAt",
@@ -14865,6 +14939,14 @@
                       },
                       "type": "array"
                     },
+                    "seoDescription": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "seoTitle": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "slug": {
                       "type": "string"
                     },
@@ -15043,6 +15125,8 @@
                     "title",
                     "slug",
                     "description",
+                    "seoTitle",
+                    "seoDescription",
                     "attributes",
                     "status",
                     "archivedAt",
@@ -15254,6 +15338,14 @@
                       },
                       "type": "array"
                     },
+                    "seoDescription": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "seoTitle": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "slug": {
                       "type": "string"
                     },
@@ -15432,6 +15524,8 @@
                     "title",
                     "slug",
                     "description",
+                    "seoTitle",
+                    "seoDescription",
                     "attributes",
                     "status",
                     "archivedAt",
@@ -15643,6 +15737,14 @@
                       },
                       "type": "array"
                     },
+                    "seoDescription": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "seoTitle": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "slug": {
                       "type": "string"
                     },
@@ -15821,6 +15923,8 @@
                     "title",
                     "slug",
                     "description",
+                    "seoTitle",
+                    "seoDescription",
                     "attributes",
                     "status",
                     "archivedAt",
@@ -20145,6 +20249,14 @@
                       },
                       "type": "array"
                     },
+                    "seoDescription": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "seoTitle": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "slug": {
                       "type": "string"
                     },
@@ -20234,6 +20346,8 @@
                     "title",
                     "slug",
                     "description",
+                    "seoTitle",
+                    "seoDescription",
                     "attributes",
                     "options",
                     "images",

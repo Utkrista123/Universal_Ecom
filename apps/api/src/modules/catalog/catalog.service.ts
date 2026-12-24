@@ -224,6 +224,8 @@ export class CatalogService {
               title: input.title,
               slug,
               description: input.description,
+              seoTitle: input.seoTitle ?? null,
+              seoDescription: input.seoDescription ?? null,
               attributes: input.attributes,
               categoryId: input.categoryId ?? null,
             },
@@ -273,11 +275,15 @@ export class CatalogService {
       title?: string;
       slug?: string;
       description?: string;
+      seoTitle?: string | null;
+      seoDescription?: string | null;
       attributes?: Record<string, string | number | boolean>;
       categoryId?: string | null;
     } = {
       ...(input.title === undefined ? {} : { title: input.title }),
       ...(input.description === undefined ? {} : { description: input.description }),
+      ...(input.seoTitle === undefined ? {} : { seoTitle: input.seoTitle }),
+      ...(input.seoDescription === undefined ? {} : { seoDescription: input.seoDescription }),
       ...(input.attributes === undefined ? {} : { attributes: input.attributes }),
       ...(input.categoryId === undefined ? {} : { categoryId: input.categoryId }),
     };
@@ -770,6 +776,8 @@ export class CatalogService {
       title: product.title,
       slug: product.slug,
       description: product.description,
+      seoTitle: product.seoTitle,
+      seoDescription: product.seoDescription,
       attributes: product.attributes as Record<string, string | number | boolean>,
       status: product.status,
       archivedAt: product.archivedAt,

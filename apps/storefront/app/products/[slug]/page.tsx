@@ -4,6 +4,7 @@ import { ProductGallery } from '../../../components/storefront-interactions';
 import { VariantPicker } from '../../../components/variant-picker';
 import { storefrontClient, storefrontLocale } from '../../../lib/storefront-api';
 import MarkdownIt from 'markdown-it';
+import { productMetadata } from '../../../lib/product-metadata';
 
 const markdown = new MarkdownIt({ html: false, linkify: false });
 markdown.validateLink = (url) => {
@@ -11,6 +12,15 @@ markdown.validateLink = (url) => {
   if (normalized.startsWith('//')) return false;
   return /^(?:https?:|mailto:|\/|#|[^:]+$)/.test(normalized);
 };
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const result = await storefrontClient().GET('/v1/storefront/products/{slug}', {
+    params: { path: { slug } },
+  });
+  if (result.error || !result.data) return {};
+  return productMetadata(result.data);
+}
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

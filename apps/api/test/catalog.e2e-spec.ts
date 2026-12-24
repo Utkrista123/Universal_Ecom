@@ -164,6 +164,39 @@ describe('catalog safety net (test database)', () => {
     );
   });
 
+  it('validates, clears, returns and isolates product SEO fields', async () => {
+    const product = await createProduct(owner, {
+      seoTitle: 'A product SEO title',
+      seoDescription: 'A product SEO description',
+    });
+    const detail = await staff('get', `/v1/staff/catalog/products/${product.id}`);
+    expectStatus(detail, 200);
+    expect(detail.body).toMatchObject({
+      seoTitle: 'A product SEO title',
+      seoDescription: 'A product SEO description',
+    });
+
+    const tooLongTitle = await staff('patch', `/v1/staff/catalog/products/${product.id}`).send({
+      seoTitle: 'x'.repeat(71),
+    });
+    expectError(tooLongTitle, 400, 'VALIDATION_ERROR');
+    const blankDescription = await staff('patch', `/v1/staff/catalog/products/${product.id}`).send({
+      seoDescription: '   ',
+    });
+    expectError(blankDescription, 400, 'VALIDATION_ERROR');
+
+    const cleared = await staff('patch', `/v1/staff/catalog/products/${product.id}`).send({
+      seoTitle: null,
+      seoDescription: null,
+    });
+    expectStatus(cleared, 200);
+    expect(cleared.body).toMatchObject({ seoTitle: null, seoDescription: null });
+
+    const otherOwner = await makeOwner(await makeStore());
+    const otherRead = await staff('get', `/v1/staff/catalog/products/${product.id}`, otherOwner);
+    expectError(otherRead, 404, 'NOT_FOUND');
+  });
+
   it('manages product options and values with limits and conflict rules', async () => {
     const product = await createProduct();
     const created = await staff('post', `/v1/staff/catalog/products/${product.id}/options`).send({

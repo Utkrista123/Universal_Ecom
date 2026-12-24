@@ -313,6 +313,8 @@ model Product {
   title       String        @map("title")
   slug        String        @map("slug")
   description String        @default("") @map("description")
+  seoTitle    String?       @map("seo_title")
+  seoDescription String?    @map("seo_description")
   attributes  Json          @default("{}") @map("attributes")
   status      ProductStatus @default(DRAFT) @map("status")
   archivedAt  DateTime?     @db.Timestamptz(6) @map("archived_at")

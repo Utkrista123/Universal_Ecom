@@ -228,6 +228,8 @@ export class StorefrontCatalogService {
         title: true,
         slug: true,
         description: true,
+        seoTitle: true,
+        seoDescription: true,
         attributes: true,
         categoryId: true,
         options: {
@@ -288,6 +290,8 @@ export class StorefrontCatalogService {
       title: product.title,
       slug: product.slug,
       description: product.description,
+      seoTitle: product.seoTitle,
+      seoDescription: product.seoDescription,
       attributes: product.attributes as Record<string, string | number | boolean>,
       options: product.options
         .map((option) => ({
