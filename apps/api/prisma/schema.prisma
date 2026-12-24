@@ -314,6 +314,7 @@ model Product {
   title       String        @map("title")
   slug        String        @map("slug")
   description String        @default("") @map("description")
+  lowestActiveVariantPrice Int? @map("lowest_active_variant_price")
   seoTitle    String?       @map("seo_title")
   seoDescription String?    @map("seo_description")
   attributes  Json          @default("{}") @map("attributes")
@@ -334,6 +335,7 @@ model Product {
   @@index([storeId], map: "products_store_id_idx")
   @@index([storeId, categoryId], map: "products_store_category_idx")
   @@index([storeId, status, createdAt, id], map: "products_store_status_created_id_idx")
+  @@index([storeId, lowestActiveVariantPrice, id], map: "products_store_price_id_idx")
   @@map("products")
 }
 

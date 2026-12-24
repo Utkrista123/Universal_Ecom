@@ -165,6 +165,39 @@ describe('catalog safety net (test database)', () => {
     );
   });
 
+  it('maintains the lowest active variant price through concurrent writes', async () => {
+    const product = await createProduct(owner, {
+      variant: { title: 'Base', sku: `LOW-${randomUUID()}`, priceAmount: 1000 },
+    });
+    const added = await staff('post', `/v1/staff/catalog/products/${product.id}/variants`).send({
+      title: 'Cheaper',
+      sku: `LOW-${randomUUID()}`,
+      priceAmount: 500,
+    });
+    expectStatus(added, 201);
+    const baseVariantId = product.variants[0]!.id;
+    const cheapVariantId = (added.body as { id: string }).id;
+    const afterAdd = await staff('get', `/v1/staff/catalog/products/${product.id}`);
+    expectStatus(afterAdd, 200);
+    expect(afterAdd.body).toMatchObject({ lowestActiveVariantPrice: 500 });
+
+    const priceUpdates = await Promise.all([
+      staff('patch', `/v1/staff/catalog/variants/${baseVariantId}`).send({ priceAmount: 300 }),
+      staff('patch', `/v1/staff/catalog/variants/${cheapVariantId}`).send({ priceAmount: 400 }),
+    ]);
+    expect(priceUpdates.map((response) => response.status).sort()).toEqual([200, 200]);
+    const afterPrices = await staff('get', `/v1/staff/catalog/products/${product.id}`);
+    expect(afterPrices.body).toMatchObject({ lowestActiveVariantPrice: 300 });
+
+    const racing = await Promise.all([
+      staff('patch', `/v1/staff/catalog/variants/${baseVariantId}`).send({ priceAmount: 200 }),
+      staff('post', `/v1/staff/catalog/variants/${cheapVariantId}/deactivate`),
+    ]);
+    expect(racing.map((response) => response.status).sort()).toEqual([200, 201]);
+    const finalDetail = await staff('get', `/v1/staff/catalog/products/${product.id}`);
+    expect(finalDetail.body).toMatchObject({ lowestActiveVariantPrice: 200 });
+  });
+
   it('validates, clears, returns and isolates product SEO fields', async () => {
     const product = await createProduct(owner, {
       seoTitle: 'A product SEO title',

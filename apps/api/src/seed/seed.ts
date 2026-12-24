@@ -447,20 +447,31 @@ async function seedDemoCatalogs(prisma: PrismaClient): Promise<DemoCatalogSeedRe
       for (const variant of product.variants) {
         let variantId: string;
         try {
-          const row = await db.variant.upsert({
-            where: { storeId_sku: { storeId: store.id, sku: variant.sku } },
-            create: {
-              storeId: store.id,
-              productId,
-              title: variant.title,
-              sku: variant.sku,
-              priceAmount: variant.priceAmount,
-              compareAtAmount: variant.compareAtAmount ?? null,
-              trackStock: variant.trackStock ?? true,
-              status: variant.status ?? 'ACTIVE',
-            },
-            update: {},
-            select: { id: true, productId: true },
+          const row = await db.$transaction(async (tx) => {
+            const result = await tx.variant.upsert({
+              where: { storeId_sku: { storeId: store.id, sku: variant.sku } },
+              create: {
+                storeId: store.id,
+                productId,
+                title: variant.title,
+                sku: variant.sku,
+                priceAmount: variant.priceAmount,
+                compareAtAmount: variant.compareAtAmount ?? null,
+                trackStock: variant.trackStock ?? true,
+                status: variant.status ?? 'ACTIVE',
+              },
+              update: {},
+              select: { id: true, productId: true },
+            });
+            const lowest = await tx.variant.aggregate({
+              where: { storeId: store.id, productId, status: 'ACTIVE' },
+              _min: { priceAmount: true },
+            });
+            await tx.product.update({
+              where: { id: productId },
+              data: { lowestActiveVariantPrice: lowest._min.priceAmount },
+            });
+            return result;
           });
           if (row.productId !== productId) {
             throw new Error(

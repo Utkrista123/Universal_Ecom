@@ -96,6 +96,7 @@ const productResponse = z.strictObject({
   title: z.string(),
   slug: z.string(),
   description: z.string(),
+  lowestActiveVariantPrice: z.number().int().nullable(),
   seoTitle: z.string().nullable(),
   seoDescription: z.string().nullable(),
   attributes: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),

@@ -88,6 +88,20 @@ export class CatalogService {
     return this.tenantContext.requireStore().currency;
   }
 
+  private async recalculateLowestActiveVariantPrice(
+    tx: TenantDbTransactionClient,
+    productId: string,
+  ): Promise<void> {
+    const result = await tx.variant.aggregate({
+      where: { productId, status: 'ACTIVE' },
+      _min: { priceAmount: true },
+    });
+    await tx.product.update({
+      where: { id: productId },
+      data: { lowestActiveVariantPrice: result._min.priceAmount },
+    });
+  }
+
   async listCategories() {
     return this.db.category.findMany({
       orderBy: [{ parentId: 'asc' }, { position: 'asc' }, { name: 'asc' }, { id: 'asc' }],
@@ -265,6 +279,7 @@ export class CatalogService {
               lowStockThreshold: input.variant.lowStockThreshold,
             },
           });
+          await this.recalculateLowestActiveVariantPrice(tx, product.id);
           return product.id;
         });
         return this.getProduct(productId);
@@ -441,6 +456,7 @@ export class CatalogService {
             lowStockThreshold: input.lowStockThreshold,
           },
         });
+        await this.recalculateLowestActiveVariantPrice(tx, productId);
         if (selection) {
           await tx.variantOptionValue.createMany({
             data: selection.optionValueIds.map((optionValueId) => ({
@@ -623,6 +639,7 @@ export class CatalogService {
           where: { id: variantId },
           data: selection ? { ...variantData, optionKey: selection.optionKey } : variantData,
         });
+        await this.recalculateLowestActiveVariantPrice(tx, current.productId);
         if (selection) {
           await tx.variantOptionValue.deleteMany({ where: { variantId } });
           await tx.variantOptionValue.createMany({
@@ -644,8 +661,16 @@ export class CatalogService {
   }
 
   async deactivateVariant(variantId: string) {
-    await this.requireVariant(variantId);
-    await this.db.variant.update({ where: { id: variantId }, data: { status: 'INACTIVE' } });
+    const current = await this.requireVariant(variantId);
+    await this.db.$transaction(async (tx) => {
+      await tx.product.update({
+        where: { id: current.productId },
+        data: { updatedAt: new Date() },
+        select: { id: true },
+      });
+      await tx.variant.update({ where: { id: variantId }, data: { status: 'INACTIVE' } });
+      await this.recalculateLowestActiveVariantPrice(tx, current.productId);
+    });
     return this.getVariant(variantId);
   }
 
@@ -799,6 +824,7 @@ export class CatalogService {
       title: product.title,
       slug: product.slug,
       description: product.description,
+      lowestActiveVariantPrice: product.lowestActiveVariantPrice,
       seoTitle: product.seoTitle,
       seoDescription: product.seoDescription,
       attributes: product.attributes as Record<string, string | number | boolean>,
