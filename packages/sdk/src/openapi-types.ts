@@ -5041,6 +5041,7 @@ export interface operations {
                 storeId: string;
                 url: string;
               }[];
+              lowestActiveVariantPrice: number | null;
               seoDescription: string | null;
               seoTitle: string | null;
               slug: string;
@@ -5178,6 +5179,7 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            lowestActiveVariantPrice: number | null;
             seoDescription: string | null;
             seoTitle: string | null;
             slug: string;
@@ -5310,6 +5312,7 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            lowestActiveVariantPrice: number | null;
             seoDescription: string | null;
             seoTitle: string | null;
             slug: string;
@@ -5429,6 +5432,7 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            lowestActiveVariantPrice: number | null;
             seoDescription: string | null;
             seoTitle: string | null;
             slug: string;
@@ -5561,6 +5565,7 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            lowestActiveVariantPrice: number | null;
             seoDescription: string | null;
             seoTitle: string | null;
             slug: string;
@@ -6012,6 +6017,7 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            lowestActiveVariantPrice: number | null;
             seoDescription: string | null;
             seoTitle: string | null;
             slug: string;
@@ -6130,6 +6136,7 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            lowestActiveVariantPrice: number | null;
             seoDescription: string | null;
             seoTitle: string | null;
             slug: string;
@@ -6248,6 +6255,7 @@ export interface operations {
               storeId: string;
               url: string;
             }[];
+            lowestActiveVariantPrice: number | null;
             seoDescription: string | null;
             seoTitle: string | null;
             slug: string;
@@ -7509,6 +7517,7 @@ export interface operations {
     parameters: {
       query?: {
         cursor?: string;
+        sort?: 'newest' | 'price_asc' | 'price_desc';
         limit?: number;
         /** @description Category slug; includes descendants. */
         category?: string;

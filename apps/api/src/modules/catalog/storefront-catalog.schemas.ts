@@ -7,6 +7,7 @@ export const storefrontCategoryQuerySchema = z.object({}).strict();
 export const storefrontProductListSchema = z
   .object({
     cursor: z.string().min(1).optional(),
+    sort: z.enum(['newest', 'price_asc', 'price_desc']).default('newest'),
     limit: z.coerce.number().int().min(1).max(50).default(20),
     category: z.string().trim().min(1).max(120).optional(),
     search: z.string().trim().min(1).max(120).optional(),

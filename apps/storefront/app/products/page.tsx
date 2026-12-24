@@ -13,12 +13,16 @@ function filters(params: SearchParams) {
   const maxPrice = rupeesToPaisa(value(params, 'maxPrice'));
   const stock = value(params, 'inStock');
   const inStock = stock === 'true' || stock === 'false' ? (stock as 'true' | 'false') : undefined;
+  const sortValue = value(params, 'sort');
+  const sort: 'newest' | 'price_asc' | 'price_desc' =
+    sortValue === 'price_asc' || sortValue === 'price_desc' ? sortValue : 'newest';
   return {
     category: category || undefined,
     search: search || undefined,
     minPrice,
     maxPrice,
     inStock,
+    sort,
   };
 }
 function filterString(selected: ReturnType<typeof filters>) {
@@ -28,6 +32,7 @@ function filterString(selected: ReturnType<typeof filters>) {
   if (selected.minPrice !== undefined) query.set('minPrice', String(selected.minPrice / 100));
   if (selected.maxPrice !== undefined) query.set('maxPrice', String(selected.maxPrice / 100));
   if (selected.inStock !== undefined) query.set('inStock', String(selected.inStock));
+  if (selected.sort !== 'newest') query.set('sort', selected.sort);
   return query.toString();
 }
 
@@ -121,6 +126,15 @@ function ListingShell({
             placeholder="Category"
             className="rounded border border-line bg-page px-3 py-3"
           />
+          <select
+            name="sort"
+            defaultValue={selected.sort}
+            className="rounded border border-line bg-page px-3 py-3"
+          >
+            <option value="newest">Newest</option>
+            <option value="price_asc">Price: low to high</option>
+            <option value="price_desc">Price: high to low</option>
+          </select>
           <input
             name="search"
             defaultValue={selected.search ?? ''}

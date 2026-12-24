@@ -11871,6 +11871,12 @@
                             },
                             "type": "array"
                           },
+                          "lowestActiveVariantPrice": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "nullable": true,
+                            "type": "integer"
+                          },
                           "seoDescription": {
                             "nullable": true,
                             "type": "string"
@@ -12057,6 +12063,7 @@
                           "title",
                           "slug",
                           "description",
+                          "lowestActiveVariantPrice",
                           "seoTitle",
                           "seoDescription",
                           "attributes",
@@ -12370,6 +12377,12 @@
                       },
                       "type": "array"
                     },
+                    "lowestActiveVariantPrice": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "nullable": true,
+                      "type": "integer"
+                    },
                     "seoDescription": {
                       "nullable": true,
                       "type": "string"
@@ -12556,6 +12569,7 @@
                     "title",
                     "slug",
                     "description",
+                    "lowestActiveVariantPrice",
                     "seoTitle",
                     "seoDescription",
                     "attributes",
@@ -12805,6 +12819,12 @@
                       },
                       "type": "array"
                     },
+                    "lowestActiveVariantPrice": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "nullable": true,
+                      "type": "integer"
+                    },
                     "seoDescription": {
                       "nullable": true,
                       "type": "string"
@@ -12991,6 +13011,7 @@
                     "title",
                     "slug",
                     "description",
+                    "lowestActiveVariantPrice",
                     "seoTitle",
                     "seoDescription",
                     "attributes",
@@ -13229,6 +13250,12 @@
                       },
                       "type": "array"
                     },
+                    "lowestActiveVariantPrice": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "nullable": true,
+                      "type": "integer"
+                    },
                     "seoDescription": {
                       "nullable": true,
                       "type": "string"
@@ -13415,6 +13442,7 @@
                     "title",
                     "slug",
                     "description",
+                    "lowestActiveVariantPrice",
                     "seoTitle",
                     "seoDescription",
                     "attributes",
@@ -13664,6 +13692,12 @@
                       },
                       "type": "array"
                     },
+                    "lowestActiveVariantPrice": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "nullable": true,
+                      "type": "integer"
+                    },
                     "seoDescription": {
                       "nullable": true,
                       "type": "string"
@@ -13850,6 +13884,7 @@
                     "title",
                     "slug",
                     "description",
+                    "lowestActiveVariantPrice",
                     "seoTitle",
                     "seoDescription",
                     "attributes",
@@ -14939,6 +14974,12 @@
                       },
                       "type": "array"
                     },
+                    "lowestActiveVariantPrice": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "nullable": true,
+                      "type": "integer"
+                    },
                     "seoDescription": {
                       "nullable": true,
                       "type": "string"
@@ -15125,6 +15166,7 @@
                     "title",
                     "slug",
                     "description",
+                    "lowestActiveVariantPrice",
                     "seoTitle",
                     "seoDescription",
                     "attributes",
@@ -15338,6 +15380,12 @@
                       },
                       "type": "array"
                     },
+                    "lowestActiveVariantPrice": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "nullable": true,
+                      "type": "integer"
+                    },
                     "seoDescription": {
                       "nullable": true,
                       "type": "string"
@@ -15524,6 +15572,7 @@
                     "title",
                     "slug",
                     "description",
+                    "lowestActiveVariantPrice",
                     "seoTitle",
                     "seoDescription",
                     "attributes",
@@ -15737,6 +15786,12 @@
                       },
                       "type": "array"
                     },
+                    "lowestActiveVariantPrice": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "nullable": true,
+                      "type": "integer"
+                    },
                     "seoDescription": {
                       "nullable": true,
                       "type": "string"
@@ -15923,6 +15978,7 @@
                     "title",
                     "slug",
                     "description",
+                    "lowestActiveVariantPrice",
                     "seoTitle",
                     "seoDescription",
                     "attributes",
@@ -19846,6 +19902,20 @@
             "required": false,
             "schema": {
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "newest",
+              "enum": [
+                "newest",
+                "price_asc",
+                "price_desc"
+              ],
               "type": "string"
             }
           },
