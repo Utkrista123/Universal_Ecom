@@ -11,7 +11,7 @@ import { assertDemoSeedEnvironment, SeedSafetyError } from './seed-safety.js';
 import { TenantContextService } from '../common/tenancy/tenant-context.js';
 import { TenantDbService } from '../infra/database/tenant-db.service.js';
 import type { PrismaService } from '../infra/database/prisma.service.js';
-import { demoCatalogs, demoImageUrl } from './demo-catalog.js';
+import { demoCatalogs, demoImageUrl, demoVariantOptionKey } from './demo-catalog.js';
 import { calculateCartTotals } from '../modules/cart/cart-totals.js';
 import { assertOrderConsistency } from '../modules/orders/order-consistency.js';
 import { createHash } from 'node:crypto';
@@ -426,6 +426,9 @@ async function seedDemoCatalogs(prisma: PrismaClient): Promise<DemoCatalogSeedRe
             title: product.title,
             slug: product.slug,
             description: product.description,
+            seoTitle: product.seoTitle ?? null,
+            seoDescription: product.seoDescription ?? null,
+            attributes: product.attributes ?? {},
             status,
             archivedAt: status === 'ARCHIVED' ? new Date() : null,
           },
@@ -444,10 +447,41 @@ async function seedDemoCatalogs(prisma: PrismaClient): Promise<DemoCatalogSeedRe
         });
       }
 
+      const optionValueIds = new Map<string, string>();
+      for (const optionDefinition of product.options ?? []) {
+        const option = await db.productOption.upsert({
+          where: {
+            storeId_productId_name: { storeId: store.id, productId, name: optionDefinition.name },
+          },
+          create: { storeId: store.id, productId, name: optionDefinition.name, position: 0 },
+          update: {},
+          select: { id: true },
+        });
+        for (const [position, value] of optionDefinition.values.entries()) {
+          const optionValue = await db.productOptionValue.upsert({
+            where: { storeId_optionId_value: { storeId: store.id, optionId: option.id, value } },
+            create: { storeId: store.id, productId, optionId: option.id, value, position },
+            update: {},
+            select: { id: true },
+          });
+          optionValueIds.set(value, optionValue.id);
+        }
+      }
+
       for (const variant of product.variants) {
         let variantId: string;
         try {
           const row = await db.$transaction(async (tx) => {
+            let optionKey: string | null = null;
+            const optionLinkIds: string[] = [];
+            if (variant.optionValues?.length) {
+              for (const value of variant.optionValues) {
+                const optionValueId = optionValueIds.get(value);
+                if (!optionValueId) throw new Error(`Unknown option value ${value}.`);
+                optionLinkIds.push(optionValueId);
+              }
+              optionKey = demoVariantOptionKey(optionLinkIds);
+            }
             const result = await tx.variant.upsert({
               where: { storeId_sku: { storeId: store.id, sku: variant.sku } },
               create: {
@@ -459,10 +493,36 @@ async function seedDemoCatalogs(prisma: PrismaClient): Promise<DemoCatalogSeedRe
                 compareAtAmount: variant.compareAtAmount ?? null,
                 trackStock: variant.trackStock ?? true,
                 status: variant.status ?? 'ACTIVE',
+                weightGrams: variant.weightGrams ?? null,
+                optionKey,
               },
-              update: {},
+              update: optionKey ? { optionKey } : {},
               select: { id: true, productId: true },
             });
+            if (variant.optionValues?.length) {
+              const optionLinks = [];
+              for (const value of variant.optionValues) {
+                const optionValueId = optionValueIds.get(value);
+                if (!optionValueId) throw new Error(`Unknown option value ${value}.`);
+                const optionValue = await tx.productOptionValue.findUniqueOrThrow({
+                  where: { id: optionValueId },
+                  select: { optionId: true },
+                });
+                optionLinks.push({ optionId: optionValue.optionId, optionValueId });
+              }
+              await tx.variantOptionValue.deleteMany({
+                where: { storeId: store.id, variantId: result.id },
+              });
+              await tx.variantOptionValue.createMany({
+                data: optionLinks.map(({ optionId, optionValueId }) => ({
+                  storeId: store.id,
+                  productId,
+                  variantId: result.id,
+                  optionId,
+                  optionValueId,
+                })),
+              });
+            }
             const lowest = await tx.variant.aggregate({
               where: { storeId: store.id, productId, status: 'ACTIVE' },
               _min: { priceAmount: true },
