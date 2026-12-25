@@ -48,6 +48,12 @@ describe('demo catalog definitions', () => {
         for (const variant of product.variants) {
           expect(variant.sku).toMatch(/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/);
           expect(variant.priceAmount).toBeGreaterThan(0);
+          if (variant.compareAtAmount !== undefined) {
+            expect(
+              variant.compareAtAmount,
+              `${store}/${product.slug}/${variant.sku} sale price`,
+            ).toBeGreaterThanOrEqual(variant.priceAmount);
+          }
           if (variant.optionValues) {
             for (const value of variant.optionValues) {
               expect(

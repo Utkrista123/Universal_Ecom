@@ -540,8 +540,9 @@ async function seedDemoCatalogs(prisma: PrismaClient): Promise<DemoCatalogSeedRe
           }
           variantId = row.id;
         } catch (error) {
+          const causeMessage = error instanceof Error ? ` ${error.message}` : ` ${String(error)}`;
           throw new Error(
-            `Demo catalog seed failed creating variant ${storeSlug}/${variant.sku}.`,
+            `Demo catalog seed failed creating variant ${storeSlug}/${variant.sku}.${causeMessage}`,
             {
               cause: error,
             },
