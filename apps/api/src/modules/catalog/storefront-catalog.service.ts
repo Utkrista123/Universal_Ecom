@@ -325,9 +325,27 @@ export class StorefrontCatalogService {
     if (!product) {
       const historical = await this.db.productSlug.findFirst({
         where: { slug },
-        include: { product: { select: { slug: true, status: true, archivedAt: true } } },
+        include: {
+          product: {
+            select: {
+              slug: true,
+              status: true,
+              archivedAt: true,
+              variants: {
+                where: { status: 'ACTIVE' },
+                take: 1,
+                select: { id: true },
+              },
+            },
+          },
+        },
       });
-      if (!historical || historical.product.status !== 'ACTIVE' || historical.product.archivedAt)
+      if (
+        !historical ||
+        historical.product.status !== 'ACTIVE' ||
+        historical.product.archivedAt ||
+        historical.product.variants.length === 0
+      )
         throw this.notFound();
       return { redirect: { slug: historical.product.slug } };
     }

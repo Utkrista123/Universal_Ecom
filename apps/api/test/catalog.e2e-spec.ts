@@ -711,6 +711,13 @@ describe('catalog safety net (test database)', () => {
     expectStatus(titleChange, 200);
     expect(titleChange.body.slug).toBe(originalSlug);
 
+    const draftOldSlugLookup = await request(app.getHttpServer())
+      .get(`/v1/storefront/products/${originalSlug}`)
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(draftOldSlugLookup, 404);
+
+    expectStatus(await staff('post', `/v1/staff/catalog/products/${product.id}/publish`), 201);
+
     const beta = `slug-beta-${randomUUID()}`;
     const renameBeta = await staff('patch', `/v1/staff/catalog/products/${product.id}`).send({
       slug: beta,
@@ -801,6 +808,30 @@ describe('catalog safety net (test database)', () => {
         .set('X-Store-Key', owner.store.key);
       expectStatus(archivedLookup, 404);
     }
+  });
+
+  it('does not redirect a historical slug for an active product with no active variant', async () => {
+    const original = await createProduct(owner, { slug: `inactive-only-${randomUUID()}` });
+    expectStatus(await staff('post', `/v1/staff/catalog/products/${original.id}/publish`), 201);
+
+    const variantId = (original.variants as Array<{ id: string }>)[0]!.id;
+    expectStatus(await staff('post', `/v1/staff/catalog/variants/${variantId}/deactivate`), 201);
+
+    const renamed = `inactive-only-renamed-${randomUUID()}`;
+    expectStatus(
+      await staff('patch', `/v1/staff/catalog/products/${original.id}`).send({ slug: renamed }),
+      200,
+    );
+
+    const current = await request(app.getHttpServer())
+      .get(`/v1/storefront/products/${renamed}`)
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(current, 404);
+
+    const historical = await request(app.getHttpServer())
+      .get(`/v1/storefront/products/${original.slug}`)
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(historical, 404);
   });
 
   it('keeps draft, archived and sold-out products out of storefront visibility', async () => {
