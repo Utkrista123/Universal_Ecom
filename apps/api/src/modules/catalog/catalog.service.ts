@@ -4,16 +4,22 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import type { TenantDbClient } from '../../infra/database/tenant-db.service.js';
+import type {
+  TenantDbClient,
+  TenantDbTransactionClient,
+} from '../../infra/database/tenant-db.service.js';
 import { TenantDbService } from '../../infra/database/tenant-db.service.js';
 import { TenantContextService } from '../../common/tenancy/tenant-context.js';
 import { availableSlug } from './catalog-slug.js';
+import { isRetryableCategoryMoveError, shouldRetryCategoryMove } from './catalog-move-retry.js';
 import type {
   CategoryCreateInput,
   CategoryUpdateInput,
   ProductCreateInput,
   ProductListInput,
   ProductUpdateInput,
+  OptionCreateInput,
+  OptionValueCreateInput,
   VariantInput,
   VariantUpdateInput,
 } from './catalog.schemas.js';
@@ -22,7 +28,7 @@ const productRelations = {
   images: { orderBy: [{ position: 'asc' as const }, { id: 'asc' as const }] },
   variants: {
     orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
-    include: { inventoryLevel: true },
+    include: { inventoryLevel: true, optionValues: { select: { optionValueId: true } } },
   },
 };
 
@@ -80,6 +86,20 @@ export class CatalogService {
 
   private get currency(): string {
     return this.tenantContext.requireStore().currency;
+  }
+
+  private async recalculateLowestActiveVariantPrice(
+    tx: TenantDbTransactionClient,
+    productId: string,
+  ): Promise<void> {
+    const result = await tx.variant.aggregate({
+      where: { productId, status: 'ACTIVE' },
+      _min: { priceAmount: true },
+    });
+    await tx.product.update({
+      where: { id: productId },
+      data: { lowestActiveVariantPrice: result._min.priceAmount },
+    });
   }
 
   async listCategories() {
@@ -144,24 +164,45 @@ export class CatalogService {
   }
 
   async moveCategory(categoryId: string, parentId: string | null) {
-    await this.requireCategory(categoryId);
-    if (parentId === categoryId) throw conflict('A category cannot be its own parent.');
-    if (parentId) {
-      let ancestorId: string | null = parentId;
-      const visited = new Set<string>();
-      while (ancestorId) {
-        if (ancestorId === categoryId) throw conflict('Moving this category would create a cycle.');
-        if (visited.has(ancestorId)) throw conflict('The category tree already contains a cycle.');
-        visited.add(ancestorId);
-        const ancestor = await this.requireCategory(ancestorId);
-        ancestorId = ancestor.parentId;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await this.db.$transaction(
+          async (tx) => {
+            const category = await tx.category.findUnique({ where: { id: categoryId } });
+            if (!category) throw notFound('Category not found.');
+            if (parentId === categoryId) throw conflict('A category cannot be its own parent.');
+            if (parentId) {
+              let ancestorId: string | null = parentId;
+              const visited = new Set<string>();
+              while (ancestorId) {
+                if (ancestorId === categoryId)
+                  throw conflict('Moving this category would create a cycle.');
+                if (visited.has(ancestorId))
+                  throw conflict('The category tree already contains a cycle.');
+                visited.add(ancestorId);
+                const ancestor: { parentId: string | null } | null = await tx.category.findUnique({
+                  where: { id: ancestorId },
+                  select: { parentId: true },
+                });
+                if (!ancestor) throw notFound('Category not found.');
+                ancestorId = ancestor.parentId;
+              }
+            }
+            return tx.category.update({
+              where: { id: categoryId },
+              data: { parentId },
+              select: { id: true, parentId: true, name: true, slug: true, position: true },
+            });
+          },
+          { isolationLevel: 'Serializable' },
+        );
+      } catch (error) {
+        if (!isRetryableCategoryMoveError(error)) throw error;
+        if (!shouldRetryCategoryMove(error, attempt))
+          throw conflict('Category move could not be completed.');
       }
     }
-    return this.db.category.update({
-      where: { id: categoryId },
-      data: { parentId },
-      select: { id: true, parentId: true, name: true, slug: true, position: true },
-    });
+    throw conflict('Category move could not be completed.');
   }
 
   async deleteCategory(categoryId: string): Promise<void> {
@@ -185,10 +226,21 @@ export class CatalogService {
     const storeId = this.tenantContext.requireStore().id;
     if (input.categoryId) await this.requireCategory(input.categoryId);
     const slugBase = input.slug ?? input.title;
+    if (input.slug !== undefined) {
+      const existing = await this.db.productSlug.findFirst({
+        where: { slug: input.slug },
+        select: { id: true },
+      });
+      if (existing) throw conflict('The product slug is already in use.');
+    }
     for (let attempt = 0; attempt < 6; attempt += 1) {
-      const slug = await availableSlug(slugBase, async (value) =>
-        Boolean(await this.db.product.findFirst({ where: { slug: value }, select: { id: true } })),
-      );
+      const slug =
+        input.slug ??
+        (await availableSlug(slugBase, async (value) =>
+          Boolean(
+            await this.db.productSlug.findFirst({ where: { slug: value }, select: { id: true } }),
+          ),
+        ));
       try {
         const productId = await this.db.$transaction(async (tx) => {
           const product = await tx.product.create({
@@ -197,10 +249,14 @@ export class CatalogService {
               title: input.title,
               slug,
               description: input.description,
+              seoTitle: input.seoTitle ?? null,
+              seoDescription: input.seoDescription ?? null,
+              attributes: input.attributes,
               categoryId: input.categoryId ?? null,
             },
             select: { id: true },
           });
+          await tx.productSlug.create({ data: { storeId, productId: product.id, slug } });
           const variant = await tx.variant.create({
             data: {
               storeId,
@@ -209,6 +265,7 @@ export class CatalogService {
               sku: input.variant.sku,
               priceAmount: input.variant.priceAmount,
               compareAtAmount: input.variant.compareAtAmount ?? null,
+              weightGrams: input.variant.weightGrams ?? null,
               trackStock: input.variant.trackStock,
             },
             select: { id: true },
@@ -222,6 +279,7 @@ export class CatalogService {
               lowStockThreshold: input.variant.lowStockThreshold,
             },
           });
+          await this.recalculateLowestActiveVariantPrice(tx, product.id);
           return product.id;
         });
         return this.getProduct(productId);
@@ -244,24 +302,41 @@ export class CatalogService {
       title?: string;
       slug?: string;
       description?: string;
+      seoTitle?: string | null;
+      seoDescription?: string | null;
+      attributes?: Record<string, string | number | boolean>;
       categoryId?: string | null;
     } = {
       ...(input.title === undefined ? {} : { title: input.title }),
       ...(input.description === undefined ? {} : { description: input.description }),
+      ...(input.seoTitle === undefined ? {} : { seoTitle: input.seoTitle }),
+      ...(input.seoDescription === undefined ? {} : { seoDescription: input.seoDescription }),
+      ...(input.attributes === undefined ? {} : { attributes: input.attributes }),
       ...(input.categoryId === undefined ? {} : { categoryId: input.categoryId }),
     };
-    if (input.slug !== undefined) {
-      data.slug = await availableSlug(input.slug, async (value) =>
-        Boolean(
-          await this.db.product.findFirst({
-            where: { slug: value, id: { not: productId } },
-            select: { id: true },
-          }),
-        ),
-      );
-    }
+    if (input.slug !== undefined) data.slug = input.slug;
     try {
-      await this.db.product.update({ where: { id: productId }, data });
+      await this.db.$transaction(async (tx) => {
+        const current = await tx.product.findUnique({
+          where: { id: productId },
+          select: { slug: true },
+        });
+        if (!current) throw notFound('Product not found.');
+        if (input.slug !== undefined && data.slug !== current.slug) {
+          const taken = await tx.productSlug.findFirst({ where: { slug: data.slug } });
+          if (taken && taken.productId !== productId)
+            throw conflict('The product slug is already in use.');
+          if (!taken) {
+            await tx.productSlug.create({
+              data: { storeId: this.tenantContext.requireStore().id, productId, slug: data.slug! },
+            });
+          }
+          await tx.product.update({ where: { id: productId }, data });
+        } else {
+          const { slug: _slug, ...otherData } = data;
+          await tx.product.update({ where: { id: productId }, data: otherData });
+        }
+      });
     } catch (error) {
       if (uniqueViolation(error)) throw conflict('The product slug is already in use.');
       throw error;
@@ -345,6 +420,19 @@ export class CatalogService {
     await this.requireProduct(productId);
     try {
       const variant = await this.db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id: productId },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+        const variantCount = await tx.variant.count({ where: { productId } });
+        if (variantCount >= 100) throw conflict('A product cannot have more than 100 variants.');
+        const selection = await this.resolveOptionSelection(
+          tx,
+          productId,
+          input.optionValueIds,
+          true,
+        );
         const created = await tx.variant.create({
           data: {
             storeId,
@@ -353,7 +441,9 @@ export class CatalogService {
             sku: input.sku,
             priceAmount: input.priceAmount,
             compareAtAmount: input.compareAtAmount ?? null,
+            weightGrams: input.weightGrams ?? null,
             trackStock: input.trackStock,
+            optionKey: selection?.optionKey ?? null,
           },
           select: { id: true },
         });
@@ -366,6 +456,18 @@ export class CatalogService {
             lowStockThreshold: input.lowStockThreshold,
           },
         });
+        await this.recalculateLowestActiveVariantPrice(tx, productId);
+        if (selection) {
+          await tx.variantOptionValue.createMany({
+            data: selection.optionValueIds.map((optionValueId) => ({
+              storeId,
+              productId,
+              variantId: created.id,
+              optionId: selection.optionIdsByValue.get(optionValueId)!,
+              optionValueId,
+            })),
+          });
+        }
         return created;
       });
       return this.getVariant(variant.id);
@@ -373,6 +475,140 @@ export class CatalogService {
       if (uniqueViolation(error)) throw conflict('The variant SKU is already in use.');
       throw error;
     }
+  }
+
+  async listOptions(productId: string) {
+    await this.requireProduct(productId);
+    return this.db.productOption.findMany({
+      where: { productId },
+      orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      include: { values: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
+    });
+  }
+
+  async createOption(productId: string, input: OptionCreateInput) {
+    const storeId = this.tenantContext.requireStore().id;
+    try {
+      return await this.db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id: productId },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+        const selected = await tx.variantOptionValue.count({ where: { productId } });
+        if (selected > 0) throw conflict('Cannot add an option after variants have selections.');
+        const count = await tx.productOption.count({ where: { productId } });
+        if (count >= 3) throw conflict('A product cannot have more than 3 options.');
+        return tx.productOption.create({
+          data: { storeId, productId, name: input.name, position: count },
+          include: { values: true },
+        });
+      });
+    } catch (error) {
+      if (uniqueViolation(error)) throw conflict('An option with this name already exists.');
+      throw error;
+    }
+  }
+
+  async updateOption(optionId: string, input: OptionCreateInput) {
+    const option = await this.db.productOption.findUnique({ where: { id: optionId } });
+    if (!option) throw notFound('Option not found.');
+    try {
+      return await this.db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id: option.productId },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+        return tx.productOption.update({
+          where: { id: optionId },
+          data: { name: input.name },
+          include: { values: true },
+        });
+      });
+    } catch (error) {
+      if (uniqueViolation(error)) throw conflict('An option with this name already exists.');
+      throw error;
+    }
+  }
+
+  async deleteOption(optionId: string): Promise<void> {
+    const option = await this.db.productOption.findUnique({ where: { id: optionId } });
+    if (!option) throw notFound('Option not found.');
+    await this.db.$transaction(async (tx) => {
+      await tx.product.update({
+        where: { id: option.productId },
+        data: { updatedAt: new Date() },
+        select: { id: true },
+      });
+      if (await tx.variantOptionValue.count({ where: { optionId } }))
+        throw conflict('An option used by a variant cannot be deleted.');
+      await tx.productOptionValue.deleteMany({ where: { optionId } });
+      await tx.productOption.delete({ where: { id: optionId } });
+    });
+  }
+
+  async createOptionValue(optionId: string, input: OptionValueCreateInput) {
+    const option = await this.db.productOption.findUnique({ where: { id: optionId } });
+    if (!option) throw notFound('Option not found.');
+    try {
+      return await this.db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id: option.productId },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+        const count = await tx.productOptionValue.count({ where: { optionId } });
+        if (count >= 50) throw conflict('An option cannot have more than 50 values.');
+        return tx.productOptionValue.create({
+          data: {
+            storeId: option.storeId,
+            productId: option.productId,
+            optionId,
+            value: input.value,
+          },
+        });
+      });
+    } catch (error) {
+      if (uniqueViolation(error)) throw conflict('An option value with this name already exists.');
+      throw error;
+    }
+  }
+
+  async updateOptionValue(valueId: string, input: OptionValueCreateInput) {
+    const value = await this.db.productOptionValue.findUnique({ where: { id: valueId } });
+    if (!value) throw notFound('Option value not found.');
+    try {
+      return await this.db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id: value.productId },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+        return tx.productOptionValue.update({
+          where: { id: valueId },
+          data: { value: input.value },
+        });
+      });
+    } catch (error) {
+      if (uniqueViolation(error)) throw conflict('An option value with this name already exists.');
+      throw error;
+    }
+  }
+
+  async deleteOptionValue(valueId: string): Promise<void> {
+    const value = await this.db.productOptionValue.findUnique({ where: { id: valueId } });
+    if (!value) throw notFound('Option value not found.');
+    await this.db.$transaction(async (tx) => {
+      await tx.product.update({
+        where: { id: value.productId },
+        data: { updatedAt: new Date() },
+        select: { id: true },
+      });
+      if (await tx.variantOptionValue.count({ where: { optionValueId: valueId } }))
+        throw conflict('An option value used by a variant cannot be deleted.');
+      await tx.productOptionValue.delete({ where: { id: valueId } });
+    });
   }
 
   async updateVariant(variantId: string, input: VariantUpdateInput) {
@@ -386,7 +622,37 @@ export class CatalogService {
       });
     }
     try {
-      await this.db.variant.update({ where: { id: variantId }, data: input });
+      await this.db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id: current.productId },
+          data: { updatedAt: new Date() },
+          select: { id: true },
+        });
+        const selection = await this.resolveOptionSelection(
+          tx,
+          current.productId,
+          input.optionValueIds,
+          false,
+        );
+        const { optionValueIds: _optionValueIds, ...variantData } = input;
+        await tx.variant.update({
+          where: { id: variantId },
+          data: selection ? { ...variantData, optionKey: selection.optionKey } : variantData,
+        });
+        await this.recalculateLowestActiveVariantPrice(tx, current.productId);
+        if (selection) {
+          await tx.variantOptionValue.deleteMany({ where: { variantId } });
+          await tx.variantOptionValue.createMany({
+            data: selection.optionValueIds.map((optionValueId) => ({
+              storeId: current.storeId,
+              productId: current.productId,
+              variantId,
+              optionId: selection.optionIdsByValue.get(optionValueId)!,
+              optionValueId,
+            })),
+          });
+        }
+      });
     } catch (error) {
       if (uniqueViolation(error)) throw conflict('The variant SKU is already in use.');
       throw error;
@@ -395,8 +661,16 @@ export class CatalogService {
   }
 
   async deactivateVariant(variantId: string) {
-    await this.requireVariant(variantId);
-    await this.db.variant.update({ where: { id: variantId }, data: { status: 'INACTIVE' } });
+    const current = await this.requireVariant(variantId);
+    await this.db.$transaction(async (tx) => {
+      await tx.product.update({
+        where: { id: current.productId },
+        data: { updatedAt: new Date() },
+        select: { id: true },
+      });
+      await tx.variant.update({ where: { id: variantId }, data: { status: 'INACTIVE' } });
+      await this.recalculateLowestActiveVariantPrice(tx, current.productId);
+    });
     return this.getVariant(variantId);
   }
 
@@ -479,10 +753,49 @@ export class CatalogService {
     return variant;
   }
 
+  private async resolveOptionSelection(
+    tx: TenantDbTransactionClient,
+    productId: string,
+    optionValueIds: string[] | undefined,
+    creating: boolean,
+  ) {
+    const options = await tx.productOption.findMany({ where: { productId }, select: { id: true } });
+    if (options.length === 0) {
+      if (optionValueIds && optionValueIds.length > 0)
+        throw conflict('Option values cannot be selected on a product without options.');
+      return null;
+    }
+    if (!optionValueIds) {
+      if (creating) throw conflict('A new variant must select one value from every option.');
+      return null;
+    }
+    if (optionValueIds.length !== options.length)
+      throw conflict('A variant must select exactly one value from every option.');
+    if (new Set(optionValueIds).size !== optionValueIds.length)
+      throw conflict('A variant cannot select the same option value twice.');
+    const values = await tx.productOptionValue.findMany({
+      where: { id: { in: optionValueIds }, productId },
+      select: { id: true, optionId: true },
+    });
+    if (values.length !== optionValueIds.length)
+      throw conflict('Option values must belong to the same product and store.');
+    const optionIds = new Set(options.map(({ id }) => id));
+    if (
+      values.some(({ optionId }) => !optionIds.has(optionId)) ||
+      new Set(values.map(({ optionId }) => optionId)).size !== options.length
+    )
+      throw conflict('A variant must select exactly one value from every option.');
+    return {
+      optionValueIds: [...optionValueIds].sort(),
+      optionKey: [...optionValueIds].sort().join(','),
+      optionIdsByValue: new Map(values.map(({ id, optionId }) => [id, optionId])),
+    };
+  }
+
   private async getVariant(id: string) {
     const variant = await this.db.variant.findUnique({
       where: { id },
-      include: { inventoryLevel: true },
+      include: { inventoryLevel: true, optionValues: { select: { optionValueId: true } } },
     });
     if (!variant) throw notFound('Variant not found.');
     return {
@@ -495,6 +808,9 @@ export class CatalogService {
           ? null
           : { amount: variant.compareAtAmount, currency: this.currency },
       trackStock: variant.trackStock,
+      weightGrams: variant.weightGrams,
+      optionKey: variant.optionKey,
+      optionValueIds: variant.optionValues.map(({ optionValueId }) => optionValueId),
       status: variant.status,
       inventoryLevel: variant.inventoryLevel,
     };
@@ -508,6 +824,10 @@ export class CatalogService {
       title: product.title,
       slug: product.slug,
       description: product.description,
+      lowestActiveVariantPrice: product.lowestActiveVariantPrice,
+      seoTitle: product.seoTitle,
+      seoDescription: product.seoDescription,
+      attributes: product.attributes as Record<string, string | number | boolean>,
       status: product.status,
       archivedAt: product.archivedAt,
       categoryId: product.categoryId,
@@ -524,6 +844,9 @@ export class CatalogService {
             ? null
             : { amount: variant.compareAtAmount, currency: this.currency },
         trackStock: variant.trackStock,
+        weightGrams: variant.weightGrams,
+        optionKey: variant.optionKey,
+        optionValueIds: variant.optionValues.map(({ optionValueId }) => optionValueId),
         status: variant.status,
         inventoryLevel: variant.inventoryLevel,
       })),

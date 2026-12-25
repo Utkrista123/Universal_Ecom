@@ -18,6 +18,7 @@ export interface TestStore {
 
 interface RowRequest {
   id?: string;
+  identity?: { storeId: string; variantId: string; optionId: string };
   storeId: string;
   otherStoreId?: string;
   marker: string;
@@ -64,6 +65,7 @@ function tenantFixture(
   model:
     | 'category'
     | 'product'
+    | 'productSlug'
     | 'productImage'
     | 'variant'
     | 'inventoryLevel'
@@ -73,7 +75,9 @@ function tenantFixture(
     | 'order'
     | 'cartItem'
     | 'cart'
-    | 'orderCounter',
+    | 'orderCounter'
+    | 'productOption'
+    | 'productOptionValue',
   markerField: string,
   createData: (storeId: string, marker: string) => Record<string, unknown>,
   updateData: (marker: string) => Record<string, unknown>,
@@ -110,8 +114,12 @@ function tenantFixture(
     await client.cart.deleteMany({ where: { storeId } });
     if (model === 'orderCounter') await client.orderCounter.deleteMany({ where: { storeId } });
     await client.productImage.deleteMany({ where: { storeId } });
+    await client.variantOptionValue.deleteMany({ where: { storeId } });
+    await client.productOptionValue.deleteMany({ where: { storeId } });
+    await client.productOption.deleteMany({ where: { storeId } });
     await client.inventoryLevel.deleteMany({ where: { storeId } });
     await client.variant.deleteMany({ where: { storeId } });
+    await client.productSlug.deleteMany({ where: { storeId } });
     await client.product.deleteMany({ where: { storeId } });
     await client.category.deleteMany({ where: { storeId, parentId: { not: null } } });
     await client.category.deleteMany({ where: { storeId } });
@@ -233,7 +241,10 @@ function apiKeyData(marker: string) {
   return { name: marker, keyPrefix: hash.slice(0, 8), keyHash: hash };
 }
 
-const catalogParents = new Map<string, { productId: string; variantId?: string }>();
+const catalogParents = new Map<
+  string,
+  { productId: string; variantId?: string; optionId?: string; valueId?: string }
+>();
 
 function catalogParentKey(storeId: string, marker: string): string {
   return `${storeId}:${marker}`;
@@ -276,6 +287,38 @@ async function prepareCatalogVariant(
   catalogParents.set(catalogParentKey(storeId, marker), { ...parent, variantId: variant.id });
 }
 
+async function prepareCatalogOption(client: TenantDbClient, storeId: string, marker: string) {
+  await prepareCatalogProduct(client, storeId, marker);
+  const parent = catalogParents.get(catalogParentKey(storeId, marker));
+  if (!parent) throw new Error('Catalog isolation product fixture was not created.');
+  const option = await client.productOption.create({
+    data: {
+      storeId,
+      productId: parent.productId,
+      name: `opt-${keyHash(marker).slice(0, 20)}`,
+      position: 0,
+    },
+    select: { id: true },
+  });
+  catalogParents.set(catalogParentKey(storeId, marker), { ...parent, optionId: option.id });
+}
+
+async function prepareCatalogOptionValue(client: TenantDbClient, storeId: string, marker: string) {
+  await prepareCatalogOption(client, storeId, marker);
+  const parent = catalogParents.get(catalogParentKey(storeId, marker));
+  if (!parent?.optionId) throw new Error('Catalog isolation option fixture was not created.');
+  const value = await client.productOptionValue.create({
+    data: {
+      storeId,
+      productId: parent.productId,
+      optionId: parent.optionId,
+      value: `val-${keyHash(marker).slice(0, 20)}`,
+    },
+    select: { id: true },
+  });
+  catalogParents.set(catalogParentKey(storeId, marker), { ...parent, valueId: value.id });
+}
+
 async function cleanupCatalogParents(client: TenantDbClient, storeId: string): Promise<void> {
   const products = await client.product.findMany({
     where: { storeId, title: { startsWith: 'isolation-fixture:' } },
@@ -291,8 +334,15 @@ async function cleanupCatalogParents(client: TenantDbClient, storeId: string): P
   const variantIds = variants.map(({ id }) => id);
   if (variantIds.length > 0) {
     await client.inventoryLevel.deleteMany({ where: { storeId, variantId: { in: variantIds } } });
+    await client.variantOptionValue.deleteMany({
+      where: { storeId, variantId: { in: variantIds } },
+    });
     await client.variant.deleteMany({ where: { storeId, id: { in: variantIds } } });
   }
+  await client.variantOptionValue.deleteMany({ where: { storeId, productId: { in: productIds } } });
+  await client.productOptionValue.deleteMany({ where: { storeId, productId: { in: productIds } } });
+  await client.productOption.deleteMany({ where: { storeId, productId: { in: productIds } } });
+  await client.productSlug.deleteMany({ where: { storeId, productId: { in: productIds } } });
   await client.product.deleteMany({ where: { storeId, id: { in: productIds } } });
 }
 
@@ -1049,6 +1099,17 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     }),
     (marker) => ({ title: marker }),
   ),
+  ProductSlug: tenantFixture(
+    'productSlug',
+    'slug',
+    (storeId, marker) => ({
+      productId: catalogParents.get(catalogParentKey(storeId, marker))?.productId,
+      slug: `slug-${keyHash(marker).slice(0, 12)}`,
+    }),
+    (marker) => ({ slug: `slug-${keyHash(marker).slice(0, 12)}` }),
+    prepareCatalogProduct,
+    cleanupCatalogParents,
+  ),
   ProductImage: tenantFixture(
     'productImage',
     'url',
@@ -1083,4 +1144,298 @@ export const fixtures: Partial<Record<StoreModelName, StoreOwnedFixture>> = {
     prepareCatalogVariant,
     cleanupCatalogParents,
   ),
+  ProductOption: tenantFixture(
+    'productOption',
+    'name',
+    (storeId, marker) => ({
+      productId: catalogParents.get(catalogParentKey(storeId, marker))?.productId,
+      name: marker,
+    }),
+    (marker) => ({ name: marker }),
+    prepareCatalogOption,
+    cleanupCatalogParents,
+  ),
+  ProductOptionValue: tenantFixture(
+    'productOptionValue',
+    'value',
+    (storeId, marker) => {
+      const parent = catalogParents.get(catalogParentKey(storeId, marker));
+      return { productId: parent?.productId, optionId: parent?.optionId, value: marker };
+    },
+    (marker) => ({ value: marker }),
+    prepareCatalogOptionValue,
+    cleanupCatalogParents,
+  ),
+  VariantOptionValue: {
+    freshMarker,
+    create: async (client, storeId, marker) => {
+      await prepareCatalogOptionValue(client, storeId, marker);
+      const parent = catalogParents.get(catalogParentKey(storeId, marker));
+      if (!parent?.productId || !parent.optionId || !parent.valueId)
+        throw new Error('Catalog option link fixture chain was not created.');
+      const variant = await client.variant.create({
+        data: {
+          storeId,
+          productId: parent.productId,
+          title: 'Default',
+          sku: `fixture-${keyHash(`${marker}-variant`).slice(0, 20)}`,
+          priceAmount: 100,
+        },
+        select: { id: true },
+      });
+      catalogParents.set(catalogParentKey(storeId, marker), { ...parent, variantId: variant.id });
+      await client.variantOptionValue.create({
+        data: {
+          storeId,
+          productId: parent.productId,
+          variantId: variant.id,
+          optionId: parent.optionId,
+          optionValueId: parent.valueId,
+        },
+      });
+      return {
+        id: `${storeId}:${variant.id}:${parent.optionId}`,
+        expectedMarker: parent.valueId,
+      };
+    },
+    run: async (client, operation, request) => {
+      const [, variantId, optionId] = (request.id ?? '').split(':');
+      const identityWhere = variantId && optionId ? { variantId, optionId } : undefined;
+      const requireIdentity = () => {
+        if (!identityWhere || !variantId || !optionId)
+          throw new Error('Composite fixture identity is invalid.');
+        return { identityWhere, variantId, optionId };
+      };
+      const rows = async () => {
+        const values = await client.variantOptionValue.findMany({
+          where: identityWhere ?? { storeId: request.storeId },
+          select: { storeId: true, variantId: true, optionId: true },
+        });
+        return values.map((value) => ({
+          id: `${value.storeId}:${value.variantId}:${value.optionId}`,
+          storeId: value.storeId,
+        }));
+      };
+      switch (operation) {
+        case 'findMany':
+          return rows();
+        case 'findFirst': {
+          const result = (await rows())[0];
+          return result ?? null;
+        }
+        case 'findUnique': {
+          const { identityWhere: target } = requireIdentity();
+          const result = await client.variantOptionValue.findFirst({
+            where: target,
+            select: { storeId: true, variantId: true, optionId: true },
+          });
+          return result
+            ? {
+                id: `${result.storeId}:${result.variantId}:${result.optionId}`,
+                storeId: result.storeId,
+              }
+            : null;
+        }
+        case 'count':
+          return client.variantOptionValue.count({
+            where: identityWhere ?? { storeId: request.storeId },
+          });
+        case 'aggregate':
+          return client.variantOptionValue.aggregate({
+            where: identityWhere ?? { storeId: request.storeId },
+            _count: { _all: true },
+          });
+        case 'groupBy':
+          return client.variantOptionValue.groupBy({
+            where: identityWhere ?? { storeId: request.storeId },
+            by: ['storeId'],
+            _count: { _all: true },
+          });
+        case 'update': {
+          const { variantId: targetVariantId, optionId: targetOptionId } = requireIdentity();
+          return client.variantOptionValue.update({
+            where: {
+              storeId_variantId_optionId: {
+                storeId: request.storeId,
+                variantId: targetVariantId,
+                optionId: targetOptionId,
+              },
+            },
+            data: {},
+          });
+        }
+        case 'updateMany':
+          return client.variantOptionValue.updateMany({
+            where: identityWhere ?? { storeId: request.storeId },
+            data: {},
+          });
+        case 'delete': {
+          const { variantId: targetVariantId, optionId: targetOptionId } = requireIdentity();
+          return client.variantOptionValue.delete({
+            where: {
+              storeId_variantId_optionId: {
+                storeId: request.storeId,
+                variantId: targetVariantId,
+                optionId: targetOptionId,
+              },
+            },
+          });
+        }
+        case 'deleteMany':
+          return client.variantOptionValue.deleteMany({
+            where: identityWhere ?? { storeId: request.storeId },
+          });
+        case 'upsert': {
+          const upsertStoreId = request.otherStoreId ?? request.storeId;
+          const upsertMarker = `${request.marker}-upsert`;
+          await prepareCatalogOptionValue(client, upsertStoreId, upsertMarker);
+          const parent = catalogParents.get(catalogParentKey(upsertStoreId, upsertMarker));
+          if (!parent?.productId || !parent.optionId || !parent.valueId)
+            throw new Error('Catalog option link upsert fixture chain was not created.');
+          const variant = await client.variant.create({
+            data: {
+              storeId: upsertStoreId,
+              productId: parent.productId,
+              title: 'Upsert fixture variant',
+              sku: `fixture-${keyHash(`${upsertMarker}-variant`).slice(0, 20)}`,
+              priceAmount: 100,
+            },
+            select: { id: true },
+          });
+          const result = await client.variantOptionValue.upsert({
+            where: {
+              storeId_variantId_optionId: {
+                storeId: upsertStoreId,
+                variantId: variant.id,
+                optionId: parent.optionId,
+              },
+            },
+            create: {
+              storeId: upsertStoreId,
+              productId: parent.productId,
+              variantId: variant.id,
+              optionId: parent.optionId,
+              optionValueId: parent.valueId,
+            },
+            update: {},
+          });
+          return {
+            id: `${result.storeId}:${result.variantId}:${result.optionId}`,
+            storeId: result.storeId,
+          };
+        }
+        case 'createMismatch':
+          return client.variantOptionValue.create({
+            data: {
+              storeId: request.otherStoreId ?? '',
+              productId: request.id ?? '',
+              variantId: variantId ?? '',
+              optionId: optionId ?? '',
+              optionValueId: request.id ?? '',
+            },
+          });
+        case 'createManyMixed':
+          return client.variantOptionValue.createMany({
+            data: [
+              {
+                storeId: request.storeId,
+                productId: request.id ?? '',
+                variantId: variantId ?? '',
+                optionId: optionId ?? '',
+                optionValueId: request.id ?? '',
+              },
+              {
+                storeId: request.otherStoreId ?? '',
+                productId: request.id ?? '',
+                variantId: variantId ?? '',
+                optionId: optionId ?? '',
+                optionValueId: request.id ?? '',
+              },
+            ],
+          });
+        case 'move':
+          return client.variantOptionValue.update({
+            where: {
+              storeId_variantId_optionId: {
+                storeId: request.storeId,
+                variantId: variantId ?? '',
+                optionId: optionId ?? '',
+              },
+            },
+            data: { storeId: request.otherStoreId ?? '' },
+          });
+        case 'relation':
+          return client.variantOptionValue.create({
+            data: {
+              store: { connect: { id: request.storeId } },
+              productId: request.id ?? '',
+              variantId: variantId ?? '',
+              optionId: optionId ?? '',
+              optionValueId: request.id ?? '',
+            },
+          } as never);
+        case 'nested':
+          return client.variantOptionValue.create({
+            data: {
+              storeId: request.storeId,
+              productId: request.id ?? '',
+              variantId,
+              optionId,
+              optionValueId: request.id ?? '',
+              nested: { connect: { id: request.id } },
+            } as never,
+          });
+        default:
+          throw new Error(`Unknown VariantOptionValue test operation: ${operation}`);
+      }
+    },
+    marker: async (client, id) => {
+      const [, variantId, optionId] = id.split(':');
+      if (!variantId || !optionId) return null;
+      return (
+        (
+          await client.variantOptionValue.findFirst({
+            where: { variantId, optionId },
+            select: { optionValueId: true },
+          })
+        )?.optionValueId ?? null
+      );
+    },
+    cleanup: async (client, storeId) => {
+      await client.variantOptionValue.deleteMany({ where: { storeId } });
+    },
+    inspectUnscoped: async (client, id) => {
+      const [, variantId, optionId] = id.split(':');
+      if (!variantId || !optionId) return null;
+      return client.variantOptionValue.findFirst({
+        where: { variantId, optionId },
+        select: { storeId: true },
+      }) as Promise<{ storeId: string } | null>;
+    },
+    cleanupUnscoped: async (client, id) => {
+      const [, variantId, optionId] = id.split(':');
+      if (!variantId || !optionId) return;
+      const row = await client.variantOptionValue.findFirst({
+        where: { variantId, optionId },
+        select: { storeId: true },
+      });
+      if (row) {
+        await client.variantOptionValue.delete({
+          where: {
+            storeId_variantId_optionId: { storeId: row.storeId, variantId, optionId },
+          },
+        });
+      }
+    },
+    listUnscoped: async (client, storeId) => {
+      const rows = await client.variantOptionValue.findMany({
+        where: { storeId },
+        select: { storeId: true, variantId: true, optionId: true },
+      });
+      return rows.map((row) => ({
+        id: `${row.storeId}:${row.variantId}:${row.optionId}`,
+        storeId: row.storeId,
+      }));
+    },
+  },
 } satisfies Record<string, StoreOwnedFixture>;

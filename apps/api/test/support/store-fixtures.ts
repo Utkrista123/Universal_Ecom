@@ -78,7 +78,11 @@ export async function cleanupStoresById(
     await tx.orderCounter.deleteMany(checkoutRows);
     await tx.productImage.deleteMany({ where: { storeId: { in: [...storeIds] } } });
     await tx.inventoryLevel.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.variantOptionValue.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.productOptionValue.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.productOption.deleteMany({ where: { storeId: { in: [...storeIds] } } });
     await tx.variant.deleteMany({ where: { storeId: { in: [...storeIds] } } });
+    await tx.productSlug.deleteMany({ where: { storeId: { in: [...storeIds] } } });
     await tx.product.deleteMany({ where: { storeId: { in: [...storeIds] } } });
 
     while (true) {

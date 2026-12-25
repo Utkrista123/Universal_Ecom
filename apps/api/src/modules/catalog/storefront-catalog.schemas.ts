@@ -7,6 +7,7 @@ export const storefrontCategoryQuerySchema = z.object({}).strict();
 export const storefrontProductListSchema = z
   .object({
     cursor: z.string().min(1).optional(),
+    sort: z.enum(['newest', 'price_asc', 'price_desc']).default('newest'),
     limit: z.coerce.number().int().min(1).max(50).default(20),
     category: z.string().trim().min(1).max(120).optional(),
     search: z.string().trim().min(1).max(120).optional(),
@@ -62,11 +63,22 @@ export const storefrontProductPageSchema = z.strictObject({
   items: z.array(storefrontProductSummarySchema),
   nextCursor: z.string().nullable(),
 });
-export const storefrontProductDetailSchema = z.strictObject({
+const storefrontProductDetail = z.strictObject({
   id: uuid,
   title: z.string(),
   slug: z.string(),
   description: z.string(),
+  seoTitle: z.string().nullable(),
+  seoDescription: z.string().nullable(),
+  attributes: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+  options: z.array(
+    z.strictObject({
+      id: uuid,
+      name: z.string(),
+      position: z.number().int(),
+      values: z.array(z.strictObject({ id: uuid, value: z.string(), position: z.number().int() })),
+    }),
+  ),
   images: z.array(storefrontImageSchema),
   variants: z.array(
     z.strictObject({
@@ -76,10 +88,15 @@ export const storefrontProductDetailSchema = z.strictObject({
       price: storefrontMoneySchema,
       compareAt: storefrontMoneySchema.nullable(),
       inStock: z.boolean(),
+      optionValueIds: z.array(uuid),
     }),
   ),
   category: z.array(z.strictObject({ name: z.string(), slug: z.string() })),
 });
+export const storefrontProductDetailSchema = z.union([
+  storefrontProductDetail,
+  z.strictObject({ redirect: z.strictObject({ slug: z.string() }) }),
+]);
 export const sharedErrorSchema = z.strictObject({
   error: z.strictObject({ code: z.string(), message: z.string(), requestId: z.string() }),
 });

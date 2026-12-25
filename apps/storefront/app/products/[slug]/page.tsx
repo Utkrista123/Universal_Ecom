@@ -1,8 +1,20 @@
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { Container } from '@repo/ui';
-import { AddToCartForm } from '../../../components/cart-forms';
 import { ProductGallery } from '../../../components/storefront-interactions';
+import { VariantPicker } from '../../../components/variant-picker';
 import { storefrontClient, storefrontLocale } from '../../../lib/storefront-api';
+import { productMetadata } from '../../../lib/product-metadata';
+import { renderProductMarkdown } from '../../../lib/product-markdown';
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const result = await storefrontClient().GET('/v1/storefront/products/{slug}', {
+    params: { path: { slug } },
+  });
+  if (result.error || !result.data) return {};
+  if ('redirect' in result.data) permanentRedirect(`/products/${result.data.redirect.slug}`);
+  return productMetadata(result.data);
+}
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -11,7 +23,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   });
   if (result.error || !result.data) notFound();
   const product = result.data;
-  const selected = product.variants.find((variant) => variant.inStock) ?? product.variants[0];
+  if ('redirect' in product) permanentRedirect(`/products/${product.redirect.slug}`);
   const locale = storefrontLocale();
   return (
     <main>
@@ -30,15 +42,21 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <ProductGallery images={product.images} title={product.title} />
           <div>
             <h1 className="font-heading text-4xl font-bold">{product.title}</h1>
-            <p className="mt-5 whitespace-pre-line text-muted">{product.description}</p>
-            {selected && (
-              <AddToCartForm
-                variantId={selected.id}
-                disabled={!selected.inStock}
-                variants={product.variants}
-                locale={locale}
-              />
+            <div
+              className="prose mt-5 text-muted"
+              dangerouslySetInnerHTML={{ __html: renderProductMarkdown(product.description) }}
+            />
+            {Object.keys(product.attributes).length > 0 && (
+              <dl className="mt-5 space-y-2 text-sm">
+                {Object.entries(product.attributes).map(([key, value]) => (
+                  <div key={key} className="flex gap-2">
+                    <dt className="font-semibold">{key}</dt>
+                    <dd>{String(value)}</dd>
+                  </div>
+                ))}
+              </dl>
             )}
+            <VariantPicker options={product.options} variants={product.variants} locale={locale} />
           </div>
         </div>
       </Container>

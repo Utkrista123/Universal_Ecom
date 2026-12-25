@@ -1,10 +1,12 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { TenantContextService } from '../../common/tenancy/tenant-context.js';
 import { TenantDbService } from '../../infra/database/tenant-db.service.js';
+import { AppConfigService } from '../../config/config.service.js';
 import type { TenantDbClient } from '../../infra/database/tenant-db.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { z } from 'zod';
 import type { storefrontProductListSchema } from './storefront-catalog.schemas.js';
+import { signCursorPayload, verifyCursorPayload } from '../orders/order-cursor.js';
 
 type ProductQuery = z.output<typeof storefrontProductListSchema>;
 
@@ -30,28 +32,40 @@ interface CategoryNode {
   children: CategoryNode[];
 }
 
-function cursorEncode(createdAt: Date, id: string): string {
-  return Buffer.from(JSON.stringify({ createdAt: createdAt.toISOString(), id })).toString(
-    'base64url',
-  );
+function cursorScope(storeId: string, query: ProductQuery): string {
+  return `catalog:${storeId}:${JSON.stringify({ sort: query.sort, category: query.category ?? null, search: query.search ?? null, minPrice: query.minPrice ?? null, maxPrice: query.maxPrice ?? null, inStock: query.inStock ?? null })}`;
 }
-
-function cursorDecode(cursor: string | undefined): { createdAt: Date; id: string } | undefined {
+function cursorEncode(
+  row: { createdAt?: Date; price?: number; id: string },
+  secret: string,
+  scope: string,
+): string {
+  return signCursorPayload(Buffer.from(JSON.stringify(row)).toString('base64url'), secret, scope);
+}
+function cursorDecode(
+  cursor: string | undefined,
+  secret: string,
+  scope: string,
+): { createdAt?: Date; price?: number; id: string } | undefined {
   if (!cursor) return undefined;
   try {
-    const value: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    const value: unknown = JSON.parse(verifyCursorPayload(cursor, secret, scope));
     if (
       typeof value !== 'object' ||
       value === null ||
-      !('createdAt' in value) ||
       !('id' in value) ||
-      typeof value.createdAt !== 'string' ||
       typeof value.id !== 'string' ||
-      !Number.isFinite(Date.parse(value.createdAt)) ||
+      ('createdAt' in value &&
+        (typeof value.createdAt !== 'string' || !Number.isFinite(Date.parse(value.createdAt)))) ||
+      ('price' in value && (typeof value.price !== 'number' || !Number.isInteger(value.price))) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.id)
     )
       throw new Error();
-    return { createdAt: new Date(value.createdAt), id: value.id };
+    return {
+      id: value.id,
+      createdAt: 'createdAt' in value ? new Date(value.createdAt as string) : undefined,
+      price: 'price' in value ? (value.price as number) : undefined,
+    };
   } catch {
     throw new BadRequestException('The product cursor is invalid.', {
       errorCode: 'INVALID_CURSOR',
@@ -104,6 +118,7 @@ export class StorefrontCatalogService {
   constructor(
     private readonly tenantDb: TenantDbService,
     private readonly tenantContext: TenantContextService,
+    private readonly config: AppConfigService,
   ) {}
 
   private get db(): TenantDbClient {
@@ -123,7 +138,17 @@ export class StorefrontCatalogService {
   }
 
   async products(query: ProductQuery) {
-    const cursor = cursorDecode(query.cursor);
+    const storeId = this.tenantContext.requireStore().id;
+    const secret = this.config.settings.ORDER_CONFIRMATION_SECRET;
+    const scope = cursorScope(storeId, query);
+    let cursor: ReturnType<typeof cursorDecode>;
+    try {
+      cursor = cursorDecode(query.cursor, secret, scope);
+    } catch {
+      throw new BadRequestException('The product cursor is invalid.', {
+        errorCode: 'INVALID_CURSOR',
+      });
+    }
     let categoryIds: string[] | undefined;
     if (query.category) {
       const rows = await this.db.category.findMany({
@@ -164,18 +189,41 @@ export class StorefrontCatalogService {
       ...(query.search ? { title: { contains: query.search, mode: 'insensitive' as const } } : {}),
       variants: { some: variantFilter },
       ...stockProductFilter,
+      ...(query.sort === 'price_asc' || query.sort === 'price_desc'
+        ? { lowestActiveVariantPrice: { not: null } }
+        : {}),
       ...(cursor
-        ? {
-            OR: [
-              { createdAt: { lt: cursor.createdAt } },
-              { createdAt: cursor.createdAt, id: { lt: cursor.id } },
-            ],
-          }
+        ? query.sort === 'newest'
+          ? {
+              OR: [
+                { createdAt: { lt: cursor.createdAt } },
+                { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+              ],
+            }
+          : {
+              OR:
+                query.sort === 'price_asc'
+                  ? [
+                      { lowestActiveVariantPrice: { gt: cursor.price } },
+                      { lowestActiveVariantPrice: cursor.price, id: { gt: cursor.id } },
+                    ]
+                  : [
+                      { lowestActiveVariantPrice: { lt: cursor.price } },
+                      { lowestActiveVariantPrice: cursor.price, id: { lt: cursor.id } },
+                    ],
+            }
         : {}),
     };
+    const orderBy: Prisma.ProductOrderByWithRelationInput[] =
+      query.sort === 'newest'
+        ? [{ createdAt: 'desc' }, { id: 'desc' }]
+        : [
+            { lowestActiveVariantPrice: query.sort === 'price_asc' ? 'asc' : 'desc' },
+            { id: query.sort === 'price_asc' ? 'asc' : 'desc' },
+          ];
     const rows = await this.db.product.findMany({
       where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy,
       take: query.limit + 1,
       include: {
         category: { select: { slug: true } },
@@ -211,12 +259,22 @@ export class StorefrontCatalogService {
         inStock: product.variants.some(inStock),
         categorySlug: product.category?.slug ?? null,
         cursorAt: product.createdAt,
+        cursorPrice: product.lowestActiveVariantPrice ?? undefined,
       };
     });
     const last = items.at(-1);
     return {
       items: items.map(({ cursorAt: _cursorAt, ...item }) => item),
-      nextCursor: hasMore && last ? cursorEncode(last.cursorAt, last.id) : null,
+      nextCursor:
+        hasMore && last
+          ? cursorEncode(
+              query.sort === 'newest'
+                ? { createdAt: last.cursorAt, id: last.id }
+                : { price: last.cursorPrice, id: last.id },
+              secret,
+              scope,
+            )
+          : null,
     };
   }
 
@@ -228,7 +286,22 @@ export class StorefrontCatalogService {
         title: true,
         slug: true,
         description: true,
+        seoTitle: true,
+        seoDescription: true,
+        attributes: true,
         categoryId: true,
+        options: {
+          orderBy: [{ position: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            position: true,
+            values: {
+              orderBy: [{ position: 'asc' }, { id: 'asc' }],
+              select: { id: true, value: true, position: true },
+            },
+          },
+        },
         images: {
           orderBy: [{ position: 'asc' }, { id: 'asc' }],
           select: { url: true, altText: true },
@@ -244,10 +317,38 @@ export class StorefrontCatalogService {
             compareAtAmount: true,
             trackStock: true,
             inventoryLevel: { select: { quantityOnHand: true } },
+            optionValues: { select: { optionValueId: true } },
           },
         },
       },
     });
+    if (!product) {
+      const historical = await this.db.productSlug.findFirst({
+        where: { slug },
+        include: {
+          product: {
+            select: {
+              slug: true,
+              status: true,
+              archivedAt: true,
+              variants: {
+                where: { status: 'ACTIVE' },
+                take: 1,
+                select: { id: true },
+              },
+            },
+          },
+        },
+      });
+      if (
+        !historical ||
+        historical.product.status !== 'ACTIVE' ||
+        historical.product.archivedAt ||
+        historical.product.variants.length === 0
+      )
+        throw this.notFound();
+      return { redirect: { slug: historical.product.slug } };
+    }
     if (!product || product.variants.length === 0) throw this.notFound();
     const rows = await this.db.category.findMany({
       select: { id: true, parentId: true, name: true, slug: true, position: true },
@@ -264,11 +365,25 @@ export class StorefrontCatalogService {
       ancestors.unshift({ name: category.name, slug: category.slug });
       categoryId = category.parentId;
     }
+    const usedValueIds = new Set(
+      product.variants.flatMap((variant) =>
+        variant.optionValues.map(({ optionValueId }) => optionValueId),
+      ),
+    );
     return {
       id: product.id,
       title: product.title,
       slug: product.slug,
       description: product.description,
+      seoTitle: product.seoTitle,
+      seoDescription: product.seoDescription,
+      attributes: product.attributes as Record<string, string | number | boolean>,
+      options: product.options
+        .map((option) => ({
+          ...option,
+          values: option.values.filter(({ id }) => usedValueIds.has(id)),
+        }))
+        .filter((option) => option.values.length > 0),
       images: product.images,
       variants: product.variants.map((variant) => ({
         id: variant.id,
@@ -277,6 +392,7 @@ export class StorefrontCatalogService {
         price: this.money(variant.priceAmount),
         compareAt: variant.compareAtAmount === null ? null : this.money(variant.compareAtAmount),
         inStock: inStock(variant),
+        optionValueIds: variant.optionValues.map(({ optionValueId }) => optionValueId),
       })),
       category: ancestors,
     };

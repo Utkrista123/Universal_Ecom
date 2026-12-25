@@ -146,6 +146,19 @@ See the [tenant isolation developer guide](TENANCY.md) for the request flow, enf
 - Store setup allowlists currencies `NPR`, `USD`, `INR`, `EUR`, `GBP`; locales `en`, `ne`; and time zones `Asia/Kathmandu`, `Asia/Kolkata`, `Asia/Dubai`, `Europe/London`, `Europe/Paris`, `America/New_York`, `America/Los_Angeles`, `UTC`. Slugs are immutable after creation and reject reserved platform paths.
 - Platform e2e tests create unique throwaway stores and retain any store referenced by audit rows. The audit append-only trigger remains enabled.
 
+### Phase 6 decisions: product catalog
+
+- Catalog records are tenant-owned: categories, products, product slug history, product images, variants, inventory levels, product options and option values all use required `store_id` fields and composite tenancy relationships where Prisma relations cross catalog boundaries.
+- Categories form a per-store parent tree with unique slugs and ordered positions. Product and variant titles, descriptions, SEO fields and JSON attributes follow the catalog DTO limits.
+- Product slugs and variant SKUs are unique per store, not globally. A product title change does not change its slug; an explicit slug update creates slug-history protection and a public detail redirect for the old slug. Draft and archived products are not storefront-visible.
+- Products support DRAFT, ACTIVE and ARCHIVED lifecycle states. Archive is the removal operation. Publishing requires at least one active variant. Unpublish and archive do not delete catalog records.
+- Variants store whole-paisa prices and optional compare-at prices, weight, tracking status and up to 100 variants per product. `compareAtAmount` is never below `priceAmount`. Inventory tracks quantity, low-stock threshold and allow-backorder; backorders remain ignored by catalog and checkout behavior.
+- Variants may select complete combinations of one value per product option. A product may have at most three options and an option may have at most 50 values. Option and option-key updates keep duplicate combinations and cross-product selections rejected.
+- Public reads use `/v1/storefront/categories`, `/v1/storefront/products` and `/v1/storefront/products/:slug`. Lists support category descendants, search, price bounds, in-stock filtering, newest/price sorting and signed cursor pagination capped at 50 rows. The detail route exposes active variants and category breadcrumbs but no tenant or inventory fields.
+- Staff catalog routes use `/v1/staff/catalog` and `catalog.manage`, covering categories, products, lifecycle actions, variants, stock, options, option values and image URL management. Image URL upload is not a file-upload phase; the MVP stores image URLs and position/alt text.
+- Money remains an integer amount plus the store currency. Demo seed data contains at least 30 deterministic products per Store A and Store B, with equal prices, sales, inactive/sold-out/untracked variants, options, SEO fields, attributes and weights.
+- Catalog list indexes include tenant and status/timestamp/price/ID paths, category, product, variant SKU and slug-history indexes. The live catalog query-plan spec captures Prisma 7 query events, runs `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` only on captured SELECT statements and rejects full product/variant scans or unbounded relation rows.
+
 ### Phase 5e verification: authentication, tenant isolation, and logs
 
 - Final API E2E run: 1,640 tests passed. The auth and tenant suites cover customer and staff refresh behavior, live authorization state, cross-store access, query/cookie credential confusion, error responses, request logs, and the test-only support routes.

@@ -16,6 +16,10 @@ pnpm db:seed -- --reset-orders
 
 The command is refused in production and never touches non-demo stores. Reseeding without the flag leaves an existing store's orders unchanged.
 
+Each demo store contains exactly 30 deterministic products. Store A remains fashion-themed and Store B remains electronics-and-home-themed. The seed adds missing catalog rows without changing existing products, slugs, SKUs or orders. It includes sale prices, equal-price variants, sold-out and untracked inventory, inactive variants, option-linked products, SEO metadata, attributes and weights. Every product has a slug row and a lowest active variant price. Variant option links use the sorted unique option-value IDs as `optionKey`. Running `pnpm db:seed` again is idempotent.
+
+After seeding, use `/v1/storefront/categories` and `/v1/storefront/products` with the matching `X-Store-Key` to browse the catalog. `/v1/storefront/products/:slug` returns active variants and category breadcrumbs. Staff catalog routes under `/v1/staff/catalog` require `catalog.manage` and support categories, products, lifecycle changes, variants, stock, options and image URLs. Image uploads are not part of the local demo; seeded and API-created media use URLs.
+
 The demo store keys are the values exported by `apps/api/src/seed/seed.ts`:
 
 ```text

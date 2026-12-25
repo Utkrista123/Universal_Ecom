@@ -40,6 +40,14 @@ curl -X POST http://localhost:4000/v1/customer/auth/login \
 
 The demo customer and password are fake and local only. Never reuse them elsewhere.
 
+## Catalog API
+
+Storefront catalog reads are available through `/v1/storefront/categories`, `/v1/storefront/products` and `/v1/storefront/products/:slug`. Product lists support category descendants, search, minimum/maximum prices, in-stock filtering, newest/price sorting and cursor pagination. Only active, non-archived products with active variants are public.
+
+Merchant staff manage catalog data under `/v1/staff/catalog` with `catalog.manage` permission. The routes cover category trees and moves, products and lifecycle changes, variants and stock, options and option values, and image URLs with ordering. Slugs remain unique per store, SKUs remain unique per store, and archive is the product removal operation.
+
+The demo seed contains 30 deterministic catalog products per store. Store A uses fashion categories and Store B uses electronics and home categories.
+
 ## Local services
 
 | Service      | Port |

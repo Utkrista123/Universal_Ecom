@@ -195,6 +195,10 @@ model Store {
   auditLogs     AuditLog[]
   categories    Category[]
   products      Product[]
+  productSlugs  ProductSlug[]
+  productOptions ProductOption[]
+  productOptionValues ProductOptionValue[]
+  variantOptionValues VariantOptionValue[]
   productImages ProductImage[]
   variants      Variant[]
   inventoryLevels InventoryLevel[]
@@ -310,6 +314,10 @@ model Product {
   title       String        @map("title")
   slug        String        @map("slug")
   description String        @default("") @map("description")
+  lowestActiveVariantPrice Int? @map("lowest_active_variant_price")
+  seoTitle    String?       @map("seo_title")
+  seoDescription String?    @map("seo_description")
+  attributes  Json          @default("{}") @map("attributes")
   status      ProductStatus @default(DRAFT) @map("status")
   archivedAt  DateTime?     @db.Timestamptz(6) @map("archived_at")
   createdAt   DateTime      @default(now()) @db.Timestamptz(6) @map("created_at")
@@ -318,13 +326,31 @@ model Product {
   category    Category?     @relation(fields: [storeId, categoryId], references: [storeId, id], onDelete: Restrict)
   images      ProductImage[]
   variants    Variant[]
+  options     ProductOption[]
+  optionValues ProductOptionValue[]
+  slugs       ProductSlug[]
 
   @@unique([storeId, id], map: "products_store_id_id_key")
   @@unique([storeId, slug], map: "products_store_slug_key")
   @@index([storeId], map: "products_store_id_idx")
   @@index([storeId, categoryId], map: "products_store_category_idx")
   @@index([storeId, status, createdAt, id], map: "products_store_status_created_id_idx")
+  @@index([storeId, lowestActiveVariantPrice, id], map: "products_store_price_id_idx")
   @@map("products")
+}
+
+model ProductSlug {
+  id        String  @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId   String  @db.Uuid @map("store_id")
+  productId String  @db.Uuid @map("product_id")
+  slug      String  @map("slug")
+  store     Store   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product   Product @relation(fields: [storeId, productId], references: [storeId, id], onDelete: Restrict)
+
+  @@unique([storeId, id], map: "product_slugs_store_id_id_key")
+  @@unique([storeId, slug], map: "product_slugs_store_slug_key")
+  @@index([storeId, productId], map: "product_slugs_store_product_idx")
+  @@map("product_slugs")
 }
 
 model ProductImage {
@@ -352,6 +378,7 @@ model Variant {
   sku              String        @map("sku")
   priceAmount      Int           @map("price_amount")
   compareAtAmount  Int?          @map("compare_at_amount")
+  weightGrams      Int?          @map("weight_grams")
   trackStock       Boolean       @default(true) @map("track_stock")
   status           VariantStatus @default(ACTIVE) @map("status")
   createdAt        DateTime      @default(now()) @db.Timestamptz(6) @map("created_at")
@@ -359,6 +386,8 @@ model Variant {
   store            Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
   product          Product       @relation(fields: [storeId, productId], references: [storeId, id], onDelete: Restrict)
   inventoryLevel   InventoryLevel?
+  optionKey        String?       @map("option_key")
+  optionValues     VariantOptionValue[]
   orderItems OrderItem[]
   cartItems CartItem[]
 
@@ -366,7 +395,66 @@ model Variant {
   @@unique([storeId, sku], map: "variants_store_sku_key")
   @@index([storeId], map: "variants_store_id_idx")
   @@index([storeId, productId], map: "variants_store_product_idx")
+  @@unique([storeId, id, productId], map: "variants_store_id_id_product_id_key")
+  @@unique([storeId, productId, optionKey], map: "variants_store_product_option_key_key")
   @@map("variants")
+}
+
+model ProductOption {
+  id        String   @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId   String   @db.Uuid @map("store_id")
+  productId String   @db.Uuid @map("product_id")
+  name      String   @map("name")
+  position  Int      @default(0) @map("position")
+  createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt DateTime @updatedAt @db.Timestamptz(6) @map("updated_at")
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product   Product  @relation(fields: [storeId, productId], references: [storeId, id], onDelete: Restrict)
+  values    ProductOptionValue[]
+  variants  VariantOptionValue[]
+
+  @@unique([storeId, id], map: "product_options_store_id_id_key")
+  @@unique([storeId, id, productId], map: "product_options_store_id_id_product_id_key")
+  @@unique([storeId, productId, name], map: "product_options_store_product_name_key")
+  @@index([storeId, productId, position, id], map: "product_options_store_product_position_idx")
+  @@map("product_options")
+}
+
+model ProductOptionValue {
+  id        String   @id @default(uuid(7)) @db.Uuid @map("id")
+  storeId   String   @db.Uuid @map("store_id")
+  productId String   @db.Uuid @map("product_id")
+  optionId  String   @db.Uuid @map("option_id")
+  value     String   @map("value")
+  position  Int      @default(0) @map("position")
+  createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt DateTime @updatedAt @db.Timestamptz(6) @map("updated_at")
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product   Product  @relation(fields: [storeId, productId], references: [storeId, id], onDelete: Restrict)
+  option    ProductOption @relation(fields: [storeId, optionId, productId], references: [storeId, id, productId], onDelete: Restrict)
+  variants  VariantOptionValue[]
+
+  @@unique([storeId, id], map: "product_option_values_store_id_id_key")
+  @@unique([storeId, id, optionId], map: "product_option_values_store_id_id_option_id_key")
+  @@unique([storeId, optionId, value], map: "product_option_values_store_option_value_key")
+  @@index([storeId, optionId, position, id], map: "product_option_values_store_option_position_idx")
+  @@map("product_option_values")
+}
+
+model VariantOptionValue {
+  storeId       String   @db.Uuid @map("store_id")
+  productId     String   @db.Uuid @map("product_id")
+  variantId     String   @db.Uuid @map("variant_id")
+  optionId      String   @db.Uuid @map("option_id")
+  optionValueId String   @db.Uuid @map("option_value_id")
+  store         Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  variant       Variant  @relation(fields: [storeId, variantId, productId], references: [storeId, id, productId], onDelete: Restrict)
+  option        ProductOption @relation(fields: [storeId, optionId, productId], references: [storeId, id, productId], onDelete: Restrict)
+  optionValue   ProductOptionValue @relation(fields: [storeId, optionValueId, optionId], references: [storeId, id, optionId], onDelete: Restrict)
+
+  @@id([storeId, variantId, optionId])
+  @@index([storeId, productId, variantId], map: "variant_option_values_store_product_variant_idx")
+  @@map("variant_option_values")
 }
 
 model InventoryLevel {

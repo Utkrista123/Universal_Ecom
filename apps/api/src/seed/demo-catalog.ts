@@ -15,6 +15,8 @@ export interface DemoVariantDefinition {
   quantityOnHand?: number;
   allowBackorder?: boolean;
   lowStockThreshold?: number;
+  weightGrams?: number;
+  optionValues?: string[];
 }
 
 export interface DemoProductDefinition {
@@ -25,11 +27,19 @@ export interface DemoProductDefinition {
   status?: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
   imageCount?: 1 | 2 | 3;
   variants: DemoVariantDefinition[];
+  seoTitle?: string;
+  seoDescription?: string;
+  attributes?: Record<string, string | number | boolean>;
+  options?: { name: string; values: string[] }[];
 }
 
 export interface DemoCatalogDefinition {
   categories: DemoCategoryDefinition[];
   products: DemoProductDefinition[];
+}
+
+export function demoVariantOptionKey(optionValueIds: string[]): string {
+  return [...new Set(optionValueIds)].sort().join(',');
 }
 
 const sizes = (prefix: string, title: string, priceAmount: number): DemoVariantDefinition[] =>
@@ -427,6 +437,65 @@ const electronicsProducts: DemoProductDefinition[] = [
   },
 ];
 
+const extraFashionProducts: DemoProductDefinition[] = Array.from({ length: 12 }, (_, index) => ({
+  title: `Valley Studio Essential ${index + 1}`,
+  slug: `valley-studio-essential-${index + 1}`,
+  description: `A versatile fashion layer for Store A demo look ${index + 1}.`,
+  categorySlug: ['tops', 'bottoms', 'accessories', 'bags', 'footwear'][index % 5]!,
+  seoTitle: `Store A Essential ${index + 1}`,
+  seoDescription: `A practical Store A fashion essential in demo look ${index + 1}.`,
+  attributes: { material: index % 2 === 0 ? 'cotton' : 'canvas', demoIndex: index + 1 },
+  variants: [
+    {
+      title: 'Standard',
+      sku: `A-ESS-${String(index + 1).padStart(2, '0')}-STD`,
+      priceAmount: 250000 + (index % 4) * 50000,
+      compareAtAmount: index % 3 === 0 ? 500000 + (index % 4) * 50000 : undefined,
+      quantityOnHand: index === 4 ? 0 : 6,
+      trackStock: index === 5 ? false : true,
+      weightGrams: 180 + index * 20,
+      ...(index === 0 ? { optionValues: ['Navy'] } : {}),
+    },
+    ...(index === 1
+      ? [
+          {
+            title: 'Inactive sample',
+            sku: 'A-ESS-02-INACTIVE',
+            priceAmount: 225000,
+            status: 'INACTIVE' as const,
+          },
+        ]
+      : []),
+  ],
+  ...(index === 0 ? { options: [{ name: 'Color', values: ['Navy', 'Stone'] }] } : {}),
+}));
+
+const extraElectronicsProducts: DemoProductDefinition[] = Array.from(
+  { length: 14 },
+  (_, index) => ({
+    title: `Himalayan Home Device ${index + 1}`,
+    slug: `himalayan-home-device-${index + 1}`,
+    description: `A dependable electronics and home demo product for Store B, number ${index + 1}.`,
+    categorySlug: ['audio', 'mobile-accessories', 'smart-home', 'kitchen', 'lighting'][index % 5]!,
+    seoTitle: `Store B Home Device ${index + 1}`,
+    seoDescription: `A useful Store B electronics and home product, demo item ${index + 1}.`,
+    attributes: { finish: index % 2 === 0 ? 'matte' : 'gloss', demoIndex: index + 1 },
+    variants: [
+      {
+        title: 'Standard',
+        sku: `B-HOME-${String(index + 1).padStart(2, '0')}-STD`,
+        priceAmount: 300000 + (index % 5) * 75000,
+        compareAtAmount: index % 4 === 0 ? 450000 + (index % 5) * 75000 : undefined,
+        quantityOnHand: index === 3 ? 0 : 5,
+        trackStock: index === 6 ? false : true,
+        weightGrams: 250 + index * 30,
+        ...(index === 0 ? { optionValues: ['Black'] } : {}),
+      },
+    ],
+    ...(index === 0 ? { options: [{ name: 'Finish', values: ['Black', 'White'] }] } : {}),
+  }),
+);
+
 export const demoCatalogs: Record<'store-a' | 'store-b', DemoCatalogDefinition> = {
   'store-a': {
     categories: fashionCategories,
@@ -436,11 +505,16 @@ export const demoCatalogs: Record<'store-a' | 'store-b', DemoCatalogDefinition> 
       fashionProducts[15]!,
       fashionProducts[17]!,
       ...fashionProducts.slice(18, 22),
+      ...extraFashionProducts,
     ],
   },
   'store-b': {
     categories: electronicsCategories,
-    products: [...electronicsProducts.slice(0, 10), ...electronicsProducts.slice(12, 18)],
+    products: [
+      ...electronicsProducts.slice(0, 10),
+      ...electronicsProducts.slice(12, 18),
+      ...extraElectronicsProducts,
+    ],
   },
 };
 
