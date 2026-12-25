@@ -10,7 +10,7 @@ import { PrismaService } from '../src/infra/database/prisma.service.js';
 import { StorefrontCatalogService } from '../src/modules/catalog/storefront-catalog.service.js';
 import type { StoreProfile } from '../src/modules/stores/store-profile.js';
 import { closeTestApp, createTestApp } from './support/create-test-app.js';
-import { cleanupStoresById } from './support/store-fixtures.js';
+import { cleanupStoresById, createTestStoreFixture } from './support/store-fixtures.js';
 
 interface CapturedQuery {
   query: string;
@@ -81,10 +81,11 @@ function explainSelects(rows: Array<Record<string, unknown>>, label: string): Pl
 describe('catalog query plans (test database)', () => {
   vi.setConfig({ testTimeout: 180_000 });
 
-  let app: NestExpressApplication;
+  let app: NestExpressApplication | undefined;
   let capture: PrismaClient<'query'>;
   let targetStoreId: string;
   let secondStoreId: string;
+  let targetStoreSlug: string;
   let targetCategoryId: string;
   let targetCategorySlug: string;
   let targetProductSlug: string;
@@ -94,8 +95,9 @@ describe('catalog query plans (test database)', () => {
   const storeIds: string[] = [];
 
   beforeAll(async () => {
-    app = await createTestApp();
-    const databaseUrl = app.get(AppConfigService).settings.TEST_DATABASE_URL;
+    const testApp = await createTestApp();
+    app = testApp;
+    const databaseUrl = testApp.get(AppConfigService).settings.TEST_DATABASE_URL;
     if (!databaseUrl) throw new Error('TEST_DATABASE_URL is required.');
 
     capture = new PrismaClient({
@@ -110,31 +112,16 @@ describe('catalog query plans (test database)', () => {
       });
     });
 
-    const marker = randomUUID();
+    const marker = randomUUID().replaceAll('-', '').slice(0, 12);
     try {
-      const target = await capture.store.create({
-        data: {
-          orderCounter: { create: {} },
-          slug: `qp-target-${marker}`,
-          name: 'Query plan target',
-          currency: 'NPR',
-          timezone: 'Asia/Kathmandu',
-        },
-        select: { id: true },
-      });
-      const second = await capture.store.create({
-        data: {
-          orderCounter: { create: {} },
-          slug: `qp-second-${marker}`,
-          name: 'Query plan second store',
-          currency: 'NPR',
-          timezone: 'UTC',
-        },
-        select: { id: true },
-      });
+      const target = await createTestStoreFixture(capture as unknown as PrismaService);
       targetStoreId = target.id;
+      targetStoreSlug = target.slug;
+      storeIds.push(targetStoreId);
+
+      const second = await createTestStoreFixture(capture as unknown as PrismaService);
       secondStoreId = second.id;
-      storeIds.push(targetStoreId, secondStoreId);
+      storeIds.push(secondStoreId);
 
       const targetCategories = await capture.category.createMany({
         data: Array.from({ length: 20 }, (_, index) => ({
@@ -185,9 +172,8 @@ describe('catalog query plans (test database)', () => {
                 : index % 17 === 0
                   ? ('ARCHIVED' as const)
                   : ('ACTIVE' as const);
-            const hasActiveVariant = status === 'ACTIVE';
             const lowestActiveVariantPrice =
-              !hasActiveVariant || index % 23 === 0
+              index % 23 === 0 || index % 29 === 0
                 ? null
                 : index % 100 === 0
                   ? 10_000
@@ -235,7 +221,10 @@ describe('catalog query plans (test database)', () => {
               priceAmount: price,
               compareAtAmount: price + 500,
               trackStock: true,
-              status: absoluteIndex % 29 === 0 ? ('INACTIVE' as const) : ('ACTIVE' as const),
+              status:
+                absoluteIndex % 23 === 0 || absoluteIndex % 29 === 0
+                  ? ('INACTIVE' as const)
+                  : ('ACTIVE' as const),
             });
             inventory.push({
               storeId,
@@ -297,19 +286,186 @@ describe('catalog query plans (test database)', () => {
       await capture.$executeRawUnsafe('ANALYZE "product_options"');
       await capture.$executeRawUnsafe('ANALYZE "product_option_values"');
       await capture.$executeRawUnsafe('ANALYZE "variant_option_values"');
+
+      expect(await capture.product.count({ where: { storeId: targetStoreId } })).toBe(
+        targetProductCount,
+      );
+      expect(await capture.product.count({ where: { storeId: secondStoreId } })).toBe(
+        secondStoreProductCount,
+      );
+      expect(await capture.productSlug.count({ where: { storeId: targetStoreId } })).toBe(
+        targetProductCount,
+      );
+      expect(await capture.productSlug.count({ where: { storeId: secondStoreId } })).toBe(
+        secondStoreProductCount,
+      );
+
+      const storeSlugRows = await capture.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT count(*)::int AS count
+         FROM "stores"
+         WHERE "id" = $1
+           AND "slug" ~ '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$'`,
+        targetStoreId,
+      );
+      expect(storeSlugRows[0]?.count).toBe(1);
+
+      const categorySlugRows = await capture.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT count(*)::int AS count
+         FROM "categories"
+         WHERE "store_id" = $1
+           AND "slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`,
+        targetStoreId,
+      );
+      expect(categorySlugRows[0]?.count).toBe(20);
+
+      const productSlugRows = await capture.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT count(*)::int AS count
+         FROM "products"
+         WHERE "store_id" = $1
+           AND "slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'
+           AND char_length("slug") <= 120`,
+        targetStoreId,
+      );
+      expect(productSlugRows[0]?.count).toBe(targetProductCount);
+
+      const missingSlugRows = await capture.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT count(*)::int AS count
+         FROM "products" p
+         LEFT JOIN "product_slugs" ps
+           ON ps."store_id" = p."store_id"
+          AND ps."product_id" = p."id"
+          AND ps."slug" = p."slug"
+         WHERE p."store_id" = $1
+           AND ps."id" IS NULL`,
+        targetStoreId,
+      );
+      expect(missingSlugRows[0]?.count).toBe(0);
+
+      const lowestPriceMismatches = await capture.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT count(*)::int AS count
+         FROM "products" p
+         LEFT JOIN (
+           SELECT "store_id", "product_id", min("price_amount") AS "lowest_price"
+           FROM "variants"
+           WHERE "status" = 'ACTIVE'
+           GROUP BY "store_id", "product_id"
+         ) v
+           ON v."store_id" = p."store_id"
+          AND v."product_id" = p."id"
+         WHERE p."store_id" = $1
+           AND p."lowest_active_variant_price" IS DISTINCT FROM v."lowest_price"`,
+        targetStoreId,
+      );
+      expect(lowestPriceMismatches[0]?.count).toBe(0);
+
+      const invalidVariants = await capture.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT count(*)::int AS count
+         FROM "variants"
+         WHERE "store_id" = $1
+           AND (
+             "price_amount" < 0
+             OR btrim("title") = ''
+             OR char_length("sku") > 120
+             OR btrim("sku") = ''
+             OR ("compare_at_amount" IS NOT NULL AND "compare_at_amount" < "price_amount")
+           )`,
+        targetStoreId,
+      );
+      expect(invalidVariants[0]?.count).toBe(0);
+
+      const secondStoreSlugRows = await capture.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT count(*)::int AS count
+         FROM "stores"
+         WHERE "id" = $1
+           AND "slug" ~ '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$'`,
+        secondStoreId,
+      );
+      expect(secondStoreSlugRows[0]?.count).toBe(1);
+
+      const secondCategorySlugRows = await capture.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT count(*)::int AS count
+         FROM "categories"
+         WHERE "store_id" = $1
+           AND "slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`,
+        secondStoreId,
+      );
+      expect(secondCategorySlugRows[0]?.count).toBe(5);
+
+      const secondMissingSlugRows = await capture.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT count(*)::int AS count
+         FROM "products" p
+         LEFT JOIN "product_slugs" ps
+           ON ps."store_id" = p."store_id"
+          AND ps."product_id" = p."id"
+          AND ps."slug" = p."slug"
+         WHERE p."store_id" = $1
+           AND ps."id" IS NULL`,
+        secondStoreId,
+      );
+      expect(secondMissingSlugRows[0]?.count).toBe(0);
+
+      const secondLowestPriceMismatches = await capture.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT count(*)::int AS count
+         FROM "products" p
+         LEFT JOIN (
+           SELECT "store_id", "product_id", min("price_amount") AS "lowest_price"
+           FROM "variants"
+           WHERE "status" = 'ACTIVE'
+           GROUP BY "store_id", "product_id"
+         ) v
+           ON v."store_id" = p."store_id"
+          AND v."product_id" = p."id"
+         WHERE p."store_id" = $1
+           AND p."lowest_active_variant_price" IS DISTINCT FROM v."lowest_price"`,
+        secondStoreId,
+      );
+      expect(secondLowestPriceMismatches[0]?.count).toBe(0);
+
+      const archiveConsistency = await capture.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT count(*)::int AS count
+         FROM "products"
+         WHERE "store_id" IN ($1, $2)
+           AND (
+             ("status" = 'ARCHIVED') <> ("archived_at" IS NOT NULL)
+             OR btrim("title") = ''
+           )`,
+        targetStoreId,
+        secondStoreId,
+      );
+      expect(archiveConsistency[0]?.count).toBe(0);
+
+      const invalidSecondVariants = await capture.$queryRawUnsafe<Array<{ count: number }>>(
+        `SELECT count(*)::int AS count
+         FROM "variants"
+         WHERE "store_id" = $1
+           AND (
+             "price_amount" < 0
+             OR btrim("title") = ''
+             OR char_length("sku") > 120
+             OR btrim("sku") = ''
+             OR ("compare_at_amount" IS NOT NULL AND "compare_at_amount" < "price_amount")
+           )`,
+        secondStoreId,
+      );
+      expect(invalidSecondVariants[0]?.count).toBe(0);
     } catch (error) {
       if (storeIds.length) {
-        await cleanupStoresById(capture as unknown as PrismaService, storeIds);
-        storeIds.length = 0;
+        try {
+          if (app) await cleanupStoresById(app.get(PrismaService), storeIds);
+          storeIds.length = 0;
+        } finally {
+          await capture.$disconnect();
+        }
+      } else {
+        await capture.$disconnect();
       }
-      await capture.$disconnect();
       throw error;
     }
   });
 
   afterAll(async () => {
     try {
-      if (storeIds.length) await cleanupStoresById(capture as unknown as PrismaService, storeIds);
+      if (app && storeIds.length) await cleanupStoresById(app.get(PrismaService), storeIds);
     } finally {
       await capture?.$disconnect();
       await closeTestApp(app);
@@ -349,7 +505,7 @@ describe('catalog query plans (test database)', () => {
   function targetProfile(): StoreProfile {
     return {
       id: targetStoreId,
-      slug: `qp-target-${targetStoreId}`,
+      slug: targetStoreSlug,
       name: 'Query plan target',
       status: 'ACTIVE',
       currency: 'NPR',
@@ -374,7 +530,7 @@ describe('catalog query plans (test database)', () => {
     const storefront = new StorefrontCatalogService(
       tenantDb,
       tenantContext,
-      app.get(AppConfigService),
+      app!.get(AppConfigService),
     );
 
     const runInTenant = <T>(operation: () => T): T =>
