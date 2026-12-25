@@ -159,6 +159,30 @@ describe('catalog query plans (test database)', () => {
         count: number,
         prefix: string,
       ) => {
+        const plannedVariants = new Map<
+          string,
+          {
+            variants: Array<{
+              id: string;
+              storeId: string;
+              productId: string;
+              title: string;
+              sku: string;
+              priceAmount: number;
+              compareAtAmount: number;
+              trackStock: true;
+              status: 'ACTIVE' | 'INACTIVE';
+            }>;
+            inventory: Array<{
+              storeId: string;
+              variantId: string;
+              quantityOnHand: number;
+              allowBackorder: false;
+              lowStockThreshold: 2;
+            }>;
+          }
+        >();
+
         for (let chunkStart = 0; chunkStart < count; chunkStart += 500) {
           const chunkEnd = Math.min(chunkStart + 500, count);
           const products = [];
@@ -172,12 +196,53 @@ describe('catalog query plans (test database)', () => {
                 : index % 17 === 0
                   ? ('ARCHIVED' as const)
                   : ('ACTIVE' as const);
+            const price = index % 100 === 0 ? 10_000 : 1_000 + (index % 500) * 100;
+            const variants = [
+              {
+                id: randomUUID(),
+                storeId,
+                productId,
+                title: 'A',
+                sku: `${prefix}-SKU-${String(index).padStart(5, '0')}-A`,
+                priceAmount: price,
+                compareAtAmount: price + 500,
+                trackStock: true as const,
+                status:
+                  index % 23 === 0 || index % 29 === 0
+                    ? ('INACTIVE' as const)
+                    : ('ACTIVE' as const),
+              },
+              ...(storeId === targetStoreId && index % 100 === 0
+                ? [
+                    {
+                      id: randomUUID(),
+                      storeId,
+                      productId,
+                      title: 'B',
+                      sku: `${prefix}-SKU-${String(index).padStart(5, '0')}-B`,
+                      priceAmount: price,
+                      compareAtAmount: price + 500,
+                      trackStock: true as const,
+                      status: 'ACTIVE' as const,
+                    },
+                  ]
+                : []),
+            ];
+            const activePrices = variants
+              .filter((variant) => variant.status === 'ACTIVE')
+              .map((variant) => variant.priceAmount);
             const lowestActiveVariantPrice =
-              index % 23 === 0 || index % 29 === 0
-                ? null
-                : index % 100 === 0
-                  ? 10_000
-                  : 1_000 + (index % 500) * 100;
+              activePrices.length === 0 ? null : Math.min(...activePrices);
+            plannedVariants.set(productId, {
+              variants,
+              inventory: variants.map((variant) => ({
+                storeId,
+                variantId: variant.id,
+                quantityOnHand: index % 31 === 0 ? 0 : 20,
+                allowBackorder: false as const,
+                lowStockThreshold: 2,
+              })),
+            });
             products.push({
               id: productId,
               storeId,
@@ -207,54 +272,11 @@ describe('catalog query plans (test database)', () => {
           const chunk = productRows.slice(chunkStart, chunkStart + 500);
           const variants = [];
           const inventory = [];
-          for (const [offset, product] of chunk.entries()) {
-            const absoluteIndex = chunkStart + offset;
-            const price = absoluteIndex % 100 === 0 ? 10_000 : 1_000 + (absoluteIndex % 500) * 100;
-            const variantId = randomUUID();
-            const sku = `${prefix}-SKU-${String(absoluteIndex).padStart(5, '0')}-A`;
-            variants.push({
-              id: variantId,
-              storeId,
-              productId: product.id,
-              title: 'A',
-              sku,
-              priceAmount: price,
-              compareAtAmount: price + 500,
-              trackStock: true,
-              status:
-                absoluteIndex % 23 === 0 || absoluteIndex % 29 === 0
-                  ? ('INACTIVE' as const)
-                  : ('ACTIVE' as const),
-            });
-            inventory.push({
-              storeId,
-              variantId,
-              quantityOnHand: absoluteIndex % 31 === 0 ? 0 : 20,
-              allowBackorder: false,
-              lowStockThreshold: 2,
-            });
-
-            if (storeId === targetStoreId && absoluteIndex % 100 === 0) {
-              const equalVariantId = randomUUID();
-              variants.push({
-                id: equalVariantId,
-                storeId,
-                productId: product.id,
-                title: 'B',
-                sku: `${prefix}-SKU-${String(absoluteIndex).padStart(5, '0')}-B`,
-                priceAmount: price,
-                compareAtAmount: price + 500,
-                trackStock: true,
-                status: 'ACTIVE' as const,
-              });
-              inventory.push({
-                storeId,
-                variantId: equalVariantId,
-                quantityOnHand: 20,
-                allowBackorder: false,
-                lowStockThreshold: 2,
-              });
-            }
+          for (const product of chunk) {
+            const planned = plannedVariants.get(product.id);
+            if (!planned) throw new Error(`Missing planned variants for product ${product.id}.`);
+            variants.push(...planned.variants);
+            inventory.push(...planned.inventory);
           }
           await capture.variant.createMany({ data: variants });
           await capture.inventoryLevel.createMany({ data: inventory });
@@ -453,11 +475,19 @@ describe('catalog query plans (test database)', () => {
         try {
           if (app) await cleanupStoresById(app.get(PrismaService), storeIds);
           storeIds.length = 0;
+        } catch (cleanupError) {
+          throw new Error('Catalog query-plan setup failed and fixture cleanup also failed.', {
+            cause: cleanupError,
+          });
         } finally {
           await capture.$disconnect();
+          if (app) await closeTestApp(app);
+          app = undefined;
         }
       } else {
         await capture.$disconnect();
+        if (app) await closeTestApp(app);
+        app = undefined;
       }
       throw error;
     }
