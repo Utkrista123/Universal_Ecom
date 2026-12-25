@@ -98,12 +98,7 @@ export function VariantPicker({
         </fieldset>
       )}
       {selected && (
-        <AddToCartForm
-          key={selected.id}
-          variantId={selected.id}
-          disabled={!selected.inStock}
-          locale={locale}
-        />
+        <AddToCartForm key={selected.id} variantId={selected.id} disabled={!selected.inStock} />
       )}
     </div>
   );

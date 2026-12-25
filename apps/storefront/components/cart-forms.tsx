@@ -7,59 +7,18 @@ import {
   updateCartQuantity,
   type CartActionState,
 } from '../app/cart-actions';
-import { Price } from '@repo/ui';
 import { QuantityStepper } from './storefront-interactions';
 
 const initial: CartActionState = { ok: false };
-export function AddToCartForm({
-  variantId,
-  disabled,
-  variants,
-  locale,
-}: {
-  variantId: string;
-  disabled: boolean;
-  variants?: {
-    id: string;
-    title: string;
-    price: { amount: number; currency: string };
-    inStock: boolean;
-  }[];
-  locale?: string;
-}) {
+export function AddToCartForm({ variantId, disabled }: { variantId: string; disabled: boolean }) {
   const [state, action, pending] = useActionState(addToCart, initial);
-  const [chosen, setChosen] = useState(variantId);
   const [quantity, setQuantity] = useState(1);
-  const selected = variants?.find((variant) => variant.id === chosen);
   return (
     <form action={action} className="mt-5">
-      <input type="hidden" name="variantId" value={chosen} />
+      <input type="hidden" name="variantId" value={variantId} />
       <label className="block text-sm font-semibold" htmlFor="quantity">
         Quantity
       </label>
-      {variants && (
-        <div className="mt-4 grid gap-2">
-          {variants.map((variant) => (
-            <button
-              type="button"
-              key={variant.id}
-              aria-pressed={chosen === variant.id}
-              disabled={!variant.inStock || pending}
-              onClick={() => setChosen(variant.id)}
-              className={`flex items-center justify-between rounded-lg border p-3 text-left ${chosen === variant.id ? 'border-primary bg-surface' : 'border-line'} disabled:cursor-not-allowed disabled:opacity-50`}
-            >
-              <span>
-                {variant.title}
-                {chosen === variant.id && (
-                  <span className="ml-2 text-sm font-semibold">(Selected)</span>
-                )}
-                {!variant.inStock && <span className="ml-2 text-sm text-muted">(Sold out)</span>}
-              </span>
-              {locale && <Price {...variant.price} locale={locale} />}
-            </button>
-          ))}
-        </div>
-      )}
       <input type="hidden" name="quantity" value={quantity} />
       <QuantityStepper value={quantity} onChange={setQuantity} disabled={disabled || pending} />
       {state.message && (
@@ -76,7 +35,7 @@ export function AddToCartForm({
         </p>
       )}
       <button
-        disabled={disabled || pending || !selected?.inStock}
+        disabled={!variantId || disabled || pending}
         className="mt-4 block rounded-lg bg-primary px-5 py-3 font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? 'Adding…' : disabled ? 'Sold out' : 'Add to cart'}
