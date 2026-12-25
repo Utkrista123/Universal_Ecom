@@ -698,6 +698,111 @@ describe('catalog safety net (test database)', () => {
     expect(crossStore.slug).toBe(slug);
   });
 
+  it('keeps title changes isolated from slugs, redirects old slugs, reclaims and isolates claims', async () => {
+    const product = await createProduct(owner, {
+      title: 'Original title',
+      slug: `slug-alpha-${randomUUID()}`,
+    });
+    const originalSlug = product.slug;
+
+    const titleChange = await staff('patch', `/v1/staff/catalog/products/${product.id}`).send({
+      title: 'Renamed title',
+    });
+    expectStatus(titleChange, 200);
+    expect(titleChange.body.slug).toBe(originalSlug);
+
+    const beta = `slug-beta-${randomUUID()}`;
+    const renameBeta = await staff('patch', `/v1/staff/catalog/products/${product.id}`).send({
+      slug: beta,
+    });
+    expectStatus(renameBeta, 200);
+    expect(renameBeta.body.slug).toBe(beta);
+    const betaRedirect = await request(app.getHttpServer())
+      .get(`/v1/storefront/products/${originalSlug}`)
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(betaRedirect, 200);
+    expect(betaRedirect.body).toMatchObject({ redirect: { slug: beta } });
+
+    const gamma = `slug-gamma-${randomUUID()}`;
+    const renameGamma = await staff('patch', `/v1/staff/catalog/products/${product.id}`).send({
+      slug: gamma,
+    });
+    expectStatus(renameGamma, 200);
+    for (const oldSlug of [originalSlug, beta]) {
+      const redirect = await request(app.getHttpServer())
+        .get(`/v1/storefront/products/${oldSlug}`)
+        .set('X-Store-Key', owner.store.key);
+      expectStatus(redirect, 200);
+      expect(redirect.body).toMatchObject({ redirect: { slug: gamma } });
+    }
+
+    const reclaim = await staff('patch', `/v1/staff/catalog/products/${product.id}`).send({
+      slug: originalSlug,
+    });
+    expectStatus(reclaim, 200);
+    const gammaRedirect = await request(app.getHttpServer())
+      .get(`/v1/storefront/products/${gamma}`)
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(gammaRedirect, 200);
+    expect(gammaRedirect.body).toMatchObject({ redirect: { slug: originalSlug } });
+
+    const other = await createProduct(owner);
+    const occupied = await staff('patch', `/v1/staff/catalog/products/${other.id}`).send({
+      slug: originalSlug,
+    });
+    expectStatus(occupied, 409);
+
+    const crossStore = await makeStore();
+    const crossOwner = await makeOwner(crossStore);
+    const crossProduct = await createProduct(crossOwner, {
+      slug: originalSlug,
+      variant: {
+        title: 'Cross-store slug',
+        sku: `CROSS-SLUG-${randomUUID()}`,
+        priceAmount: 1000,
+      },
+    });
+    expect(crossProduct.slug).toBe(originalSlug);
+
+    const concurrentA = await createProduct(owner);
+    const concurrentB = await createProduct(owner);
+    const raceSlug = `slug-race-${randomUUID()}`;
+    const race = await Promise.all([
+      staff('patch', `/v1/staff/catalog/products/${concurrentA.id}`).send({ slug: raceSlug }),
+      staff('patch', `/v1/staff/catalog/products/${concurrentB.id}`).send({ slug: raceSlug }),
+    ]);
+    expect(race.map(({ status }) => status).sort()).toEqual([200, 409]);
+  });
+
+  it('returns 404 for old slugs of draft and archived products', async () => {
+    const draft = await createProduct(owner, { slug: `draft-old-${randomUUID()}` });
+    const draftNew = `draft-new-${randomUUID()}`;
+    expectStatus(
+      await staff('patch', `/v1/staff/catalog/products/${draft.id}`).send({ slug: draftNew }),
+      200,
+    );
+    const draftOldLookup = await request(app.getHttpServer())
+      .get(`/v1/storefront/products/${draft.slug}`)
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(draftOldLookup, 404);
+
+    const archived = await createProduct(owner, { slug: `archived-old-${randomUUID()}` });
+    const archivedNew = `archived-new-${randomUUID()}`;
+    expectStatus(
+      await staff('patch', `/v1/staff/catalog/products/${archived.id}`).send({
+        slug: archivedNew,
+      }),
+      200,
+    );
+    expectStatus(await staff('post', `/v1/staff/catalog/products/${archived.id}/archive`), 201);
+    for (const slug of [archived.slug, archivedNew]) {
+      const archivedLookup = await request(app.getHttpServer())
+        .get(`/v1/storefront/products/${slug}`)
+        .set('X-Store-Key', owner.store.key);
+      expectStatus(archivedLookup, 404);
+    }
+  });
+
   it('keeps draft, archived and sold-out products out of storefront visibility', async () => {
     const draft = await createProduct(owner, { slug: `draft-${randomUUID()}` });
     const archived = await createProduct(owner, { slug: `archived-${randomUUID()}` });
@@ -767,5 +872,159 @@ describe('catalog safety net (test database)', () => {
       expect(JSON.stringify(response.body)).not.toContain(owner.store.id);
       expect(JSON.stringify(response.body)).not.toMatch(/quantityOnHand|stock|inventoryLevel/);
     }
+  });
+
+  it('paginates price sorts in both directions without equal-price gaps or duplicates', async () => {
+    const prices = [1000, 1000, 2000, 3000, 4000, 4000];
+    const priced: Array<{ id: string }> = [];
+    for (const [index, priceAmount] of prices.entries()) {
+      const product = await createProduct(owner, {
+        title: `Price sort ${index}`,
+        slug: `price-sort-${index}-${randomUUID()}`,
+        variant: {
+          title: 'Default',
+          sku: `PRICE-SORT-${index}-${randomUUID()}`,
+          priceAmount,
+          quantityOnHand: 5,
+        },
+      });
+      expectStatus(await staff('post', `/v1/staff/catalog/products/${product.id}/publish`), 201);
+      priced.push(product);
+    }
+
+    const unpriced = await createProduct(owner, {
+      title: 'Unpriced public fixture',
+      slug: `unpriced-sort-${randomUUID()}`,
+      variant: {
+        title: 'Default',
+        sku: `UNPRICED-SORT-${randomUUID()}`,
+        priceAmount: 500,
+        quantityOnHand: 5,
+      },
+    });
+    expectStatus(await staff('post', `/v1/staff/catalog/products/${unpriced.id}/publish`), 201);
+    const unpricedDetail = await staff('get', `/v1/staff/catalog/products/${unpriced.id}`);
+    expectStatus(unpricedDetail, 200);
+    const unpricedVariantId = (unpricedDetail.body as { variants: Array<{ id: string }> })
+      .variants[0]!.id;
+    expectStatus(
+      await staff('post', `/v1/staff/catalog/variants/${unpricedVariantId}/deactivate`),
+      201,
+    );
+
+    const collectPages = async (sort: 'price_asc' | 'price_desc') => {
+      const ids: string[] = [];
+      const minimums: number[] = [];
+      let cursor: string | undefined;
+      for (let pageIndex = 0; pageIndex < 20; pageIndex += 1) {
+        const response = await request(app.getHttpServer())
+          .get('/v1/storefront/products')
+          .query({
+            sort,
+            limit: 2,
+            ...(cursor ? { cursor } : {}),
+          })
+          .set('X-Store-Key', owner.store.key);
+        expectStatus(response, 200);
+        const body = response.body as {
+          items: Array<{ id: string; priceRange: { min: { amount: number } } }>;
+          nextCursor: string | null;
+        };
+        ids.push(...body.items.map(({ id }) => id));
+        minimums.push(...body.items.map(({ priceRange }) => priceRange.min.amount));
+        cursor = body.nextCursor ?? undefined;
+        if (!cursor) break;
+        expect(pageIndex).toBeLessThan(19);
+      }
+      return { ids, minimums };
+    };
+
+    const ascending = await collectPages('price_asc');
+    const descending = await collectPages('price_desc');
+    expect(new Set(ascending.ids).size).toBe(ascending.ids.length);
+    expect(new Set(descending.ids).size).toBe(descending.ids.length);
+    expect([...ascending.ids].sort()).toEqual([...descending.ids].sort());
+    expect(ascending.ids).not.toContain(unpriced.id);
+    expect(descending.ids).not.toContain(unpriced.id);
+    expect(ascending.ids).toHaveLength(priced.length);
+    expect(descending.ids).toHaveLength(priced.length);
+    expect(ascending.minimums).toEqual([...ascending.minimums].sort((a, b) => a - b));
+    expect(descending.minimums).toEqual([...descending.minimums].sort((a, b) => b - a));
+
+    const ascPage = await request(app.getHttpServer())
+      .get('/v1/storefront/products')
+      .query({ sort: 'price_asc', limit: 2 })
+      .set('X-Store-Key', owner.store.key)
+      .expect(200);
+    const ascCursor = (ascPage.body as { nextCursor: string }).nextCursor;
+
+    const mismatched = await request(app.getHttpServer())
+      .get('/v1/storefront/products')
+      .query({ sort: 'price_desc', limit: 2, cursor: ascCursor })
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(mismatched, 400);
+    expect(mismatched.body.error.code).toBe('INVALID_CURSOR');
+
+    const tampered = await request(app.getHttpServer())
+      .get('/v1/storefront/products')
+      .query({ sort: 'price_asc', limit: 2, cursor: `${ascCursor}x` })
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(tampered, 400);
+    expect(tampered.body.error.code).toBe('INVALID_CURSOR');
+
+    const otherStore = await makeStore();
+    const otherOwner = await makeOwner(otherStore);
+    const crossStore = await request(app.getHttpServer())
+      .get('/v1/storefront/products')
+      .query({ sort: 'price_asc', limit: 2, cursor: ascCursor })
+      .set('X-Store-Key', otherOwner.store.key);
+    expectStatus(crossStore, 400);
+    expect(crossStore.body.error.code).toBe('INVALID_CURSOR');
+
+    expectStatus(
+      await request(app.getHttpServer())
+        .get('/v1/storefront/products')
+        .query({ limit: 51 })
+        .set('X-Store-Key', owner.store.key),
+      400,
+    );
+    const maxPage = await request(app.getHttpServer())
+      .get('/v1/storefront/products')
+      .query({ limit: 50 })
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(maxPage, 200);
+    expect((maxPage.body as { items: unknown[] }).items.length).toBeLessThanOrEqual(50);
+  });
+
+  it('shows allow-backorder variants with zero tracked stock as sold out', async () => {
+    const product = await createProduct(owner, {
+      slug: `backorder-visible-${randomUUID()}`,
+      variant: {
+        title: 'Backorder visible',
+        sku: `BACKORDER-VISIBLE-${randomUUID()}`,
+        priceAmount: 1500,
+        quantityOnHand: 0,
+        allowBackorder: true,
+      },
+    });
+    expectStatus(await staff('post', `/v1/staff/catalog/products/${product.id}/publish`), 201);
+
+    const list = await request(app.getHttpServer())
+      .get('/v1/storefront/products')
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(list, 200);
+    expect(
+      (list.body as { items: Array<{ id: string; inStock: boolean }> }).items.find(
+        ({ id }) => id === product.id,
+      ),
+    ).toMatchObject({ id: product.id, inStock: false });
+
+    const detail = await request(app.getHttpServer())
+      .get(`/v1/storefront/products/${product.slug}`)
+      .set('X-Store-Key', owner.store.key);
+    expectStatus(detail, 200);
+    expect((detail.body as { variants: Array<{ inStock: boolean }> }).variants[0]?.inStock).toBe(
+      false,
+    );
   });
 });

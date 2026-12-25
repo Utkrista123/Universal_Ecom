@@ -3,15 +3,8 @@ import { Container } from '@repo/ui';
 import { ProductGallery } from '../../../components/storefront-interactions';
 import { VariantPicker } from '../../../components/variant-picker';
 import { storefrontClient, storefrontLocale } from '../../../lib/storefront-api';
-import MarkdownIt from 'markdown-it';
 import { productMetadata } from '../../../lib/product-metadata';
-
-const markdown = new MarkdownIt({ html: false, linkify: false });
-markdown.validateLink = (url) => {
-  const normalized = url.trim().toLowerCase();
-  if (normalized.startsWith('//')) return false;
-  return /^(?:https?:|mailto:|\/|#|[^:]+$)/.test(normalized);
-};
+import { renderProductMarkdown } from '../../../lib/product-markdown';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -51,7 +44,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <h1 className="font-heading text-4xl font-bold">{product.title}</h1>
             <div
               className="prose mt-5 text-muted"
-              dangerouslySetInnerHTML={{ __html: markdown.render(product.description) }}
+              dangerouslySetInnerHTML={{ __html: renderProductMarkdown(product.description) }}
             />
             {Object.keys(product.attributes).length > 0 && (
               <dl className="mt-5 space-y-2 text-sm">

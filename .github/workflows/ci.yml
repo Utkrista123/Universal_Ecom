@@ -80,3 +80,6 @@ jobs:
             echo "::error::OpenAPI document changed. Run pnpm openapi:export and commit the result."
             exit 1
           fi
+      # Ensure OpenAPI export and generated SDK types are both reproducible.
+      - name: Check SDK is up to date
+        run: pnpm --filter @repo/sdk check

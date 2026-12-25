@@ -49,13 +49,19 @@ function planPayload(rows: Array<Record<string, unknown>>): PlanNode[] {
 
 function relationNodes(
   nodes: PlanNode[],
-  relation: 'products' | 'variants' | 'categories' | 'product_slugs',
+  relation: 'products' | 'variants' | 'categories' | 'product_slugs' | 'product_images',
 ) {
   return nodes.filter((node) => node['Relation Name'] === relation);
 }
 
 function assertCatalogPlan(label: string, nodes: PlanNode[]): void {
-  for (const relation of ['products', 'variants', 'categories', 'product_slugs'] as const) {
+  for (const relation of [
+    'products',
+    'variants',
+    'categories',
+    'product_slugs',
+    'product_images',
+  ] as const) {
     const relationNodesFound = relationNodes(nodes, relation);
     if (relation === 'products' || relation === 'variants') {
       const fullScans = relationNodesFound.filter((node) =>
