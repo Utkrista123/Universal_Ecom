@@ -291,13 +291,56 @@ describe('catalog query plans (test database)', () => {
         `qp-second-${marker}`,
       );
 
-      targetProductSlug = `qp-${marker}-product-02500`;
       const targetProduct = await capture.product.findFirstOrThrow({
-        where: { storeId: targetStoreId, slug: targetProductSlug },
-        select: { id: true },
+        where: {
+          storeId: targetStoreId,
+          status: 'ACTIVE',
+          archivedAt: null,
+          variants: { some: { status: 'ACTIVE' } },
+          slugs: { some: {} },
+        },
+        select: {
+          id: true,
+          slug: true,
+          variants: {
+            where: { status: 'ACTIVE' },
+            orderBy: [{ sku: 'asc' }],
+            take: 1,
+            select: { sku: true },
+          },
+        },
+        orderBy: [{ slug: 'asc' }],
       });
+      targetProductSlug = targetProduct.slug;
       targetProductId = targetProduct.id;
-      targetSku = `qp-${marker}-SKU-02500-A`;
+      const targetVisibleVariant = targetProduct.variants[0];
+      if (!targetVisibleVariant) throw new Error('Visible fixture product has no active variant.');
+      targetSku = targetVisibleVariant.sku;
+
+      const publicProduct = await capture.product.findFirst({
+        where: {
+          storeId: targetStoreId,
+          slug: targetProductSlug,
+          status: 'ACTIVE',
+          archivedAt: null,
+          variants: { some: { status: 'ACTIVE' } },
+        },
+        select: {
+          id: true,
+          slug: true,
+          status: true,
+          archivedAt: true,
+          slugs: { where: { slug: targetProductSlug }, select: { slug: true } },
+          variants: {
+            where: { status: 'ACTIVE' },
+            select: { id: true, sku: true, status: true },
+          },
+        },
+      });
+      expect(publicProduct).not.toBeNull();
+      expect(publicProduct?.id).toBe(targetProductId);
+      expect(publicProduct?.slugs.map(({ slug }) => slug)).toContain(targetProductSlug);
+      expect(publicProduct?.variants.some(({ sku }) => sku === targetSku)).toBe(true);
 
       await capture.$executeRawUnsafe('ANALYZE "products"');
       await capture.$executeRawUnsafe('ANALYZE "variants"');
